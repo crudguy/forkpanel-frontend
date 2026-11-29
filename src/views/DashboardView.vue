@@ -16,6 +16,8 @@ import SkeletonCard from '@/components/SkeletonCard.vue'
 import { type MetricItem } from '@/components/MetricHeader.vue'
 import { cpuTone, type MetricTone } from '@/composables/metricTone'
 import { bkTile, ctTile, siteTile, svcTile } from '@/composables/dashboardStatus'
+import { deriveTodos, type TodoItem } from '@/composables/dashboardTodos'
+import { type Cert } from '@/api/types'
 import { systemLabel } from '@/composables/systemLabel'
 import Icon from '@/components/Icon.vue'
 import InlineRemark from '@/components/InlineRemark.vue'
@@ -113,7 +115,7 @@ usePolling({ fn: poll, ms: 10_000, enabled: () => auth.pollingMode })
 // 30s 比指标卡的 10s 更克制：四路请求（services/containers/sites/backups）合起来不轻，
 // 而这几类状态变化频率低。隐藏暂停 / 回可见补拉由 usePolling 统一处理；
 // 能力缺失时磁贴不渲染，enabled 每 tick 求值会把链空转掉。
-usePolling({ fn: loadStatus, ms: 30_000, enabled: () => auth.supported(CAP.METRICS_READ) })
+usePolling({ fn: loadStatusAndTodos, ms: 30_000, enabled: () => auth.supported(CAP.METRICS_READ) })
 
 // 实时推送是 overview 的字段子集，必须「合并」而非整体替换——
 // 否则 SSE 不含的 disk/net/degraded 等字段会被覆盖成 undefined（进而显示 0）。
@@ -374,7 +376,23 @@ const ct = ref<{ total: number; running: number; ok: boolean }>({ total: 0, runn
 // 容器不可用的原因（取自能力矩阵，避免为诊断而调用 list 触发 501）：daemon_unreachable | binary_missing
 const ctUnavailable = ref<string>('')
 const site = ref<{ total: number; enabled: number; ok: boolean }>({ total: 0, enabled: 0, ok: false })
-const bk = ref<{ total: number; fail: number; ok: boolean }>({ total: 0, fail: 0, ok: false })
+/** 站点 WAF 明细（喂「需要关注」区），与 site 磁贴统计同源一次抓取。 */
+const wafSites = ref<{ deployed: boolean; waf_enabled: boolean }[]>([])
+const bk = ref<{ total: number; fail: number; ok: boolean; plans: BackupPlanInfo[] }>(
+  { total: 0, fail: 0, ok: false, plans: [] })
+// 证书列表供「需要关注」区判定临近到期；单独一轮 30s（与状态磁贴同频），
+// 抓取失败只影响待办区（不产生条目），不拖累指标卡与磁贴（P1-20 同纪律）。
+const certs = ref<Cert[]>([])
+const certsReady = ref(false)
+
+/** 待办推导所需的备份计划子集（只取判定字段，不把整条含凭据标志的 DTO 透进视图）。 */
+interface BackupPlanInfo {
+  id: number
+  kind: string
+  last_result: string | null
+  last_run_at: number | null
+  enabled: boolean
+}
 
 const containerSupported = computed(() => auth.supported(CAP.CONTAINER_VIEW))
 
@@ -426,15 +444,32 @@ async function loadStatus() {
     }
   }
   try {
-    const list = await api.get<{ enabled: boolean }[]>(API.sites.list())
+    const list = await api.get<{ enabled: boolean; deployed: boolean; waf_enabled: boolean }[]>(API.sites.list())
     site.value = { total: list.length, enabled: list.filter(s => s.enabled).length, ok: true }
+    wafSites.value = list.map(s => ({ deployed: s.deployed, waf_enabled: s.waf_enabled }))
     siteErr.value = ''
   } catch (e) { siteErr.value = errorText(e) }
   try {
-    const list = await api.get<{ last_result: string | null }[]>(API.backups.list())
-    bk.value = { total: list.length, fail: list.filter(p => p.last_result === 'fail').length, ok: true }
+    const list = await api.get<BackupPlanInfo[]>(API.backups.list())
+    bk.value = { total: list.length, fail: list.filter(p => p.last_result === 'fail').length, ok: true,
+      plans: list }
     bkErr.value = ''
   } catch (e) { bkErr.value = errorText(e) }
+}
+
+/** 证书列表单独加载：只喂「需要关注」区，能力/权限不支持时不请求（能力位不撒谎）。 */
+async function loadCerts() {
+  if (!auth.supported(CAP.SSL_ACME) && !auth.supported(CAP.SSL_SELFSIGNED)) return
+  try {
+    certs.value = await api.get<Cert[]>(API.certs.list()) ?? []
+    certsReady.value = true
+  } catch { certsReady.value = false }
+}
+
+/** 30s 一轮：运行状态磁贴 + 待办数据源（证书）同频刷新。 */
+async function loadStatusAndTodos() {
+  await loadStatus()
+  await loadCerts()
 }
 
 const sysInfo = computed(() => {
@@ -453,6 +488,24 @@ const sysInfo = computed(() => {
 // 救火直达：CPU / 内存冲高时，用户下一个动作几乎必然是"谁在吃资源"。
 // 进程管理已并入主机监控的 Tab（2 击），这里在异常时补一条 1 击捷径。
 const hot = computed(() => Number(cpu.value) >= 85 || memPct.value >= 90)
+
+/**
+ * 「需要关注」待办：五条数据源全部来自本节已有的抓取结果，零新增接口。
+ * 数据未就绪/抓取失败时对应源不产生条目（由 deriveTodos 的 ready 门控保证）。
+ * 证书能力整体不支持时 loadCerts 不请求、certsReady 保持 false，亦不产生条目。
+ */
+const todos = computed<TodoItem[]>(() => deriveTodos({
+  certsReady: certsReady.value,
+  certs: certs.value.map(c => ({ id: c.id, domain: c.domain, days_left: c.days_left })),
+  backupsReady: bk.value.ok,
+  backups: bk.value.plans,
+  servicesReady: svc.value.ok,
+  failedServices: svc.value.failed,
+  sitesReady: site.value.ok,
+  sites: wafSites.value,
+  mfaEnabled: auth.me?.mfa_enabled,
+  now: Math.floor(Date.now() / 1000),
+}))
 
 /**
  * 告警条目。**此前是从 `ov.alerts` 取的，但后端 OverviewResp 从不返回该字段**
@@ -552,7 +605,7 @@ onMounted(async () => {
   void loadLayout()
   if (!auth.supported(CAP.METRICS_READ)) return
   await poll()
-  await loadStatus()
+  await loadStatusAndTodos()
   if (auth.pollingMode) {
     // 轮询由上面的 usePolling 负责（链在 setup 时已建，此处无需再启动）
   } else {
@@ -637,6 +690,27 @@ onUnmounted(() => { es?.close() })
         <span>资源占用偏高：CPU {{ cpu }}% · 内存 {{ memPct.toFixed(0) }}%</span>
         <RouterLink to="/system/procs" class="btn-ghost btn-sm">查看占用进程</RouterLink>
       </div>
+
+      <!-- 需要关注：待办驱动概览——把已有的真实状态聚成「今天该处理什么」，一条一键直达。
+           数据未就绪/抓取失败时对应源不产生条目（deriveTodos 门控），全健康则给正向状态。 -->
+      <section class="card todos">
+        <div class="sec-head">
+          <Icon name="alert" :size="16" /><span>需要关注</span>
+          <span v-if="todos.length" class="todo-count">{{ todos.length }} 项待处理</span>
+        </div>
+        <ul v-if="todos.length" class="todo-list">
+          <li v-for="t in todos" :key="t.id">
+            <RouterLink :to="t.to" class="todo-link">
+              <span class="badge" :class="t.level === 'danger' ? 'badge-danger' : 'badge-warn'">
+                {{ t.level === 'danger' ? '严重' : '注意' }}
+              </span>
+              <span class="todo-msg">{{ t.message }}</span>
+              <span class="todo-go" aria-hidden="true">→</span>
+            </RouterLink>
+          </li>
+        </ul>
+        <div v-else class="todo-ok"><span class="badge badge-ok">正常</span> 暂无需要关注的事项</div>
+      </section>
 
 <!-- 运行状态总览（侧边栏已承担导航职能，这里只呈现真实状态） -->
       <section class="card">
@@ -834,6 +908,17 @@ onUnmounted(() => { es?.close() })
 
 .sec-head { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: var(--fs-14); margin-bottom: 14px; }
 .sec-head :deep(.icon) { color: var(--c-primary); }
+
+/* 需要关注：待办列表，复用全局 badge-* 药丸；整行可点、一键直达对应页。 */
+.todos .todo-count { margin-left: auto; font-size: var(--fs-12); font-weight: 400; color: var(--c-warn); }
+.todo-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.todo-link { display: flex; align-items: center; gap: 11px; padding: 9px 10px; margin: 0 -10px;
+  border-radius: var(--radius-xs); text-decoration: none; color: var(--c-text); font-size: var(--fs-13-5);
+  transition: background .12s ease; }
+.todo-link:hover { background: var(--c-hover); }
+.todo-msg { flex: 1; min-width: 0; }
+.todo-go { flex: none; color: var(--c-text-dim); font-size: var(--fs-14); }
+.todo-ok { display: flex; align-items: center; gap: 10px; color: var(--c-text-dim); font-size: var(--fs-13-5); }
 
 /* S2 概览「运行状态」磁贴曾用 auto-fill：宽屏下第 5 条隐式轨道为空却仍占 200px，
    右侧留出约 180px 空白、视觉重心偏左。改为 auto-fit：空轨道塌缩为 0，4 个磁贴始终拉满整行。 */
