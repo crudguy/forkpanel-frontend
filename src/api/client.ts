@@ -121,6 +121,11 @@ async function request<T>(url: string, opts: Options = {}): Promise<T> {
       if (body.code === 10008) {
         window.dispatchEvent(new CustomEvent('panel:csrf-expired'))
       }
+      // 10013 = 高危操作需要先进入管理模式。顶栏的管理模式控件监听此事件自动
+      // 弹出口令框，避免用户只看到一句「需要提权」却找不到入口。
+      if (body.code === 10013) {
+        window.dispatchEvent(new CustomEvent('panel:elevation-required'))
+      }
       throw err
     }
     return body.data as T
@@ -250,6 +255,9 @@ export function errorText(e: unknown): string {
     case 10007: return '面板处于只读模式，无法执行写操作'
     case 10008: return '页面已过期，请刷新后重试'
     case 10011: return '引导令牌无效或已过期，请在服务器终端重启 panel serve 重新获取'
+    // 管理模式：10013 = 还没提权；10014 = 提权失败（后端 message 已是中文原因）。
+    case 10013: return '此操作需要管理模式，请先输入动态口令'
+    case 10014: return /[\u4e00-\u9fff]/.test(e.message) ? e.message : '动态口令不正确，或未绑定两步验证'
     // 10009 = 能力未接入（后端 `ApiError::unsupported`）。它的 message 是**内部能力键名**
     // （如 `firewall.manage`），直接回显等于把内部标识甩给用户——站点/服务/专业快照三页
     // 各自用 isUnsupported 给过具体文案，其余视图没有，于是用户看到的就是 `firewall.manage`

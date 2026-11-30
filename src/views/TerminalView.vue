@@ -168,6 +168,13 @@ function ensureTerm(id: string): TermSession | null {
 function connect(id: string = activeId.value) {
   const tab = tabById(id)
   if (!enabled.value || !tab) return
+  // 后端在 WS 升级时会验二次提权（10013）；前端提前拦一次，否则用户只看到
+  // 「连接失败」，不知道要去顶栏进管理模式。
+  if ((auth.me?.elevated_until ?? 0) <= Math.floor(Date.now() / 1000)) {
+    tab.errorMsg = '请先点击顶栏「管理模式」输入动态口令'
+    toast('请先进入管理模式', 'warn')
+    return
+  }
   const s = ensureTerm(id)
   if (!s || s.ws) return          // 已有连接则不重复建（WS 一条 = 一个 PTY = 一个并发名额）
   // 首进 / 新标签在 connect 前先按容器实际尺寸 fit：否则 PTY 以 xterm 默认 80×24

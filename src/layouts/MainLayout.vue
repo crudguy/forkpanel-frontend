@@ -6,6 +6,7 @@ import ChangePasswordDialog from '@/components/ChangePasswordDialog.vue'
 import ToastHost from '@/components/ToastHost.vue'
 import CommandPalette from '@/components/CommandPalette.vue'
 import TopbarMaintenance from '@/components/TopbarMaintenance.vue'
+import ManagementMode from '@/components/ManagementMode.vue'
 import Icon from '@/components/Icon.vue'
 import ErrorBoundary from '@/components/ErrorBoundary.vue'
 import { useAuthStore } from '@/stores/auth'
@@ -256,6 +257,9 @@ async function logout() {
             <span class="hb" :class="htone(health.disk)"><i :style="{ width: hpct(health.disk) }" /></span>
           </span>
         </RouterLink>
+
+        <!-- 管理模式：高危操作的 TOTP 二次提权；有 system/security 管理权限且已绑 MFA 才出现 -->
+        <ManagementMode />
 
         <!-- 维护簇：版本号（点击查更新/升级）+ 重装 + 重启（面板/系统） -->
         <TopbarMaintenance />

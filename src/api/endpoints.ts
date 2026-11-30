@@ -29,6 +29,8 @@ export const API = {
     mfaEnroll: () => '/api/v1/auth/mfa/enroll',
     mfaVerify: () => '/api/v1/auth/mfa/verify',
     mfaDisable: () => '/api/v1/auth/mfa/disable',
+    /** TOTP 二次提权（管理模式 15 分钟）。仅动态口令；独立限流 5 次/5 分钟。 */
+    elevate: () => '/api/v1/auth/elevate',
   },
 
   system: {
