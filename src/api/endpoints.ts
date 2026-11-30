@@ -37,6 +37,9 @@ export const API = {
     /** 当前核准的公网出口 IP；POST = 重新探测并核准写回（owner + system.manage）。 */
     publicIp: () => '/api/v1/system/public-ip',
     users: () => '/api/v1/system/users',
+    /** 外部告警事件规则（启停 / 节流窗口）。规则与 webhook 地址同目录存文件，
+     *  configured=false 表示通道未配置，此时 PUT 会被拒绝（不假装规则已生效）。 */
+    alertRules: () => '/api/v1/system/alert-rules',
     directories: () => '/api/v1/system/directories',
     /** 重启面板（owner + system.manage）。202 = job 已交给 PID 1；
      *  前端把请求失败也视作已发起，轮询 /version 判定恢复。 */

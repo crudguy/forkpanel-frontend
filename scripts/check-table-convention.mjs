@@ -45,7 +45,7 @@ const REGISTRY = [
   R('views/ProcessesView.vue', 1),
   R('views/SecurityView.vue', 2, { note: '活跃会话表接客户端分页+排序；SSH 登录记录按服务端时间倒序 + limit 取，筛选走查询参数，不做客户端分页/表头排序' }),
   R('views/ServicesView.vue', 1),
-  R('views/SettingsView.vue', 2, { note: '角色表接；能力矩阵是固定行只读总览，按规范不分页也不排序' }),
+  R('views/SettingsView.vue', 3, { note: '角色表接；能力矩阵与告警规则表都是固定行只读/四项配置，按规范不分页也不排序' }),
   R('views/SitesView.vue', 1),
   R('views/TasksView.vue', 1),
   R('views/UsersView.vue', 1),

@@ -24,7 +24,8 @@ import { API } from '@/api/endpoints'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import TabBar from '@/components/TabBar.vue'
 import { useAuthStore } from '@/stores/auth'
-import type { SettingsReport, LlmTestResult, UpgradeCheck } from '@/api/types'
+import type { SettingsReport, LlmTestResult, UpgradeCheck, AlertRule, AlertRulesResp } from '@/api/types'
+import { alertEventLabel } from '@/api/types'
 import Icon from '@/components/Icon.vue'
 import SortTh from '@/components/SortTh.vue'
 import TablePager from '@/components/TablePager.vue'
@@ -428,10 +429,50 @@ async function doRestart() {
   await waitForRestart()
 }
 
+// ── 外部告警事件规则（G8）──
+// 规则与 webhook 地址同目录存文件。未配置通道时 GET 仍回默认规则，但 configured=false：
+// 此时保存按钮禁用，后端 PUT 也会拒绝——不给用户「改了就生效」的错觉。
+const alertRules = ref<AlertRule[]>([])
+const alertRulesConfigured = ref(false)
+const alertRulesLoading = ref(false)
+const alertRulesSaving = ref(false)
+const alertRulesErr = ref('')
+
+async function loadAlertRules() {
+  alertRulesLoading.value = true
+  alertRulesErr.value = ''
+  try {
+    const r = await api.get<AlertRulesResp>(API.system.alertRules())
+    alertRulesConfigured.value = r.configured
+    alertRules.value = r.rules ?? []
+  } catch (e) {
+    alertRulesErr.value = errorText(e)
+  } finally {
+    alertRulesLoading.value = false
+  }
+}
+
+async function saveAlertRules() {
+  if (!alertRulesConfigured.value || alertRulesSaving.value) return
+  alertRulesSaving.value = true
+  alertRulesErr.value = ''
+  try {
+    const r = await api.put<{ rules: AlertRule[] }>(API.system.alertRules(), { rules: alertRules.value })
+    alertRules.value = r.rules ?? alertRules.value
+    toast('告警规则已保存')
+  } catch (e) {
+    alertRulesErr.value = errorText(e)
+  } finally {
+    alertRulesSaving.value = false
+  }
+}
+
 onMounted(async () => {
   await load()
   // 角色列表需要 user.manage；loadRoles 内部自判权限，非管理员直接跳过
   await loadRoles()
+  // 外部告警规则：读失败只在卡片内提示，不打红整页
+  await loadAlertRules()
   // 公网 IP：只读展示（GET 失败静默显示「—」，不打红整页）
   api.get<{ public_ip: string | null }>(API.system.publicIp())
     .then((r) => { pubIp.value = r.public_ip })
@@ -600,6 +641,35 @@ onMounted(async () => {
             </li>
           </ul>
         </div>
+
+        <!-- 外部告警事件规则：未配置通道时如实禁写，不假装规则已生效 -->
+        <div class="alert-rules-block">
+          <div class="sec-head"><Icon name="bell" :size="16" /> 外部告警规则</div>
+          <p v-if="alertRulesErr" class="err-bar" role="alert">
+            <Icon name="alert" :size="15" class="ic" /><span>{{ alertRulesErr }}</span>
+          </p>
+          <p v-if="!alertRulesConfigured && !alertRulesLoading" class="sec-note">
+            未配置外部告警通道，规则暂不生效。
+          </p>
+          <div v-if="alertRulesLoading && !alertRules.length" class="skeleton" />
+          <table v-else class="fixed alert-rule-table" v-table-nav>
+            <thead><tr><th>事件</th><th>启用</th><th>节流窗口（秒）</th></tr></thead>
+            <tbody>
+              <tr v-for="r in alertRules" :key="r.event">
+                <td>{{ alertEventLabel[r.event] ?? r.event }}</td>
+                <td><input type="checkbox" v-model="r.enabled" :disabled="alertRulesSaving || !alertRulesConfigured" /></td>
+                <td><input v-model.number="r.min_interval_secs" type="number" min="1" max="86400"
+                  :disabled="alertRulesSaving || !alertRulesConfigured || !r.enabled" /></td>
+              </tr>
+            </tbody>
+          </table>
+          <div class="restart-row">
+            <button class="btn-ghost btn-sm" type="button"
+              :disabled="!alertRulesConfigured || alertRulesSaving || alertRulesLoading" @click="saveAlertRules">
+              {{ alertRulesSaving ? '保存中…' : '保存规则' }}
+            </button>
+          </div>
+        </div>
       </section>
 
     </template>
@@ -757,6 +827,13 @@ onMounted(async () => {
 .sec-note { color: var(--c-text-mute); font-size: var(--fs-13); margin: 8px 0 0; }
 .myperms { margin: 12px 0 2px; display: flex; flex-direction: column; gap: 6px; }
 .restart-row { display: flex; align-items: center; gap: 10px; margin-top: 10px; flex-wrap: wrap; }
+.alert-rules-block { margin-top: 18px; border-top: 1px solid var(--c-border); padding-top: 12px; }
+.alert-rule-table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+.alert-rule-table th:nth-child(1), .alert-rule-table td:nth-child(1) { width: auto; }
+.alert-rule-table th:nth-child(2), .alert-rule-table td:nth-child(2) { width: 80px; text-align: center; }
+.alert-rule-table th:nth-child(3), .alert-rule-table td:nth-child(3) { width: 160px; }
+.alert-rule-table input[type="checkbox"] { width: auto; }
+.alert-rule-table input[type="number"] { width: 100%; }
 
 /* 「为什么连不上」引导块：仅 localhost_only 时出现。用 warn 底色而非再嵌一张卡片，
    与上方只读键值表区分开——它是操作指引，不是配置项。 */

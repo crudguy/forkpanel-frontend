@@ -1024,6 +1024,30 @@ export const cronRunStateBadge: Record<CronRun['state'], string> = {
   failed: 'badge-danger', canceled: 'badge-warn', interrupted: 'badge-danger',
 }
 
+/** 外部告警事件（与 openapi `AlertRule.event` 枚举一致）。 */
+export type AlertEvent = 'backup.failed' | 'cert.failed' | 'job.failed' | 'login.lockout'
+
+/** 外部告警事件规则（与 openapi `AlertRule` 一致）。 */
+export interface AlertRule {
+  event: AlertEvent
+  enabled: boolean
+  min_interval_secs: number
+}
+
+/** GET /api/v1/system/alert-rules 的 data 载荷。 */
+export interface AlertRulesResp {
+  configured: boolean
+  rules: AlertRule[]
+}
+
+/** 事件名 → 中文。键用落库值，未知事件原样透出（不吞掉新事件）。 */
+export const alertEventLabel: Record<AlertEvent, string> = {
+  'backup.failed': '备份失败',
+  'cert.failed': '证书签发/续期失败',
+  'job.failed': '任务失败',
+  'login.lockout': '登录失败锁定',
+}
+
 /** 通知级别（与 openapi `Notification.level` 枚举一致：info / warn / crit）。 */
 export type NotifLevel = 'info' | 'warn' | 'crit'
 
