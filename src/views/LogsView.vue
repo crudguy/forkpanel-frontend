@@ -11,6 +11,7 @@
  *    stats 端点，统计的 level 分布、直方图、高频模式都反映当前筛选结果。
  */
 import { ref, onMounted, onUnmounted, watch, computed, nextTick } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { api, errorText } from '@/api/client'
 import { API } from '@/api/endpoints'
 import { useAuthStore } from '@/stores/auth'
@@ -85,6 +86,30 @@ const sinceUnix = computed<number | undefined>(() => {
   return Math.floor(Date.now() / 1000) - p.sec
 })
 
+// ── 从主机监控曲线点尖峰带来的绝对时间窗（?at=unix 秒）──
+// 后端 /logs/{id} 同时支持 since/until，故这里能做精确的「前后 5 分钟」，
+// 不是用相对时间窗 approximations。历史曲线最多回看 90 天，超界或未来时间一律忽略。
+const AT_WINDOW_SEC = 300
+const route = useRoute()
+const router = useRouter()
+const atUnix = ref<number | null>(null)
+const atSince = computed(() => atUnix.value == null ? undefined : atUnix.value - AT_WINDOW_SEC)
+const atUntil = computed(() => atUnix.value == null ? undefined : atUnix.value + AT_WINDOW_SEC)
+const readSince = computed(() => atSince.value ?? sinceUnix.value)
+
+function applyAtQuery() {
+  const raw = route.query.at
+  const n = typeof raw === 'string' ? Number(raw) : NaN
+  const now = Math.floor(Date.now() / 1000)
+  atUnix.value = Number.isFinite(n) && n > 0 && n <= now && n >= now - 90 * 86400
+    ? Math.floor(n) : null
+}
+function clearAt() {
+  atUnix.value = null
+  void router.replace({ path: route.path, query: { ...route.query, at: undefined } })
+  load()
+}
+
 let es: EventSource | null = null
 /** SSE 重连计数与上限（审计 P7）：EventSource 自动重连，连续失败超限后放弃并明确提示 */
 const esRetries = ref(0)
@@ -119,7 +144,8 @@ async function load() {
         lines: count.value,
         grep: grep.value || undefined,
         level: level.value || undefined,
-        since: sinceUnix.value,
+        since: readSince.value,
+        until: atUntil.value,
       },
     })
     if (seq !== loadSeq) return   // 已有更新的请求在途，丢弃本次结果
@@ -207,7 +233,7 @@ async function loadStats() {
         lines: count.value,
         grep: grep.value || undefined,
         level: level.value || undefined,
-        since: sinceUnix.value,
+        since: readSince.value,
       },
     })
   } catch (e) { error.value = errorText(e); stats.value = null }
@@ -302,12 +328,14 @@ function toggleFollow() {
   else { closeStream(); applyAutoRefresh(); load() }
 }
 
-onMounted(loadSources)
+onMounted(() => { applyAtQuery(); void loadSources() })
 // 卸载即断开 SSE 与节流定时器：实时跟随状态下切页/切 Tab 时，旧实例不释放会
 // 一直保留一条 EventSource（后端对应一条 journalctl 跟随进程），属无界泄漏。
 onUnmounted(() => { closeStream(); if (autoTimer) clearInterval(autoTimer); loadSeq++ })
 // 切源：跟随中重开流，否则重新拉取
 watch(cur, () => { if (follow.value) openStream(); else load() })
+// 从监控页带新的 at 跳进来（同一组件复用，不会重新挂载）
+watch(() => route.query.at, () => { applyAtQuery(); if (cur.value) load() })
 // A8：改级别 / 时间筛选 → 重新拉取（筛选条件一并带进 stats 与 stream，口径一致）
 watch([level, since], () => {
   expandedGroups.value = new Set()
@@ -333,8 +361,8 @@ const canView = computed(() => auth.enabled(CAP.LOGS_READ, 'log.view'))
       <select v-model="level" class="ctl" :disabled="!canView" title="按级别筛选（与统计同口径）">
         <option v-for="o in LEVELS" :key="o.v" :value="o.v">{{ o.label }}</option>
       </select>
-      <select v-model="since" class="ctl" :disabled="!canView || isFileSource"
-              :title="isFileSource ? '该日志源无时间戳，时间筛选不适用' : '按相对时间窗口筛选（仅 journald 源有效）'">
+      <select v-model="since" class="ctl" :disabled="!canView || isFileSource || atUnix != null"
+              :title="atUnix != null ? '已定位到监控曲线的时间点，清除定位后可再选相对窗口' : (isFileSource ? '该日志源无时间戳，时间筛选不适用' : '按相对时间窗口筛选（仅 journald 源有效）')">
         <option v-for="o in SINCE_PRESETS" :key="o.k" :value="o.k">{{ o.label }}</option>
       </select>
       <input v-model="grep" class="ctl grep" placeholder="过滤（普通文本，非正则）" @keyup.enter="follow ? openStream() : load()" />
@@ -356,16 +384,16 @@ const canView = computed(() => auth.enabled(CAP.LOGS_READ, 'log.view'))
         <input type="checkbox" v-model="wrapLines" /> 自动换行
       </label>
       <div class="tools-actions">
-        <button class="btn-primary" :class="{ active: follow }" :disabled="!canView"
-          :title="canView ? '' : '无 log.view 权限'" @click="toggleFollow">
+        <button class="btn-primary" :class="{ active: follow }" :disabled="!canView || atUnix != null"
+          :title="atUnix != null ? '历史时间点不支持实时跟随，请先清除定位' : (canView ? '' : '无 log.view 权限')" @click="toggleFollow">
           <Icon name="bolt" :size="15" /> {{ follow ? '停止跟随' : '实时跟随' }}
         </button>
         <RefreshBtn :disabled="!canView || follow"
           :title="!canView ? '无 log.view 权限' : (follow ? '实时跟随中无需手动刷新' : '')" @click="load" />
-        <button class="btn-ghost" :class="{ active: showStats }" :disabled="!canView || follow || !cur" title="聚合统计：level 分布 + 时间直方图 + 高频模式（最多扫 2000 行，随当前筛选）" @click="toggleStats">
+        <button class="btn-ghost" :class="{ active: showStats }" :disabled="!canView || follow || !cur || atUnix != null" :title="atUnix != null ? '历史时间点下不提供统计' : '聚合统计：level 分布 + 时间直方图 + 高频模式（最多扫 2000 行，随当前筛选）'" @click="toggleStats">
           <Icon name="chart" :size="15" /> 统计
         </button>
-        <button class="btn-ghost" :disabled="!canView || follow || !cur" title="按当前过滤条件下载（上限 10000 行 / 8MB）" @click="downloadLog">
+        <button class="btn-ghost" :disabled="!canView || follow || !cur || atUnix != null" :title="atUnix != null ? '历史时间点下不提供下载' : '按当前过滤条件下载（上限 10000 行 / 8MB）'" @click="downloadLog">
           <Icon name="download" :size="15" /> 下载
         </button>
         <button class="btn-ghost" :disabled="!canView || follow || !cur" :title="copyDone ? '已复制当前可见文本' : '复制当前过滤后的可见文本'" @click="copyView">
@@ -380,6 +408,10 @@ const canView = computed(() => auth.enabled(CAP.LOGS_READ, 'log.view'))
 
     <template v-else>
       <p v-if="error" class="err" role="alert">{{ error }}<button class="btn-ghost btn-sm err-retry" type="button" @click="load">重试</button></p>
+      <p v-if="atUnix" class="note" role="status">
+        已定位到 {{ fmtDateTime(atUnix) }} 前后 5 分钟的日志（来自主机监控曲线）。
+        <button class="link-btn" type="button" @click="clearAt">返回全部时间</button>
+      </p>
       <p v-if="capped" class="warn">已达服务端上限（单次最多 2000 行）</p>
       <p v-if="follow" class="live"><span class="dot live-dot" /> 实时跟随中…（新行自动追加）</p>
 
@@ -463,6 +495,11 @@ const canView = computed(() => auth.enabled(CAP.LOGS_READ, 'log.view'))
 .ctl.chk { display: inline-flex; align-items: center; gap: 5px; font-size: var(--fs-12); color: var(--c-text-dim); user-select: none; }
 .ctl.chk.on { color: var(--c-text); }
 .ctl.chk input { width: auto; }
+.note { display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  margin: 0 0 8px; padding: 8px 10px; font-size: var(--fs-12-5); color: var(--c-text);
+  background: var(--c-info-soft); border: 1px solid var(--c-border); border-radius: var(--radius-xs); }
+.link-btn { padding: 0; border: 0; background: none; color: var(--c-primary); font: inherit; font-weight: 600; cursor: pointer; }
+.link-btn:hover { text-decoration: underline; }
 .live { display: flex; align-items: center; gap: 7px; color: var(--c-ok); font-size: var(--fs-12-5); margin: 0 0 8px; }
 .stats { border: 1px solid var(--c-border); border-radius: var(--radius-sm); padding: 12px 14px; margin: 0 0 10px; }
 .stats .muted { color: var(--c-text-mute); font-size: var(--fs-12-5); }

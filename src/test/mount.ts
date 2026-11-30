@@ -25,6 +25,8 @@ export interface MountOptions {
   caps?: CapabilityMap
   /** RBAC 权限点；默认给一组常用管理权限 */
   perms?: string[]
+  /** 初始路由 query：验证 `?at=` 这类 URL 参数驱动的行为 */
+  query?: Record<string, string>
 }
 
 export interface Mounted {
@@ -77,7 +79,7 @@ export async function mountView(opts: MountOptions): Promise<Mounted> {
     history: createMemoryHistory(),
     routes: [{ path: '/:pathMatch(.*)*', component: { render: () => null } }],
   })
-  await router.push('/')
+  await router.push({ path: '/', query: opts.query ?? {} })
   await router.isReady()
 
   const host = document.createElement('div')

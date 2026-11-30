@@ -161,6 +161,16 @@ function buildHistPath(accessor: (r: HistRow) => number, max: number) {
 type ChartKind = 'rt' | 'net' | 'hist'
 interface TipLine { name: string; value: string; color: string }
 const hover = ref<{ kind: ChartKind; index: number; left: number } | null>(null)
+/** 点击曲线钉住的时间点：hover 随鼠标移出消失，钉住的点才能生成可点的下钻链接。 */
+const pinned = ref<{ kind: ChartKind; ts: number } | null>(null)
+function onChartClick(kind: ChartKind) {
+  const h = hover.value
+  if (!h || h.kind !== kind) return
+  const ts = kind === 'hist'
+    ? (histRows.value[h.index] as HistRow | undefined)?.[0]
+    : (buf.value[h.index] as Sample | undefined)?.ts
+  if (ts) pinned.value = { kind, ts }
+}
 
 const pctTicks = axisTicks(100, v => v.toFixed(0))
 const netTicks = computed(() => axisTicks(netMaxBps.value / 1e6, v => v.toFixed(v >= 10 ? 0 : 1)))
@@ -252,14 +262,15 @@ const tip = computed<{ time: string; lines: TipLine[] } | null>(() => {
         <i class="lg" :style="{ background: COLOR.disk }" /> 磁盘 {{ diskPct.toFixed(0) }}%
       </span>
     </div>
-    <p class="sec-note">最近 60 秒，每 {{ interval }}ms 刷新；悬停查看各点数值。</p>
+    <p class="sec-note">最近 60 秒，每 {{ interval }}ms 刷新；悬停查看数值，点击曲线可定位到该时刻的日志。</p>
     <div v-if="buf.length" class="card chart">
       <div class="plot">
         <div class="axis-y">
           <span v-for="t in pctTicks" :key="t.y" :style="{ top: t.y + '%' }">{{ t.label }}</span>
         </div>
         <svg viewBox="0 0 100 100" preserveAspectRatio="none" class="multi"
-             @mousemove="onHover($event, 'rt', buf.length)" @mouseleave="hover = null">
+             @mousemove="onHover($event, 'rt', buf.length)" @mouseleave="hover = null"
+             @click="onChartClick('rt')">
           <line v-for="t in pctTicks" :key="t.y" class="grid" x1="0" :y1="t.y" x2="100" :y2="t.y" vector-effect="non-scaling-stroke" />
           <line class="threshold hot" x1="0" :y1="valueY(60, 100)" x2="100" :y2="valueY(60, 100)" vector-effect="non-scaling-stroke" />
           <line class="threshold danger" x1="0" :y1="valueY(85, 100)" x2="100" :y2="valueY(85, 100)" vector-effect="non-scaling-stroke" />
@@ -281,6 +292,9 @@ const tip = computed<{ time: string; lines: TipLine[] } | null>(() => {
         </div>
       </div>
       <div class="axis-x"><span>{{ rtFrom }}</span><span>现在 {{ rtTo }}</span></div>
+      <p v-if="pinned?.kind === 'rt'" class="drill">
+        <RouterLink :to="{ path: '/logs', query: { at: String(pinned.ts) } }">查看 {{ hms(pinned.ts) }} 前后 5 分钟日志</RouterLink>
+      </p>
       <p class="threshold-note">虚线：60% 偏热 · 85% 危险</p>
     </div>
     <EmptyState v-else title="暂无采样数据" hint="采集启动后会自动出现" />
@@ -293,14 +307,15 @@ const tip = computed<{ time: string; lines: TipLine[] } | null>(() => {
         <i class="lg" :style="{ background: NET.out }" /> 出站 {{ mbps(last?.net_out_bps ?? 0) }} Mbps
       </span>
     </div>
-    <p class="sec-note">入 / 出速率，单位 Mbps；悬停查看各点数值。历史视图目前只提供 CPU / 内存 / 负载。</p>
+    <p class="sec-note">入 / 出速率，单位 Mbps；悬停查看数值，点击可下钻日志。历史视图目前只提供 CPU / 内存 / 负载。</p>
     <div v-if="buf.length" class="card chart">
       <div class="plot">
         <div class="axis-y">
           <span v-for="t in netTicks" :key="t.y" :style="{ top: t.y + '%' }">{{ t.label }}</span>
         </div>
         <svg viewBox="0 0 100 100" preserveAspectRatio="none" class="multi"
-             @mousemove="onHover($event, 'net', buf.length)" @mouseleave="hover = null">
+             @mousemove="onHover($event, 'net', buf.length)" @mouseleave="hover = null"
+             @click="onChartClick('net')">
           <line v-for="t in netTicks" :key="t.y" class="grid" x1="0" :y1="t.y" x2="100" :y2="t.y" vector-effect="non-scaling-stroke" />
           <path :d="netInPath" fill="none" :style="{ stroke: NET.in }" stroke-width="1"
                   vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round" />
@@ -316,6 +331,9 @@ const tip = computed<{ time: string; lines: TipLine[] } | null>(() => {
         </div>
       </div>
       <div class="axis-x"><span>{{ rtFrom }}</span><span>现在 {{ rtTo }}</span></div>
+      <p v-if="pinned?.kind === 'net'" class="drill">
+        <RouterLink :to="{ path: '/logs', query: { at: String(pinned.ts) } }">查看 {{ hms(pinned.ts) }} 前后 5 分钟日志</RouterLink>
+      </p>
     </div>
     <EmptyState v-else title="暂无采样数据" hint="采集启动后会自动出现" />
 
@@ -327,7 +345,7 @@ const tip = computed<{ time: string; lines: TipLine[] } | null>(() => {
         <button class="chip" :class="{ on: gran === '1h' }" @click="gran = '1h'; loadHistory()">1h</button>
       </span>
     </div>
-    <p class="sec-note">1m 每点代表 1 分钟，可回看 7 天；1h 每点代表 1 小时，可回看 90 天。悬停查看各点数值。</p>
+    <p class="sec-note">1m 每点代表 1 分钟，可回看 7 天；1h 每点代表 1 小时，可回看 90 天。悬停查看数值，点击可下钻日志。</p>
     <EmptyState v-if="historyUnavailable"
       title="nano 档位不提供历史曲线"
       hint="升级档位后即可查看长时趋势" />
@@ -337,7 +355,8 @@ const tip = computed<{ time: string; lines: TipLine[] } | null>(() => {
           <span v-for="t in pctTicks" :key="t.y" :style="{ top: t.y + '%' }">{{ t.label }}</span>
         </div>
         <svg viewBox="0 0 100 100" preserveAspectRatio="none" class="multi"
-             @mousemove="onHover($event, 'hist', histRows.length)" @mouseleave="hover = null">
+             @mousemove="onHover($event, 'hist', histRows.length)" @mouseleave="hover = null"
+             @click="onChartClick('hist')">
           <line v-for="t in pctTicks" :key="t.y" class="grid" x1="0" :y1="t.y" x2="100" :y2="t.y" vector-effect="non-scaling-stroke" />
           <path :d="histCpuPath" fill="none" :style="{ stroke: COLOR.cpu }" stroke-width="1"
                   vector-effect="non-scaling-stroke" stroke-linejoin="round" stroke-linecap="round" />
@@ -355,6 +374,9 @@ const tip = computed<{ time: string; lines: TipLine[] } | null>(() => {
         </div>
       </div>
       <div class="axis-x"><span>{{ histFrom }}</span><span>{{ histTo }}</span></div>
+      <p v-if="pinned?.kind === 'hist'" class="drill">
+        <RouterLink :to="{ path: '/logs', query: { at: String(pinned.ts) } }">查看 {{ mdhm(pinned.ts) }} 前后 5 分钟日志</RouterLink>
+      </p>
       <p class="dim pad">CPU / 内存 / 负载 · {{ gran === '1m' ? '每点 1 分钟' : '每点 1 小时' }}；负载纵轴自适应</p>
     </div>
     <EmptyState v-else title="历史数据为空" hint="运行片刻后即可查看" />
@@ -364,6 +386,10 @@ const tip = computed<{ time: string; lines: TipLine[] } | null>(() => {
 
 <style scoped>
 .chart { padding: 10px; }
+/* 下钻链接：点在 svg 外，鼠标移开曲线后仍可点；主色与全站深链一致 */
+.drill { margin: 4px 0 0; font-size: var(--fs-12); }
+.drill a { color: var(--c-primary); font-weight: 600; text-decoration: none; }
+.drill a:hover { text-decoration: underline; }
 .chart svg { width: 100%; height: 130px; display: block; }
 .chart svg.multi { height: 150px; }
 .plot { position: relative; display: flex; gap: 6px; }
