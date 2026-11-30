@@ -11,7 +11,7 @@ import { api, errorText } from '@/api/client'
 import { API } from '@/api/endpoints'
 import { useAsync } from '@/composables/useAsync'
 import { useAuthStore } from '@/stores/auth'
-import { CAP, cronKindLabel, fmtDateTime } from '@/api/types'
+import { CAP, cronKindLabel, cronRunStateBadge, fmtDateTime, type CronRun } from '@/api/types'
 import EmptyState from '@/components/EmptyState.vue'
 import Icon from '@/components/Icon.vue'
 import RefreshBtn from '@/components/RefreshBtn.vue'
@@ -136,6 +136,47 @@ async function runNow(j: Job) {
   } catch (e) { error.value = errorText(e) }
   finally { runBusy.value = null }
 }
+// ── 执行历史：只列面板手动触发的记录（系统 crontab 自动执行不经过面板）──
+const historyJob = ref<Job | null>(null)
+const historyRuns = ref<CronRun[]>([])
+const historyErr = ref('')
+const historyBusy = ref(false)
+const historyBox = ref<HTMLElement | null>(null)
+
+async function openHistory(j: Job) {
+  historyJob.value = j
+  historyRuns.value = []
+  historyErr.value = ''
+  historyBusy.value = true
+  try {
+    historyRuns.value = await api.get<CronRun[]>(API.cron.runs(j.id))
+  } catch (e) {
+    // 弹窗叠在列表上：错误必须落在弹窗内，页面级 error 会被遮罩挡住
+    historyErr.value = errorText(e)
+  } finally { historyBusy.value = false }
+}
+function refreshHistory() { if (historyJob.value) void openHistory(historyJob.value) }
+function closeHistory() {
+  historyJob.value = null
+  historyRuns.value = []
+  historyErr.value = ''
+}
+const { close: closeHistoryModal } = useModal(() => !!historyJob.value, historyBox, closeHistory)
+
+/** state 是真相；exit_code 只是补充（被信号杀掉时为 null，不谎报成 0）。 */
+function runStateText(r: CronRun): string {
+  if (r.state === 'ok') return `成功 · exit ${r.exit_code ?? 0}`
+  if (r.state === 'failed') return r.exit_code == null ? '失败 · 无退出码' : `失败 · exit ${r.exit_code}`
+  return r.state
+}
+/** 未结束不伪造耗时。 */
+function runDuration(r: CronRun): string {
+  if (r.started_at == null || r.finished_at == null) return '—'
+  const sec = Math.max(0, r.finished_at - r.started_at)
+  if (sec < 60) return `${sec}s`
+  return sec % 60 === 0 ? `${Math.floor(sec / 60)}m` : `${Math.floor(sec / 60)}m ${sec % 60}s`
+}
+
 onMounted(() => { void load(); void loadTemplates() })
 
 const canManage = computed(() => auth.enabled(CAP.SCHEDULER_MANAGE, 'cron.manage'))
@@ -594,6 +635,8 @@ async function deleteTemplate() {
                   title="立即执行一次（不等到表达式触发的时刻）" @click="runNow(j)">
                   <Icon name="play" :size="14" /> {{ runBusy === j.id ? '提交中' : '执行' }}
                 </button>
+                <button class="btn-ghost btn-sm" :disabled="historyBusy"
+                  title="查看面板手动触发的执行记录" @click="openHistory(j)">历史</button>
                 <button class="btn-ghost btn-sm" :disabled="!canManage"
           :title="canManage ? '' : '无 cron.manage 权限'" @click="openEdit(j)">编辑</button>
                 <button class="btn-ghost btn-sm danger" :disabled="!canManage"
@@ -675,6 +718,46 @@ async function deleteTemplate() {
                     @click="saveEdit">
               {{ editBusy ? '保存中…' : '保存' }}
             </button>
+            </div>
+          </div>
+        </div>
+      </div>
+      </Teleport>
+
+      <!-- 执行历史弹窗：根层级 + Teleport（浮层塞进条件块内，真机一个 .mask 都不出） -->
+      <Teleport to="body">
+      <div v-if="historyJob" class="mask" @click.self="closeHistoryModal">
+        <div ref="historyBox" class="modal wide stack" role="dialog" aria-modal="true" aria-label="执行历史">
+          <div class="modal-head">
+            <div class="modal-title">
+              <h3 class="mono">执行历史 · {{ historyJob.id }}</h3>
+              <p class="modal-lead">仅面板手动触发；系统 crontab 自动执行不经过面板，无法记录</p>
+            </div>
+            <button class="modal-close" type="button" aria-label="关闭" @click="closeHistoryModal">
+              <Icon name="close" :size="16" />
+            </button>
+          </div>
+          <p v-if="historyErr" class="err-bar" role="alert">{{ historyErr }}</p>
+          <div v-else-if="historyBusy" class="skeleton box" />
+          <EmptyState v-else-if="!historyRuns.length" title="暂无执行记录"
+            hint="点列表里的「执行」触发一次后，这里会显示时间、结果与输出。" />
+          <table v-else class="fixed history-table">
+            <colgroup><col class="w-hstart" /><col class="w-hstate" /><col class="w-hdur" /><col class="w-hact" /></colgroup>
+            <thead><tr><th>开始时间</th><th>结果</th><th>耗时</th><th>输出</th></tr></thead>
+            <tbody>
+              <tr v-for="r in historyRuns" :key="r.id">
+                <td class="mono">{{ fmtDateTime(r.started_at) }}</td>
+                <td><span class="badge" :class="cronRunStateBadge[r.state]">{{ runStateText(r) }}</span></td>
+                <td class="mono">{{ runDuration(r) }}</td>
+                <td><RouterLink class="note-link" :to="{ path: '/cron/tasks', query: { task: r.id } }">查看输出</RouterLink></td>
+              </tr>
+            </tbody>
+          </table>
+          <p class="tip">最近 100 条；被日志清理策略删掉的输出会提示文件不存在。</p>
+          <div class="modal-foot">
+            <div class="modal-actions">
+              <button class="btn-ghost" @click="closeHistoryModal">关闭</button>
+              <button class="btn-ghost" :disabled="historyBusy" @click="refreshHistory">刷新</button>
             </div>
           </div>
         </div>
@@ -818,7 +901,7 @@ col.w-cjcmd { width: auto; }
 col.w-cjuser { width: 72px; }
 col.w-cjlast { width: 168px; }
 col.w-cjnext { width: 140px; }
-col.w-cjacts { width: 190px; }
+col.w-cjacts { width: 252px; }
 /* 上次执行：时间戳与结果徽标分两行，行高不再被徽标文案撑成两种 */
 .last-cell { white-space: normal; }
 .last-time { display: block; font-variant-numeric: tabular-nums; }
@@ -843,6 +926,15 @@ col.w-cjacts { width: 190px; }
 /* 提交执行后的「去任务中心」链接：与提示文案同基线、主色可点 */
 .note-link { margin-left: 10px; color: var(--c-primary); font-weight: 600; text-decoration: none; }
 .note-link:hover { text-decoration: underline; }
+
+/* 执行历史弹窗：四列固定 px（不百分比，窄屏由弹窗横向滚动兜底）；
+   td 保持 table-cell，横排用 nowrap + margin，不用 display:flex。 */
+.history-table { width: 100%; table-layout: fixed; }
+.history-table th, .history-table td { padding: 7px 8px; }
+col.w-hstart { width: 186px; }
+col.w-hstate { width: 170px; }
+col.w-hdur { width: 96px; }
+col.w-hact { width: auto; }
 
 /* ───────── 任务模板 ───────── */
 /* 模板栏是「前置动作」不是表单字段：单行 inline 排布，压掉全局 select 的 100% 宽。 */

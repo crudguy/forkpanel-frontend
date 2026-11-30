@@ -38,7 +38,7 @@ const REGISTRY = [
   R('views/AuditView.vue', 1, { sort: false, client: false, note: '服务端分页的审计流，跨页排序需后端 order 参数（本改动不含后端契约变更）' }),
   R('views/BackupsView.vue', 4, { note: '计划表 + 弹窗内三张产物表各自独立分页' }),
   R('views/CertsView.vue', 1),
-  R('views/CronView.vue', 1),
+  R('views/CronView.vue', 2, { note: '任务表接分页+排序；执行历史弹窗是服务端按 id 倒序取最近 100 条的只读明细，不做客户端分页/排序' }),
   R('views/DatabasesView.vue', 2, { note: '连接表接；浏览数据表列由后端动态下发 + offset/limit 服务端分页，无法定义列比较函数' }),
   R('views/FilesView.vue', 1, { note: '目录列表：本地排序（目录恒在前）+ 分页；选仍按可见集' }),
   R('views/FirewallView.vue', 1),

@@ -1006,6 +1006,24 @@ export const cronKindLabel = enumLabel({
   script: '脚本', backup: '备份', cert_renew: '证书续期', internal: '内部任务',
 })
 
+/** 计划任务的一次执行记录（与 openapi `CronRun` 一致）。
+ *  只含面板手动触发的执行；系统 crontab 自动执行不经过面板，不产生记录。 */
+export interface CronRun {
+  /** 任务中心任务 id，字符串形态与契约一致，直接用于查询参数 */
+  id: string
+  started_at: number | null
+  finished_at: number | null
+  exit_code: number | null
+  output_path: string | null
+  state: 'queued' | 'running' | 'ok' | 'failed' | 'canceled' | 'interrupted'
+}
+
+/** 执行记录的状态徽标，复用全站 badge-* 药丸。 */
+export const cronRunStateBadge: Record<CronRun['state'], string> = {
+  queued: 'badge-info', running: 'badge-info', ok: 'badge-ok',
+  failed: 'badge-danger', canceled: 'badge-warn', interrupted: 'badge-danger',
+}
+
 /** 通知级别（与 openapi `Notification.level` 枚举一致：info / warn / crit）。 */
 export type NotifLevel = 'info' | 'warn' | 'crit'
 
