@@ -1422,7 +1422,10 @@ function confSpecChanged(): boolean {
 .adv-row { margin-bottom: 8px; }
 /* 与输入框同口径 6px：此前 select 是 4px、input 是 6px，同一行里高差 2px */
 .adv-row select { width: 100%; margin-top: 6px; }
-.adv-text { width: 100%; min-height: 74px; resize: vertical; font-size: var(--fs-14); line-height: 1.55; margin-top: 6px; }
+/* textarea 的盒顶比同字段的 input 天生低 3.4px（Chrome 实测：margin 0 时视觉间距
+   7.2px，input 是 3.8px），故这里比 input 的 6px 少 3.4px——2.6px 时两者视觉间距
+   都是 9.8px。别改成 6px「求一致」，那会让 IP 白/黑名单比别的字段低 3.4px。 */
+.adv-text { width: 100%; min-height: 74px; resize: vertical; font-size: var(--fs-14); line-height: 1.55; margin-top: 2.6px; }
 .adv-warn { margin: 6px 0 8px; }
 .adv-note { margin: 8px 0 0; }
 /* 021：IP 黑名单在白名单非空时禁用 + 视觉降权 */
