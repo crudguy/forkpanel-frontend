@@ -26,6 +26,11 @@ export interface PlatformInfo {
   init: string
   distro: string | null
   kernel: string | null
+  /**
+   * 本机时区（仅用于顶栏「服务器时区」提示，不参与渲染——显示哪个时区由 timeMode
+   * 决定）。老后端不返回该字段，故可选：缺失时提示退化为不提服务器时区。
+   */
+  tz?: { name: string | null; offset_sec: number } | null
 }
 
 /** 目录与文件位置（/system/directories）：按用途分组的条目 */
@@ -1163,6 +1168,19 @@ export function fmtTime(ts: number | null | undefined): string {
   const { h, mi } = ymdhmi(d)
   const p = (n: number) => String(n).padStart(2, '0')
   return `${p(h)}:${p(mi)}`
+}
+
+/**
+ * UTC 偏移秒数 → `UTC+08:00` / `UTC-05:00` / `UTC+05:30`（东八区 = 28800）。
+ * 只用于「服务器时区」提示：换算本身是前端按显示偏好做的，这里只是把偏移
+ * 说清楚，省得用户在心算 +8 与 −5 之间出错。半小时/45 分钟时区一并支持。
+ */
+export function fmtUtcOffset(sec: number): string {
+  if (!Number.isFinite(sec)) return 'UTC'
+  const sign = sec < 0 ? '-' : '+'
+  const a = Math.abs(Math.round(sec))
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `UTC${sign}${p(Math.floor(a / 3600))}:${p(Math.floor((a % 3600) / 60))}`
 }
 
 /**

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import {
   fmtSize, fmtKib, fmtUptime, fmtDateTime, fmtDate, fmtTime, fmtHms, fmtAgo, certLevel,
-  dtInputToTs, tsToDtInput, dayStartTs, setTimeMode,
+  dtInputToTs, tsToDtInput, dayStartTs, setTimeMode, fmtUtcOffset,
   NOTIF_LEVEL_LABEL, notifLevelLabel,
 } from './types'
 
@@ -163,6 +163,30 @@ describe('时区模式', () => {
     const now = Math.floor(Date.now() / 1000)
     expect(now - s).toBeGreaterThanOrEqual(0)
     expect(now - s).toBeLessThan(86400)
+  })
+})
+
+/**
+ * 服务器时区提示里的偏移格式化。判据取三类真实存在的时区形状：整小时（东八区）、
+ * 负偏移（美东）、半小时（印度）、45 分钟（尼泊尔）——用 floor 取分钟而漏了
+ * `% 3600` 的写法只会在后两类上错，只测东八区挡不住。
+ */
+describe('fmtUtcOffset', () => {
+  it('整小时与负偏移', () => {
+    expect(fmtUtcOffset(0)).toBe('UTC+00:00')
+    expect(fmtUtcOffset(28800)).toBe('UTC+08:00')
+    expect(fmtUtcOffset(-18000)).toBe('UTC-05:00')
+  })
+
+  it('半小时与 45 分钟时区（只按整小时算会在这两类上错）', () => {
+    expect(fmtUtcOffset(19800)).toBe('UTC+05:30')
+    expect(fmtUtcOffset(20700)).toBe('UTC+05:45')
+    expect(fmtUtcOffset(-12600)).toBe('UTC-03:30')
+  })
+
+  it('非有限值退化为 UTC，不产出 NaN', () => {
+    expect(fmtUtcOffset(NaN)).toBe('UTC')
+    expect(fmtUtcOffset(Infinity)).toBe('UTC')
   })
 })
 

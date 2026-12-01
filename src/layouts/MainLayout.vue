@@ -23,7 +23,7 @@ import { API } from '@/api/endpoints'
 import { roleLabel, CAP } from '@/api/types'
 import { navDrawerOpen, closeNav } from '@/composables/nav'
 import { useTableDensity, DENSITY_OPTIONS } from '@/composables/useTablePrefs'
-import { timeMode, setTimeMode } from '@/api/types'
+import { timeMode, setTimeMode, fmtUtcOffset } from '@/api/types'
 import type { TimeMode } from '@/api/types'
 import { pushTimePref } from '@/composables/useTimePref'
 
@@ -42,6 +42,21 @@ const TIME_MODE_OPTIONS: { value: TimeMode; label: string; hint: string }[] = [
   { value: 'local', label: '本地', hint: '跟随浏览器时区（默认）' },
   { value: 'utc', label: 'UTC', hint: '绝对时间按 UTC 显示，便于跨时区核对' },
 ]
+
+/**
+ * UTC 徽标的悬浮说明：带上服务器时区与偏移。用户切到 UTC 往往是为了跟系统日志
+ * 对齐，此时最常做的换算就是「服务器 09:00 是 UTC 几点」——把偏移写出来，
+ * 省掉一次心算出错的机会。老后端没有该字段时退回只说「按 UTC 显示」。
+ */
+const tzTip = computed(() => {
+  const t = auth.platform?.tz
+  // 用间隔号分段：时区名自带括号（`Asia/Shanghai（UTC+08:00）`），再套一层
+  // 中文括号会变成「（…）（…）」连排，读起来像漏了字。
+  if (!t) return '绝对时间按 UTC 显示 · 点击切换为本地'
+  const off = fmtUtcOffset(t.offset_sec)
+  const where = t.name ? `${t.name}（${off}）` : off
+  return `绝对时间按 UTC 显示 · 服务器时区 ${where} · 点击切换为本地`
+})
 
 /**
  * 切换时区（042）：本机立即生效，再异步写账号。写失败要说出来——
@@ -303,7 +318,7 @@ async function logout() {
              判断就成了第二个事实源，与主题的「假控制」是同一类坑（data-time 写了
              却无人读）。点击打开用户菜单（时区就在菜单里切）。 -->
         <button type="button" class="tz-chip"
-          title="绝对时间按 UTC 显示（点击切换为本地）"
+          :title="tzTip"
           aria-label="当前按 UTC 显示时间，打开用户菜单可切换"
           @click="openUserMenu">UTC</button>
 

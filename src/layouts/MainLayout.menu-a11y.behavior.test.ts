@@ -154,4 +154,23 @@ describe('顶栏时区徽标', () => {
     const on = document.querySelector('#user-menu .seg[aria-labelledby="time-mode-label"] .seg-b.on') as HTMLElement | null
     expect(on?.textContent?.trim()).toBe('UTC')
   })
+
+  it('悬浮说明带服务器时区与偏移；老后端不返回 tz 时退回只说按 UTC 显示', async () => {
+    setTimeMode('utc')
+    const auth = useAuthStore()
+    const chip = () => document.querySelector('.tz-chip') as HTMLButtonElement
+
+    auth.platform = {
+      os: 'linux', arch: 'x86_64', init: 'systemd', distro: 'debian:13', kernel: null,
+      tz: { name: 'Asia/Shanghai', offset_sec: 28800 },
+    }
+    await nextTick()
+    expect(chip().title).toContain('Asia/Shanghai')
+    expect(chip().title).toContain('UTC+08:00')
+
+    // 兼容老后端：platform 里没有 tz 时不能说「服务器时区 undefined」
+    auth.platform = { os: 'linux', arch: 'x86_64', init: 'systemd', distro: 'debian:13', kernel: null }
+    await nextTick()
+    expect(chip().title).toBe('绝对时间按 UTC 显示 · 点击切换为本地')
+  })
 })
