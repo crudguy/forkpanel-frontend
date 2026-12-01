@@ -390,7 +390,11 @@ async function logout() {
               <button class="mi" @click="openPwdDialog">
                 <Icon name="key" :size="16" /> 修改密码
               </button>
-              <button class="mi" @click="logout">
+              <!-- 分隔线：上方是偏好与改密，下方是退出。两者相邻且同高，鼠标从
+                   「修改密码」往下滑一格就直接掉登录态（可逆，但远端+动态口令重登很烦）。
+                   实测防误触靠这一条线 + 危险色即可，不必上二次确认弹窗。 -->
+              <div class="mi-div" role="separator"></div>
+              <button class="mi danger" @click="logout">
                 <Icon name="logout" :size="16" /> 退出登录
               </button>
             </div>
@@ -509,6 +513,11 @@ html[data-time='utc'] .tz-chip { display: inline-flex; }
   background: transparent; border: none; font-size: var(--fs-13-5); cursor: pointer;
 }
 .mi:hover { background: var(--c-hover); }
+/* 退出登录：与「修改密码」之间隔一条线并按危险项着色（同 TopbarMaintenance 的
+   .mi.danger 口径），鼠标划过即知这一条会掉登录态。 */
+.mi-div { height: 1px; margin: 5px 4px; background: var(--c-border); }
+.mi.danger { color: var(--c-danger); }
+.mi.danger:hover { background: color-mix(in srgb, var(--c-danger) 12%, transparent); }
 /* 表格密度（B8）：与菜单项之间加一条上分隔线，表明它是"偏好"而非"操作" */
 .mi-group { padding: 8px 10px; margin-top: 4px; border-top: 1px solid var(--c-border); }
 .mi-label { display: block; font-size: var(--fs-12); color: var(--c-text-dim); margin-bottom: 6px; }
