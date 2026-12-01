@@ -45,6 +45,18 @@ function inputByLabel(host: HTMLElement, label: string): HTMLInputElement | null
   return null
 }
 
+function selectByLabel(host: HTMLElement, label: string): HTMLSelectElement | null {
+  for (const el of Array.from(host.querySelectorAll('label'))) {
+    const own = Array.from(el.childNodes)
+      .filter((n) => n.nodeType === Node.TEXT_NODE)
+      .map((n) => n.textContent ?? '')
+      .join('')
+      .trim()
+    if (own.startsWith(label)) return el.querySelector('select') as HTMLSelectElement | null
+  }
+  return null
+}
+
 async function fillForm(m: { host: HTMLElement }) {
   const set = (label: string, v: string) => {
     const input = inputByLabel(m.host, label)
@@ -87,6 +99,10 @@ describe('计划任务 · 新建表单字段完整性', () => {
     expect(body).toHaveProperty('enabled')
     expect(body.enabled).toBe(true)
     expect(body).toHaveProperty('webhook_url')
+    // cron 三头对齐：并发与事件子集必须在创建时就下发，
+    // 否则前端表单里看不到/改不了，后端字段形同虚设。
+    expect(body.max_overlap).toBe(1)
+    expect(body.webhook_events).toEqual(['success', 'failure'])
     m.fake.assertClean(); m.cleanup()
   })
 
@@ -149,6 +165,56 @@ describe('计划任务 · 列表信息组织', () => {
       routes: { [API.cron.jobs()]: [job({ last_run_at: null, last_status: null })], [API.cron.templates()]: [] },
     })
     expect(m.host.querySelectorAll('.last-status').length).toBe(0)
+    m.fake.assertClean(); m.cleanup()
+  })
+})
+
+describe('计划任务 · 编辑 PATCH 字段完整性', () => {
+  it('编辑保存的 body 必须带 max_overlap / webhook_url / webhook_events', async () => {
+    const j = job({ id: 'backup-db', max_overlap: 1, webhook_url: 'https://example.com/hook', webhook_events: ['success'] })
+    const m = await mountView({
+      component: CronView,
+      perms: PERMS,
+      caps: capsAllOk(),
+      routes: {
+        [API.cron.jobs()]: [j],
+        [API.cron.job('backup-db')]: j,
+        [API.cron.templates()]: [],
+      },
+    })
+    const editBtn = Array.from(m.host.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === '编辑',
+    ) as HTMLButtonElement
+    expect(editBtn, '找不到行内「编辑」按钮').toBeTruthy()
+    editBtn.click()
+    await m.flush()
+
+    // 弹窗 Teleport 到 body：必须只在 .modal 内找控件，否则会命中背景里的新建表单。
+    const modal = document.body.querySelector('.modal') as HTMLElement | null
+    expect(modal, '编辑弹窗没渲染出来').toBeTruthy()
+    const overlap = selectByLabel(modal!, '并发上限')
+    expect(overlap, '编辑弹窗缺少并发上限').toBeTruthy()
+    overlap!.value = '0'
+    overlap!.dispatchEvent(new Event('change'))
+    const url = inputByLabel(modal!, 'Webhook URL')
+    expect(url, '编辑弹窗缺少 Webhook URL').toBeTruthy()
+    url!.value = 'https://example.com/new-hook'
+    url!.dispatchEvent(new Event('input'))
+    await m.flush()
+
+    const save = Array.from(modal!.querySelectorAll('button')).find(
+      (b) => b.textContent?.trim() === '保存',
+    ) as HTMLButtonElement
+    expect(save, '找不到「保存」按钮').toBeTruthy()
+    save.click()
+    await m.flush()
+
+    const patch = m.fake.calls.find((c) => c.method === 'PATCH' && c.url === API.cron.job('backup-db'))
+    expect(patch, '没有发出 PATCH').toBeTruthy()
+    const body = patch!.body as Record<string, unknown>
+    expect(body.max_overlap).toBe(0)
+    expect(body.webhook_url).toBe('https://example.com/new-hook')
+    expect(body.webhook_events).toEqual(['success'])
     m.fake.assertClean(); m.cleanup()
   })
 })

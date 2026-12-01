@@ -250,6 +250,41 @@ const stoppedPending = computed(() =>
   sites.value.filter((s) => s.enabled === false && dirty(s)).length)
 const batchBusy = ref(false)
 
+/** 批量变更预演：逐站调用只读端点，展示「将写哪个文件 / 计划动作」，不落盘不写库。 */
+interface WafDryRun {
+  name: string
+  target: string
+  domains_after: string[]
+  actions: { write_conf: boolean; delete_stale: string[]; reload_planned: boolean; backup_manual: boolean; htpasswd_write: boolean }
+  warnings: string[]
+  validated: boolean
+}
+const batchPreview = ref<WafDryRun[]>([])
+const batchPreviewErr = ref('')
+const batchPreviewBusy = ref(false)
+async function previewAll() {
+  const targets = pending.value.slice()
+  if (!targets.length) return
+  batchPreview.value = []; batchPreviewErr.value = ''; batchPreviewBusy.value = true
+  try {
+    for (const s of targets) {
+      const d = drafts.value[s.id]; if (!d) continue
+      try {
+        batchPreview.value.push(await api.post<WafDryRun>(API.sites.applyDryRun(), applyBody(s, d)))
+      } catch (e) {
+        batchPreviewErr.value += `${s.name}：${errorText(e)}；`
+      }
+    }
+    // 跨站冲突（同名 map / 重复 server_name）单站预演无法预测，必须原样警告。
+    if (batchPreview.value.length > 1) {
+      batchPreview.value = batchPreview.value.map(r => ({
+        ...r,
+        warnings: [...r.warnings, '批量下发无法预演跨站点冲突（同名 WAF map / 重复 server_name），只能在真实 reload 后确认'],
+      }))
+    }
+  } finally { batchPreviewBusy.value = false }
+}
+
 /**
  * 逐个下发。刻意**不**复用 applyWaf：它每次成功都 `await load()`，而 load 会把
  * 草稿重置成刚落库的值——循环到第二个站点时 drafts 已被换掉，后面的改动会丢失。
@@ -534,11 +569,30 @@ onMounted(() => { void load(); void loadEvents(); void loadAlert() })
             · {{ stoppedPending }} 项待启用后下发
           </span>
           <RefreshBtn :disabled="batchBusy" sm @click="load()" />
+          <!-- 预演与应用全部共用同一批 pending 和同一份 applyBody，避免预览/实做漂移 -->
+          <button class="btn-ghost btn-sm" :disabled="!pending.length || batchBusy || batchPreviewBusy"
+            :title="pending.length ? '只读展示将要改哪些配置，不落盘不写库' : '暂无待下发的改动'"
+            @click="previewAll">
+            {{ batchPreviewBusy ? '预演中…' : '预演影响' }}
+          </button>
           <!-- 批量下发：改了多个站点时省去逐个点「应用」 -->
           <button class="btn-primary" :disabled="!pending.length || batchBusy" @click="applyAll"
             :title="pending.length ? `一次下发这 ${pending.length} 个站点的改动` : '暂无待下发的改动'">
             <Icon name="check" :size="15" /> 应用全部{{ pending.length ? `（${pending.length}）` : '' }}
           </button>
+        </div>
+        <div v-if="batchPreview.length || batchPreviewErr" class="waf-preview">
+          <div class="waf-preview-head">变更预演 · 共 {{ batchPreview.length }} 站<span class="badge badge-warn">未做语法校验</span></div>
+          <p v-if="batchPreviewErr" class="err-bar" role="alert">{{ batchPreviewErr }}</p>
+          <div v-for="r in batchPreview" :key="r.name" class="waf-preview-row">
+            <b class="mono">{{ r.name }}</b>
+            <code>{{ r.target }}</code>
+            <span class="badge" :class="r.actions.write_conf ? 'badge-primary' : ''">{{ r.actions.write_conf ? '将写配置' : '配置不动' }}</span>
+            <span v-if="r.actions.reload_planned" class="badge badge-warn">计划 reload</span>
+            <span v-if="r.actions.delete_stale.length" class="badge badge-danger">删旧配置</span>
+            <span v-if="r.validated === true" class="badge badge-danger">预演不应声称已校验</span>
+            <ul><li v-for="(w, i) in r.warnings" :key="i">{{ w }}</li></ul>
+          </div>
         </div>
         <!-- 横滚只发生在表格上：卡片已改 overflow:hidden，否则窄屏横滚会把工具条一起带走 -->
         <div class="t-scroll">
@@ -1017,4 +1071,13 @@ col.w-eturi { width: auto; }
 col.w-etst { width: 116px; }
 col.w-etrule { width: 104px; }
 col.w-etua { width: 150px; }
+/* 批量预演：只读影响面，放在工具条与表格之间；每行压缩成一条，不把表格推太远。 */
+.waf-preview { margin: 0 14px 12px; padding: 10px 12px; border-radius: var(--radius-sm);
+  border: 1px solid var(--c-border-strong); background: var(--c-surface-2); }
+.waf-preview-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px;
+  font-size: var(--fs-13); font-weight: 600; }
+.waf-preview-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  padding: 6px 0; border-top: 1px dashed var(--c-border); font-size: var(--fs-12); }
+.waf-preview-row code { overflow-wrap: anywhere; color: var(--c-text-dim); }
+.waf-preview-row ul { flex: 1 1 100%; margin: 2px 0 0; padding-left: 18px; color: var(--c-text-dim); }
 </style>

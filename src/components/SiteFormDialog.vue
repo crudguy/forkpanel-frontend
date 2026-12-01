@@ -96,6 +96,56 @@ const fieldErrs = ref<Record<string, string>>({})
  */
 const errSeq = ref(0)
 const busy = ref(false)
+
+/** 变更预演结果：只读影响面，不是「已校验通过」的承诺。 */
+interface DryRunResult {
+  name: string
+  target: string
+  domains_before: string[]
+  domains_after: string[]
+  root_before: string
+  root_after: string
+  kind_before: string
+  kind_after: string
+  waf_before: unknown
+  waf_after: unknown
+  actions: {
+    write_conf: boolean
+    delete_stale: string[]
+    backup_manual: boolean
+    reload_planned: boolean
+    htpasswd_write: boolean
+    dir_create: string[]
+    db_upsert: boolean
+    version_archive: boolean
+  }
+  warnings: string[]
+  validated: boolean
+  config_diff: boolean
+  manual_skip: boolean
+}
+const dryRun = ref<DryRunResult | null>(null)
+const dryRunBusy = ref(false)
+const dryRunErr = ref('')
+// 表单一变，刚才的影响面就不再可信：立刻清掉，避免用户照旧预演结果做决定。
+watch(form, () => { dryRun.value = null; dryRunErr.value = '' }, { deep: true })
+
+async function previewChanges() {
+  dryRunErr.value = ''
+  dryRun.value = null
+  dryRunBusy.value = true
+  try {
+    const name = form.value.name.trim()
+    const domains = form.value.domains.split(/[,\s]+/).filter(Boolean)
+    dryRun.value = await api.post<DryRunResult>(API.sites.applyDryRun(),
+      applyBody(form.value, {
+        name, domains,
+        regenerate: false,
+        includeCustomConf: isOwner.value,
+      }))
+  } catch (e) { dryRunErr.value = errorText(e) }
+  finally { dryRunBusy.value = false }
+}
 /** 子组件（配置区）请求递增错误序号（错误条重建 → 抖动动画重播）。 */
 function bumpErr() { errSeq.value++ }
 
@@ -1104,6 +1154,31 @@ function confSpecChanged(): boolean {
         v-model:manual="confManual" v-model:stale="confStale"
         @changed="emit('reload', true)" @bump-err="bumpErr" />
       </section>
+      <!-- 变更预演：只展示影响面。validated=false 必须原样展示，不能把「预览过」
+           说成「语法已校验」——那要在真实 apply 里跑 nginx -t 才知道。 -->
+      <div v-if="dryRun" class="dry-run" role="status">
+        <div class="dry-run-head">变更预演 · {{ dryRun.name }}
+          <span class="badge badge-warn">未做语法校验</span>
+        </div>
+        <div class="dry-run-grid">
+          <div><span>目标配置</span><code>{{ dryRun.target }}</code></div>
+          <div><span>域名</span><code>{{ dryRun.domains_before.join(', ') || '—' }} → {{ dryRun.domains_after.join(', ') || '—' }}</code></div>
+          <div><span>类型</span><code>{{ dryRun.kind_before || '新建' }} → {{ dryRun.kind_after }}</code></div>
+          <div><span>站点根目录</span><code>{{ dryRun.root_after }}</code></div>
+        </div>
+        <div class="dry-run-actions">
+          <span class="badge" :class="dryRun.actions.write_conf ? 'badge-primary' : ''">{{ dryRun.actions.write_conf ? '将写配置' : '配置不动' }}</span>
+          <span v-if="dryRun.actions.reload_planned" class="badge badge-warn">计划 reload</span>
+          <span v-if="dryRun.actions.backup_manual" class="badge badge-info">覆盖前备份手改配置</span>
+          <span v-if="dryRun.actions.delete_stale.length" class="badge badge-danger">删除旧配置 {{ dryRun.actions.delete_stale.join(', ') }}</span>
+          <span v-if="dryRun.actions.htpasswd_write" class="badge badge-danger">覆盖认证摘要文件</span>
+          <span v-if="dryRun.manual_skip" class="badge badge-warn">手动维护：本次不覆盖磁盘</span>
+        </div>
+        <ul class="dry-run-warnings">
+          <li v-for="(w, i) in dryRun.warnings" :key="i">{{ w }}</li>
+        </ul>
+      </div>
+      <p v-if="dryRunErr" class="err-bar" role="alert">{{ dryRunErr }}</p>
       <!-- 「启用」开关已上移到「基础」分区（见 sec-basic）：它是站点级全局属性，
            摆在弹窗最底部、Nginx 原文编辑器之后，既不属于任何导航分区也找不到。 -->
       <p class="tip">
@@ -1117,6 +1192,10 @@ function confSpecChanged(): boolean {
       <div class="modal-foot">
         <div class="modal-actions">
           <button class="btn-ghost" @click="modalClose">取消</button>
+          <button class="btn-ghost" :disabled="busy || dryRunBusy || !webSupported"
+            :title="webSupported ? '只读取影响面，不落盘、不写库' : '未接入 Web 服务器，无可预演的下发动作'"
+            @click="previewChanges">
+            {{ dryRunBusy ? '预演中…' : '预演影响' }}</button>
           <button class="btn-primary" :disabled="busy" @click="save">
             {{ busy ? '保存中…' : (editing ? '保存并应用' : '创建并应用') }}</button>
         </div>
@@ -1380,5 +1459,18 @@ function confSpecChanged(): boolean {
 .routes-title { font-size: var(--fs-13); }
 /* 模板 chip 选中态加强：此前选中只改边框 + 浅底，与 hover（仅改边框）几乎分不出来 */
 .tpl-chip.is-on { color: var(--c-primary); font-weight: 600; box-shadow: inset 0 0 0 1px var(--c-primary); }
+
+/* 变更预演：只读影响面，底色用信息色而非成功色——它不是「已校验通过」。 */
+.dry-run { margin: 10px 0; padding: 10px 12px; border-radius: var(--radius-sm);
+  border: 1px solid var(--c-border-strong); background: var(--c-surface-2); }
+.dry-run-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px;
+  font-size: var(--fs-13); font-weight: 600; }
+.dry-run-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 12px; }
+.dry-run-grid > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.dry-run-grid span { font-size: var(--fs-12); color: var(--c-text-dim); }
+.dry-run-grid code { font-size: var(--fs-12); overflow-wrap: anywhere; }
+.dry-run-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.dry-run-warnings { margin: 8px 0 0; padding-left: 18px; font-size: var(--fs-12); color: var(--c-text-dim); }
+@media (max-width: 720px) { .dry-run-grid { grid-template-columns: 1fr; } }
 
 </style>

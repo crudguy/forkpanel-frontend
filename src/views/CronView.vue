@@ -25,9 +25,14 @@ import { useTableControls, type SortColumn } from '@/composables/useTableControl
 import { matchFields } from '@/composables/listSearch'
 
 interface Job {
-  id: string; expr: string; command: string; user: string
+  id: string; name: string; expr: string; kind: string; command: string; user: string
   enabled: boolean; timeout_sec: number
   last_run_at: number | null; last_status: string | null; next: number[]
+  /** 并发上限：1=互斥（防重入），0=不限制；后端对 >1 诚实拒绝 */
+  max_overlap: number
+  /** Webhook 回调：地址与事件子集（start/success/failure） */
+  webhook_url: string | null
+  webhook_events: string[]
 }
 
 const auth = useAuthStore()
@@ -66,15 +71,23 @@ const note = ref('')
  * 无 Webhook」，想改只能先建再点编辑；而编辑弹窗里超时/启用/Webhook 都是齐的。
  * 创建态与编辑态的字段不对等，是这条流程最反直觉的地方。
  */
-const form = ref({
-  name: '',
-  expr: '',
-  command: '',
-  user: 'root',
-  timeout_sec: 1800,
-  enabled: true,
-  webhook_url: '',
-})
+const WEBHOOK_EVENTS = ['start', 'success', 'failure'] as const
+type WebhookEvent = typeof WEBHOOK_EVENTS[number]
+/** 空串 = 不回调；勾选事件与后端同口径（start/success/failure）。 */
+function defaultForm() {
+  return {
+    name: '',
+    expr: '',
+    command: '',
+    user: 'root',
+    timeout_sec: 1800,
+    enabled: true,
+    max_overlap: 1,
+    webhook_url: '',
+    webhook_events: ['success', 'failure'] as WebhookEvent[],
+  }
+}
+const form = ref(defaultForm())
 const del = ref<Job | null>(null)
 
 /**
@@ -103,7 +116,10 @@ const createErrs = ref<Partial<Record<'name' | 'expr' | 'command' | 'timeout', s
 
 // 编辑态：PATCH /api/v1/cron/jobs/{id}
 const edit = ref<Job | null>(null)
-const editForm = ref({ expr: '', command: '', user: '', enabled: true, timeout_sec: 60 })
+const editForm = ref({
+  expr: '', command: '', user: '', enabled: true, timeout_sec: 60,
+  max_overlap: 1, webhook_url: '', webhook_events: ['success', 'failure'] as WebhookEvent[],
+})
 const editBusy = ref(false)
 /** 编辑弹窗里归属不到具体输入框的错误（无权限 / 服务端拒绝）。 */
 const editError = ref('')
@@ -203,16 +219,15 @@ async function create() {
       command: form.value.command, user: form.value.user,
       timeout_sec: to,
       enabled: form.value.enabled,
+      max_overlap: form.value.max_overlap,
       // 空串 = 不设置（后端把空串当「未设置」）；不要传 null，YAML/JSON 语义会变
       webhook_url: form.value.webhook_url.trim(),
+      webhook_events: [...form.value.webhook_events],
     })
     // 成功后 toast：同页的「执行」「Webhook 测试」都有反馈，创建这条主操作此前
     // 只静默清空表单，用户无法确认到底成没成（只能靠列表里是否多了一行）。
     toast(`已创建计划任务「${form.value.name.trim()}」`)
-    form.value = {
-      name: '', expr: '', command: '', user: 'root',
-      timeout_sec: 1800, enabled: true, webhook_url: '',
-    }
+    form.value = defaultForm()
     load()
   } catch (e) { formErr.value = errorText(e) }
   finally { createBusy.value = false }
@@ -238,11 +253,23 @@ function lastStatusBadge(s: string): string {
   return s === 'ok' ? 'badge-ok' : 'badge-danger'
 }
 
+/** 事件勾选：保证返回的是已知键，且顺序稳定（后端也会 sort/dedup）。 */
+function normalizeEvents(events: string[]): WebhookEvent[] {
+  return WEBHOOK_EVENTS.filter(e => events.includes(e))
+}
+function toggleEvent(events: WebhookEvent[], e: WebhookEvent): WebhookEvent[] {
+  return normalizeEvents(events.includes(e) ? events.filter(x => x !== e) : [...events, e])
+}
+
 function openEdit(j: Job) {
   edit.value = j
   editForm.value = {
     expr: j.expr, command: j.command, user: j.user,
     enabled: j.enabled, timeout_sec: j.timeout_sec || 60,
+    max_overlap: j.max_overlap === 0 ? 0 : 1,
+    webhook_url: j.webhook_url ?? '',
+    // 库里可能没有任何事件（旧任务）→ 按后端默认补齐，不展示成「一个都没勾」。
+    webhook_events: j.webhook_events?.length ? [...j.webhook_events] as WebhookEvent[] : ['success', 'failure'],
   }
   editError.value = ''
   editErrs.value = {}
@@ -291,6 +318,9 @@ async function saveEdit() {
       user: editForm.value.user,
       enabled: editForm.value.enabled,
       timeout_sec: to,
+      max_overlap: editForm.value.max_overlap,
+      webhook_url: editForm.value.webhook_url.trim(),
+      webhook_events: [...editForm.value.webhook_events],
     })
     closeEdit(); load()
   } catch (e) { editError.value = errorText(e) }
@@ -361,13 +391,13 @@ function applyTemplate() {
   const t = templates.value.find(x => String(x.id) === tplPick.value)
   if (!t) { tplNote.value = ''; return }
   form.value = {
+    ...defaultForm(),
     // 名称刻意留空：任务名唯一，沿用模板名必然撞重名
     name: '',
     expr: t.expr,
     command: t.command,
     user: t.user || 'root',
     timeout_sec: t.timeout_sec || 1800,
-    enabled: true,
     webhook_url: t.webhook_url ?? '',
   }
   formErr.value = ''
@@ -558,6 +588,20 @@ async function deleteTemplate() {
             <span>启用</span>
             <span class="switch-wrap"><span class="switch"><input type="checkbox" v-model="form.enabled" /><i /></span></span>
           </label>
+          <label>并发上限
+            <select v-model.number="form.max_overlap" aria-label="并发上限">
+              <option :value="1">1 · 互斥（防重入）</option>
+              <option :value="0">0 · 不限制</option>
+            </select>
+          </label>
+          <fieldset class="webhook-events">
+            <legend>Webhook 事件</legend>
+            <label v-for="e in WEBHOOK_EVENTS" :key="e">
+              <input type="checkbox" :checked="form.webhook_events.includes(e)"
+                :disabled="!form.webhook_url.trim()" @change="form.webhook_events = toggleEvent(form.webhook_events, e)" />
+              {{ e }}
+            </label>
+          </fieldset>
           <CronScheduleBar v-model="form.expr" :disabled="createBusy" />
           <!-- 表达式输入由子组件承载，错误挂在它正下方 -->
           <span v-if="createErrs.expr" class="field-err" role="alert" style="margin-top: -6px">{{ createErrs.expr }}</span>
@@ -615,7 +659,13 @@ async function deleteTemplate() {
           </tr></thead>
           <tbody>
             <tr v-for="j in pageRows" :key="j.id">
-              <td class="ellipsis" :title="j.id">{{ j.id }}</td>
+              <td class="ellipsis" :title="j.id">
+                {{ j.id }}
+                <span class="job-meta">
+                  <span class="badge" :title="j.max_overlap === 0 ? '并发上限 0：不限制' : '并发上限 1：互斥（防重入）'">{{ j.max_overlap === 0 ? '不限并发' : '互斥' }}</span>
+                  <span v-if="j.webhook_url" class="badge" :title="`Webhook：${j.webhook_events.join(', ') || '默认事件'}`">hook</span>
+                </span>
+              </td>
               <td class="mono">{{ j.expr }}</td>
               <td class="mono dim ellipsis" :title="j.command">{{ j.command }}</td>
               <td class="col-opt">{{ j.user }}</td>
@@ -699,6 +749,21 @@ async function deleteTemplate() {
               <input type="checkbox" v-model="editForm.enabled" :disabled="editBusy" /><i />
             </span>
           </label>
+          <div class="row">
+            <label>并发上限<select v-model.number="editForm.max_overlap" :disabled="editBusy">
+              <option :value="1">1 · 互斥（防重入）</option>
+              <option :value="0">0 · 不限制</option>
+            </select></label>
+            <label>Webhook URL<input v-model="editForm.webhook_url" placeholder="留空 = 不回调" :disabled="editBusy" /></label>
+          </div>
+          <fieldset class="webhook-events edit-events">
+            <legend>Webhook 事件</legend>
+            <label v-for="e in WEBHOOK_EVENTS" :key="e">
+              <input type="checkbox" :checked="editForm.webhook_events.includes(e)" :disabled="editBusy || !editForm.webhook_url.trim()"
+                @change="editForm.webhook_events = toggleEvent(editForm.webhook_events, e)" />
+              {{ e }}
+            </label>
+          </fieldset>
           <p class="tip">按当前平台的 cron 格式填写；格式有误会在下方原样提示。</p>
           <p v-if="previewExpr === editForm.expr" class="tip">
             下次执行（本地时间）：<span class="mono">{{ previewNext.length ? previewNext.map(fmtDateTime).join('　') : '一年内无命中（检查日期字段）' }}</span>
@@ -869,14 +934,16 @@ async function deleteTemplate() {
    此前卡片实测 792px，把列表推到 y=934（首屏完全看不到任务）；目标压到 450px 内。 */
 .cron-create { margin-bottom: 12px; }
 .cron-create .sec-head { margin-bottom: 12px; }
-/* 七列铺满卡片整行：启用开关占固定窄列，执行频率末列权重最高（保证 1440 档下拉+时间单行）。 */
+/* 九列铺满卡片整行：启用/并发占固定窄列，执行频率末列权重最高（保证 1440 档下拉+时间单行）。 */
 .cron-fields { display: grid;
-  grid-template-columns: minmax(120px, 0.9fr) minmax(220px, 1.9fr) 96px 96px minmax(180px, 1.3fr) 76px minmax(226px, 2.05fr);
+  grid-template-columns: minmax(110px, 0.9fr) minmax(180px, 1.9fr) 70px 80px minmax(160px, 1.3fr) 68px 120px 160px minmax(190px, 2.05fr);
   gap: 10px 12px; }
 .cron-fields label { display: flex; flex-direction: column; gap: 4px; min-width: 0;
   font-size: var(--fs-12); color: var(--c-text-dim); }
 /* 开关是 checkbox，不能套用普通输入框的 100% 宽 / 42px 高。 */
 .cron-fields input:not([type='checkbox']) { width: 100%; height: 42px; }
+/* 并发上限 select 与同排输入框等高；flex 列里必须显式 flex:none，避免被拉伸。 */
+.cron-fields select { width: 100%; height: 42px; flex: none; min-width: 0; }
 /* 启用开关与其他字段同构：字段名在上、控件在下（两段式），不横排。
    横排会少一行字段名，且开关中心比同行输入框中心高约 11px。 */
 .cron-fields .enable-field .switch-wrap { height: 42px; display: inline-flex; align-items: center; }
@@ -892,6 +959,18 @@ async function deleteTemplate() {
 .webhook-url-field input { flex: 1 1 auto; width: auto; min-width: 0; height: 42px; }
 .webhook-test-btn { flex: 0 0 auto; height: 42px; padding: 0 8px; white-space: nowrap;
   font-size: var(--fs-12); }
+/* Webhook 事件是三个平铺勾选框：字段名（legend）在上、控件在下，与相邻字段同高。 */
+.webhook-events { min-width: 0; margin: 0; padding: 0; border: 0;
+  font-size: var(--fs-12); color: var(--c-text-dim); }
+.webhook-events legend { padding: 0 0 4px; }
+.webhook-events label { display: inline-flex; flex-direction: row; align-items: center; gap: 3px;
+  height: 42px; margin-right: 8px; white-space: nowrap; cursor: pointer; }
+.webhook-events input[type='checkbox'] { width: auto; height: auto; flex: none; }
+.edit-events { margin-top: 10px; }
+.edit-events label { height: 38px; margin-right: 16px; }
+/* 列表名称列下方的紧凑元信息：并发与 Webhook 都是真实落库字段，不用额外列宽。 */
+.job-meta { display: block; margin-top: 3px; white-space: nowrap; }
+.job-meta .badge { margin-right: 4px; padding: 0 5px; font-size: var(--fs-12); line-height: 16px; }
 
 /* 任务表列宽：固定像素而非百分比——百分比在窄屏会把「命令」均摊到 37px。
    命令为唯一弹性列；上次执行/下次预览各自容两行，操作列容三个按钮不折行。 */
@@ -909,8 +988,8 @@ col.w-cjacts { width: 252px; }
   text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; }
 /* 窄屏依次收掉次要列，把宽度让给命令（比把每列都压到读不出强）。 */
 @media (max-width: 1360px) {
-  /* 中等宽度：七列继续铺满整行，短字段再收紧一档 */
-  .cron-fields { grid-template-columns: minmax(110px, 0.9fr) minmax(180px, 1.9fr) 88px 88px minmax(160px, 1.3fr) 72px minmax(160px, 2.05fr); }
+  /* 中等宽度：九列继续铺满整行，短字段再收紧一档 */
+  .cron-fields { grid-template-columns: minmax(100px, 0.9fr) minmax(160px, 1.9fr) 64px 74px minmax(140px, 1.3fr) 62px 112px 148px minmax(170px, 2.05fr); }
 }
 @media (max-width: 1280px) {
   /* col 必须真正移除；只设 width:0 仍占一列，会让后面的 th/td 整体错位一列 */

@@ -129,6 +129,8 @@ export const API = {
     list: () => '/api/v1/sites',
     create: () => '/api/v1/sites',
     apply: () => '/api/v1/sites/apply',
+    /** 变更预演：与 apply 同请求体，但只返回影响面（零副作用、不写库、不跑 nginx -t） */
+    applyDryRun: () => '/api/v1/sites/apply/dry-run',
     root: () => '/api/v1/sites/root',
     get: (id: number) => `/api/v1/sites/${id}`,
     patch: (id: number) => `/api/v1/sites/${id}`,
