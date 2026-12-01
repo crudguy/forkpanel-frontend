@@ -107,6 +107,9 @@ describe('Q-11 /system/capabilities 失败时的降级边界', () => {
         capabilities: { 'metrics.read': { supported: true, backend: null, reason: null } },
       },
       [API.system.capabilities()]: fakeError(500, 10001, '能力探测失败'),
+      // loadMe 还会同步用户显示偏好（042）。这里给它一条正常响应：本条测试的
+      // 判据是「只有 /system/capabilities 失败才留痕」，偏好同步不该再添一条 warn。
+      [API.preferences.self()]: { time_mode: 'local' },
     })
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     try {

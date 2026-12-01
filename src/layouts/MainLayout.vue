@@ -25,6 +25,7 @@ import { navDrawerOpen, closeNav } from '@/composables/nav'
 import { useTableDensity, DENSITY_OPTIONS } from '@/composables/useTablePrefs'
 import { timeMode, setTimeMode } from '@/api/types'
 import type { TimeMode } from '@/api/types'
+import { pushTimePref } from '@/composables/useTimePref'
 
 const auth = useAuthStore()
 const route = useRoute()
@@ -41,6 +42,19 @@ const TIME_MODE_OPTIONS: { value: TimeMode; label: string; hint: string }[] = [
   { value: 'local', label: '本地', hint: '跟随浏览器时区（默认）' },
   { value: 'utc', label: 'UTC', hint: '绝对时间按 UTC 显示，便于跨时区核对' },
 ]
+
+/**
+ * 切换时区（042）：本机立即生效，再异步写账号。写失败要说出来——
+ * 「本机看着变了、换台机器又回去」是最难自查的一类不一致。
+ */
+async function changeTimeMode(m: TimeMode) {
+  setTimeMode(m)
+  try {
+    await pushTimePref(m)
+  } catch (e) {
+    toast(`时区已在本机生效，但同步到账号失败：${errorText(e)}`, 'err')
+  }
+}
 
 // 移动端抽屉：路由切换即收起（审计 R1），避免停留在非当前页时抽屉仍开着
 watch(() => route.path, () => { if (navDrawerOpen.value) closeNav() })
@@ -355,7 +369,7 @@ async function logout() {
                 <div class="seg" role="group" aria-labelledby="time-mode-label">
                   <button v-for="o in TIME_MODE_OPTIONS" :key="o.value" type="button" class="seg-b"
                     :class="{ on: timeMode === o.value }" :title="o.hint"
-                    :aria-pressed="timeMode === o.value" @click="setTimeMode(o.value)">{{ o.label }}</button>
+                    :aria-pressed="timeMode === o.value" @click="changeTimeMode(o.value)">{{ o.label }}</button>
                 </div>
               </div>
               <button class="mi" @click="openPwdDialog">

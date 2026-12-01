@@ -325,6 +325,11 @@ export const API = {
     item: (id: number | string) => `/api/v1/user/quick-commands/${enc(id)}`,
   },
 
+  preferences: {
+    /** 用户级界面偏好（042）：GET 读取 / PATCH 部分更新；按登录用户隔离，跨设备同步 */
+    self: () => '/api/v1/user/preferences',
+  },
+
   firewall: {
     status: () => '/api/v1/firewall/status',
     setEnabled: () => '/api/v1/firewall/enabled',

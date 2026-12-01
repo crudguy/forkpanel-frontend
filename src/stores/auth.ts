@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { api } from '@/api/client'
+import { syncTimePrefFromServer } from '@/composables/useTimePref'
 import { API } from '@/api/endpoints'
 import { CAP, unsupportedReason, type CapabilityMap, type Limits, type PlatformInfo } from '@/api/types'
 
@@ -81,6 +82,11 @@ export const useAuthStore = defineStore('auth', () => {
       //   才能把「后端这个端点坏了」与「前端压根没写这块」区分开。
       try { await loadCapabilities() }
       catch (e) { console.warn('[panel] /system/capabilities 加载失败，platform/limits 缺失：', e) }
+      // 显示偏好（042）：服务端值优先；服务端没表态时把本机已有值回填一次。
+      // 失败不阻塞登录——沿用本机设置即可，但留 warn 才能把「这个端点坏了」
+      // 与「前端压根没写这块」区分开。
+      try { await syncTimePrefFromServer() }
+      catch (e) { console.warn('[panel] 用户偏好加载失败，沿用本机设置：', e) }
     } finally {
       loading.value = false
     }

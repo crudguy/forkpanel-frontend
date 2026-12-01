@@ -1110,6 +1110,15 @@ export function setTimeMode(m: TimeMode) {
   // 不能因为写 data-time 就抛 ReferenceError。
   if (typeof document !== 'undefined') document.documentElement.dataset.time = m
 }
+/**
+ * 本机已存的偏好值（未经服务端覆盖）。
+ * 账号级同步（042）用它判断「服务端没表态时，本机是否已有用户显式选过的值」——
+ * 只有 'utc' 算显式选择（'local' 就是默认值，回填它等于写一条无信息的记录）。
+ */
+export function storedTimeMode(): TimeMode {
+  return readTimeMode()
+}
+
 // 初始化时同步一次 data-time（刷新后保持）。
 // ⚠ 加 typeof 守卫：本模块同时被单测（node 环境，无 document）导入——一个
 // 「格式化工具」模块不该因导入即碰 DOM 而无法在非浏览器环境加载。浏览器里
