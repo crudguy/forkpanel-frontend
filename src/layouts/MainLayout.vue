@@ -131,10 +131,15 @@ function placeUserMenu() {
     right: `${Math.round(document.documentElement.clientWidth - r.right)}px`,
   }
 }
-function toggleUserMenu() {
+function openUserMenu() {
   // 先量后开：否则首帧菜单会先落在 (0,0) 再跳到位
-  if (!userMenu.value) placeUserMenu()
-  userMenu.value = !userMenu.value
+  if (userMenu.value) return
+  placeUserMenu()
+  userMenu.value = true
+}
+function toggleUserMenu() {
+  if (userMenu.value) { userMenu.value = false; return }
+  openUserMenu()
 }
 // 关闭只有这一条路径：遮罩点击 / Esc / 选完菜单项都走它。
 function closeUserMenu() { userMenu.value = false }
@@ -278,6 +283,16 @@ async function logout() {
              （面板底部「查看全部」）。未读数由本文件轮询、组件从同一 store 读。 -->
         <NotificationBell v-if="notifOk" />
 
+        <!-- 时区徽标：仅在「按 UTC 显示」时出现，否则完全不存在（display:none，AT 也跳过）。
+             显隐由 <html data-time="utc"> 驱动——那是 types.ts 里 setTimeMode 写入的
+             全局状态，徽标只是它的一个视图。不在这里写 v-if：模板再持一份 timeMode
+             判断就成了第二个事实源，与主题的「假控制」是同一类坑（data-time 写了
+             却无人读）。点击打开用户菜单（时区就在菜单里切）。 -->
+        <button type="button" class="tz-chip"
+          title="绝对时间按 UTC 显示（点击切换为本地）"
+          aria-label="当前按 UTC 显示时间，打开用户菜单可切换"
+          @click="openUserMenu">UTC</button>
+
         <!-- 真实 button + aria-expanded（审计 U12）：此前 div+click 不可键盘聚焦，
              CSS 写了 [aria-expanded] 选择器却从不设置，键盘用户打不开菜单。
              触发器与下拉面板分离（HTML 不允许 button 嵌套 button）。 -->
@@ -416,6 +431,21 @@ main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
    根元素补父级 data-v，规则留在这里是永远不会命中的死代码。 */
 .spacer { flex: 1; }
 
+/* 时区徽标：默认不占位（display:none 同时让 AT 跳过），只有 <html data-time="utc"> 才出现。
+   与 .task-chip 同高（24px）以免顶栏行高被撑开；顶栏宽度紧张（见下方各档实测），
+   所以不做 34px 的 health 同款胶囊。 */
+.tz-chip {
+  display: none;
+  align-items: center; flex: none; height: 24px; padding: 0 9px;
+  border-radius: 999px; border: 1px solid var(--c-primary);
+  background: var(--c-primary-soft); color: var(--c-primary);
+  font-size: var(--fs-12); font-weight: 700; letter-spacing: .04em;
+  font-family: inherit; cursor: pointer; white-space: nowrap;
+  transition: box-shadow .15s ease;
+}
+.tz-chip:hover { box-shadow: 0 0 0 1px var(--c-primary); }
+html[data-time='utc'] .tz-chip { display: inline-flex; }
+
 .user-wrap { position: relative; }
 .user { position: static; display: flex; align-items: center; gap: 9px; cursor: pointer;
         padding: 4px 8px 4px 4px; border-radius: 999px; border: none; background: none; color: inherit; font: inherit; }
@@ -528,10 +558,14 @@ main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 }
 
 /* <=480：顶栏固定项必须给标题让位。实测 420px 下不收起用户名/版本文字时
-   .title-block 被压到 0，用户不知道自己在哪一页；同时右边缘溢出 1px。 */
+   .title-block 被压到 0，用户不知道自己在哪一页；同时右边缘溢出 1px。
+   UTC 徽标同理：420px 下带徽标标题只剩 59px、360px 下直接归零（实测），
+   故与 .uname/.subtitle 同档收起——「当前按 UTC」的事实仍由用户菜单里的
+   选中态承载，且极窄屏的使用者正是刚切过时区的那个人。 */
 @media (max-width: 480px) {
   .topbar { gap: 8px; padding: 0 12px; }
   .uname { display: none; }
   .subtitle { display: none; }
+  html[data-time='utc'] .tz-chip { display: none; }
 }
 </style>

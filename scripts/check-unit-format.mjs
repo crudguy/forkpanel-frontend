@@ -161,6 +161,29 @@ const typesCode = codeOf.get(TYPES) ?? ''
 if (!DATE_FIELD.test(typesCode)) errors.push('活性自检失败：types.ts 里匹配不到 Date 取值，时间字段扫描可能已失效')
 if (!typesCode.includes('getUTCHours()')) errors.push('活性自检失败：types.ts 里找不到 getUTCHours()，UTC 分支可能已不存在')
 
+// ④-b <html data-time> 必须「写入 + 消费」成对。只写不读＝假挂点（它曾长期无人读），
+//      只读不写＝徽标永远不出现；而模板里若再写 v-if="timeMode"，又变成两个事实源。
+const layout = codeOf.get('src/layouts/MainLayout.vue') ?? ''
+if (!layout) errors.push('哨兵失效：找不到 src/layouts/MainLayout.vue')
+// 必须钉在 setTimeMode 体内：模块顶部还有一处初始化写入，只断言「全文出现过
+// dataset.time」会让「切换时不再写」静默通过（徽标从此不跟随）。
+if (!/function\s+setTimeMode\s*\([\s\S]{0,400}?dataset\.time\s*=/.test(typesCode)) {
+  errors.push(`${TYPES} 的 setTimeMode 不再写 <html data-time>：顶栏 UTC 徽标将不再跟随切换`)
+}
+if (!/\.tz-chip\s*\{[^}]*display:\s*none/.test(layout)) {
+  errors.push('MainLayout 的 .tz-chip 默认不是 display:none：本地模式下会占位、且 AT 仍能读到')
+}
+if (!/html\[data-time='utc'\]\s*\.tz-chip\s*\{\s*display:\s*inline-flex/.test(layout)) {
+  errors.push('MainLayout 没有用 html[data-time=utc] 显示 .tz-chip：data-time 又成了无消费者的挂点')
+}
+// 360px 实测：带徽标时 .title-block 被压到 0（页面标题整块消失），必须在 <=480 收起
+if (!/@media \(max-width: 480px\)[\s\S]*?html\[data-time='utc'\]\s*\.tz-chip\s*\{\s*display:\s*none/.test(layout)) {
+  errors.push('<=480 未收起 .tz-chip：窄屏下标题块会被压到 0')
+}
+if (/<button[^>]*(?:tz-chip[^>]*v-if="timeMode|v-if="timeMode[^>]*tz-chip)/.test(layout)) {
+  errors.push('.tz-chip 用 v-if 判 timeMode：与 data-time 形成两个事实源')
+}
+
 if (errors.length) {
   console.error(`✗ F-21 单位接线守卫失败（${errors.length} 条）：`)
   for (const e of errors) console.error(`    ${e}`)

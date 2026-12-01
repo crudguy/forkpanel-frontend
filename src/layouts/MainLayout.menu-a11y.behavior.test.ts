@@ -18,6 +18,7 @@ import { createApp, defineComponent, h, nextTick, type App } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import { setTimeMode } from '@/api/types'
 
 // useTablePrefs 在模块作用域就调 window.matchMedia（jsdom 没有），必须在 import
 // MainLayout **之前**打桩；静态 import 会被提升到桩前面，故改用动态 import。
@@ -127,5 +128,30 @@ describe('用户菜单：disclosure 契约', () => {
     backdrop.click()
     await nextTick()
     expect(panel()).toBeNull()
+  })
+})
+
+/**
+ * 顶栏时区徽标。显隐由 `<html data-time="utc">` 的 CSS 驱动——jsdom 不跑 scoped
+ * 样式，所以「可见性」只能在真机（CDP）验收；这里钉住的是**接线**：徽标常驻且
+ * 有可访问名，点它真能打开菜单，且菜单里的选中态与真实状态一致（不是只画个胶囊）。
+ */
+describe('顶栏时区徽标', () => {
+  afterEach(() => setTimeMode('local'))   // 模块级 ref，别污染后续用例
+
+  it('常驻 DOM、有可访问名；点击打开用户菜单且时区选中态为 UTC', async () => {
+    setTimeMode('utc')
+    await nextTick()
+    const chip = document.querySelector('.tz-chip') as HTMLButtonElement
+    expect(chip).toBeTruthy()
+    expect(chip.textContent?.trim()).toBe('UTC')
+    expect(chip.getAttribute('aria-label')).toContain('UTC')
+
+    chip.click()
+    await nextTick()
+    expect(panel()).toBeTruthy()
+    // 菜单里主题/密度也有各自选中的 .seg-b.on，必须按 aria-labelledby 限定到时区那组
+    const on = document.querySelector('#user-menu .seg[aria-labelledby="time-mode-label"] .seg-b.on') as HTMLElement | null
+    expect(on?.textContent?.trim()).toBe('UTC')
   })
 })
