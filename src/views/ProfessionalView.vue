@@ -102,10 +102,16 @@ const hdrItems = computed<MetricItem[]>(() => {
   const memH = h && h.mem_total_kib ? (h.mem_used_kib / h.mem_total_kib * 100) : 0
   const diskH = h && h.disk_total_bytes ? (h.disk_used_bytes / h.disk_total_bytes * 100) : 0
   return [
-    { label: 'CPU', value: (h?.cpu ?? 0).toFixed(1), unit: '%', icon: 'cpu', tone: cpuTone(h?.cpu), progress: h?.cpu, shape: 'ring' },
-    { label: '内存', value: memH.toFixed(1), unit: '%', icon: 'disk', tone: usageTone(memH, 'cyan'), progress: memH, shape: 'ring' },
+    { label: 'CPU', value: (h?.cpu ?? 0).toFixed(1), unit: '%',
+      sub: `剩余 ${(100 - (h?.cpu ?? 0)).toFixed(1)}%`,
+      icon: 'cpu', tone: cpuTone(h?.cpu), progress: h?.cpu, shape: 'ring' },
+    { label: '内存', value: memH.toFixed(1), unit: '%',
+      sub: `剩余 ${(100 - memH).toFixed(1)}%`,
+      icon: 'disk', tone: usageTone(memH, 'cyan'), progress: memH, shape: 'ring' },
     { label: '负载', value: (h?.load1 ?? 0).toFixed(2), unit: '1m', icon: 'gauge', tone: 'load' },
-    { label: '磁盘', value: diskH.toFixed(1), unit: '%', icon: 'database', tone: usageTone(diskH, 'ok'), progress: diskH, shape: 'ring' },
+    { label: '磁盘', value: diskH.toFixed(1), unit: '%',
+      sub: `剩余 ${(100 - diskH).toFixed(1)}%`,
+      icon: 'database', tone: usageTone(diskH, 'ok'), progress: diskH, shape: 'ring' },
   ]
 })
 

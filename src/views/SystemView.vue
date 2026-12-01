@@ -110,12 +110,15 @@ const diskPct = computed(() => last.value ? diskPctOf(last.value) : 0)
  *  故不传 progress——画环会让读者以为"满了"，那是编出来的刻度。 */
 const hdrItems = computed<MetricItem[]>(() => [
   { label: 'CPU', value: (last.value?.cpu ?? 0).toFixed(1), unit: '%',
+      sub: `剩余 ${(100 - (last.value?.cpu ?? 0)).toFixed(1)}%`,
       icon: 'cpu', tone: cpuTone(last.value?.cpu), progress: last.value?.cpu, shape: 'ring' },
     { label: '内存', value: memPct.value.toFixed(1), unit: '%',
+      sub: `剩余 ${(100 - memPct.value).toFixed(1)}%`,
       icon: 'disk', tone: usageTone(memPct.value, 'cyan'), progress: memPct.value, shape: 'ring' },
     { label: '负载', value: (last.value?.load1 ?? 0).toFixed(2), unit: '1m',
       icon: 'gauge', tone: 'load' },
   { label: '磁盘', value: diskPct.value.toFixed(1), unit: '%',
+      sub: `剩余 ${(100 - diskPct.value).toFixed(1)}%`,
       icon: 'database', tone: usageTone(diskPct.value, 'ok'), progress: diskPct.value, shape: 'ring' },
 ])
 const loadMax = computed(() =>

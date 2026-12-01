@@ -10,19 +10,24 @@
  *
  * `progress` / `ring` 透传：MetricCard 仅在有 `progress` 时渲染占比图形、且形态由
  * `ring` 决定，骨架同步才不会有"加载时少一块、到达后多一块"的高度差。
+ * 环形模式下 MetricCard 不渲染大数值行（读数在环内），骨架同样要省掉那一行。
  */
 defineProps<{ progress?: boolean; ring?: boolean }>()
 </script>
 
 <template>
   <div class="card stat" :class="{ 'with-ring': ring && progress }" aria-hidden="true">
-    <div class="head">
-      <span class="ico skeleton" />
-      <span class="sk-label skeleton" />
+    <div class="body">
+      <div class="head">
+        <span class="ico skeleton" />
+        <span class="sk-label skeleton" />
+      </div>
+      <div v-if="!(ring && progress)" class="val"><span class="sk-num skeleton" /></div>
+      <div class="sub"><span class="sk-sub skeleton" /></div>
+      <div v-if="progress && !ring" class="progress"><i class="skeleton sk-bar" /></div>
     </div>
-    <div class="val"><span class="sk-num skeleton" /></div>
-    <div class="sub"><span class="sk-sub skeleton" /></div>
-    <div v-if="progress && !ring" class="progress"><i class="skeleton sk-bar" /></div>
+    <!-- 环占位：同 MetricCard 的定位与尺寸（80px，right 对齐 .card 的 18px 内边距），
+         圆形遮罩比方块更接近成品轮廓 -->
     <span v-if="progress && ring" class="ring skeleton" />
   </div>
 </template>
@@ -30,6 +35,7 @@ defineProps<{ progress?: boolean; ring?: boolean }>()
 <style scoped>
 /* 与 MetricCard 同栅格、同间距：替换时零跳动 */
 .stat { display: flex; flex-direction: column; gap: 11px; position: relative; }
+.body { display: flex; flex-direction: column; gap: 11px; flex: 1 1 auto; min-width: 0; }
 .head { display: flex; align-items: center; gap: 9px; }
 .ico { width: 30px; height: 30px; border-radius: var(--radius-xs); flex: none; }
 .sk-label { height: 12px; width: 44%; border-radius: var(--radius-chip); }
@@ -39,9 +45,7 @@ defineProps<{ progress?: boolean; ring?: boolean }>()
 .sk-sub { display: inline-block; height: 12px; width: 72%; border-radius: var(--radius-chip); }
 .progress { height: 6px; }
 .sk-bar { display: block; height: 100%; border-radius: 999px; }
-/* 环占位：同 MetricCard 的定位与尺寸（right 对齐 .card 的 18px 内边距），
-   圆形遮罩比方块更接近成品轮廓 */
+.with-ring .body { justify-content: space-between; gap: 8px; padding-right: 110px; }
 .ring { position: absolute; right: 18px; top: 50%; transform: translateY(-50%);
-        width: 56px; height: 56px; border-radius: 50%; }
-.with-ring .val, .with-ring .sub { padding-right: 68px; }
+        width: 80px; height: 80px; border-radius: 50%; }
 </style>

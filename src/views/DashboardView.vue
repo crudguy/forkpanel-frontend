@@ -158,13 +158,20 @@ const ovCards = computed<MetricItem[]>(() => {
   const tb = totalG >= 1024
   const du = tb ? 1024 : 1
   const dUnit = tb ? 'TiB' : 'GiB'
+  /* 环内只放得下百分比（4~5 个字符），容量类指标的主读数因此改成占用率，
+     绝对量（已用 / 总量）落到副行。这不是妥协：环表达的就是占比，读数与弧长
+     同口径，比「主数字 1.3 TiB + 旁边一个 74.8% 的环」更自洽。 */
+  const memUsedG = ((ov.value?.mem_used_kib ?? 0) / 1048576).toFixed(1)
+  const memTotalG = ((ov.value?.mem_total_kib ?? 0) / 1048576).toFixed(1)
   return [
-    { id: 'cpu', label: 'CPU', value: cpu.value, unit: '%', icon: 'cpu', tone: cpuTone(Number(cpu.value)), progress: Number(cpu.value), shape: 'ring' },
-    { id: 'mem', label: '内存', value: ((ov.value?.mem_used_kib ?? 0) / 1048576).toFixed(1), unit: 'GiB',
-      sub: `总量 ${((ov.value?.mem_total_kib ?? 0) / 1048576).toFixed(1)} GiB`,
+    { id: 'cpu', label: 'CPU', value: cpu.value, unit: '%',
+      sub: `剩余 ${(100 - Number(cpu.value)).toFixed(1)}%`,
+      icon: 'cpu', tone: cpuTone(Number(cpu.value)), progress: Number(cpu.value), shape: 'ring' },
+    { id: 'mem', label: '内存', value: memPct.value.toFixed(1), unit: '%',
+      sub: `${memUsedG} / ${memTotalG} GiB`,
       icon: 'server', tone: usageTone(memPct.value, 'cyan'), progress: memPct.value, shape: 'ring' },
-    { id: 'disk', label: '磁盘', value: (usedG / du).toFixed(1), unit: dUnit,
-      sub: `总量 ${(totalG / du).toFixed(1)} ${dUnit}`,
+    { id: 'disk', label: '磁盘', value: diskPct.value.toFixed(1), unit: '%',
+      sub: `${(usedG / du).toFixed(1)} / ${(totalG / du).toFixed(1)} ${dUnit}`,
       icon: 'disk', tone: usageTone(diskPct.value, 'ok'), progress: diskPct.value, shape: 'ring' },
     { id: 'load', label: '负载', value: (ov.value?.load1 ?? 0).toFixed(2), unit: '1m', sub: '1 分钟均值', icon: 'bolt', tone: loadTone.value },
     { id: 'net', label: '网络', value: `↓ ${fmtNet(ov.value?.net_in_bps)}`,
