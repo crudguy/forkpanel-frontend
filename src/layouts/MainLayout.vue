@@ -7,6 +7,7 @@ import ToastHost from '@/components/ToastHost.vue'
 import CommandPalette from '@/components/CommandPalette.vue'
 import TopbarMaintenance from '@/components/TopbarMaintenance.vue'
 import ManagementMode from '@/components/ManagementMode.vue'
+import NotificationBell from '@/components/NotificationBell.vue'
 import Icon from '@/components/Icon.vue'
 import ErrorBoundary from '@/components/ErrorBoundary.vue'
 import { useAuthStore } from '@/stores/auth'
@@ -149,11 +150,11 @@ onMounted(() => window.addEventListener('resize', onWinResize))
 onUnmounted(() => window.removeEventListener('resize', onWinResize))
 const initial = computed(() => (auth.me?.user || '?').slice(0, 1).toUpperCase())
 
-// 通知未读数：与通知页共用 `useNotificationsStore`——页面里标记已读/全部已读/
-// 删除后徽标立即跟着变（此前两边各持一份 ref，最长 60s 才能自愈）。
+// 通知未读数：与通知页、顶栏铃铛共用 `useNotificationsStore`——页面里标记已读/
+// 全部已读/删除后徽标立即跟着变（此前两边各持一份 ref，最长 60s 才能自愈）。
 // 顶栏只负责轮询与补拉：60s 一轮（非关键路径，失败静默）+ 路由变化补一次。
+// 铃铛自身的预览面板由 NotificationBell.vue 自管，未读数仍从这份 store 读。
 const notifications = useNotificationsStore()
-const unread = computed(() => notifications.unread)
 // 铃铛只给能进通知页的人：没有 system.view 的角色既不显示入口，也不每 60s
 // 打一次注定 403 的请求（此前静默失败，既浪费请求又让人以为铃铛是坏的）。
 const notifOk = computed(() => whyDisabledForPath(auth, '/notifications') === null)
@@ -271,14 +272,11 @@ async function logout() {
         </RouterLink>
 
 
-        <RouterLink v-if="notifOk" :to="{ name: 'notifications' }" class="btn-icon ghost bell"
-          :aria-label="unread ? `通知，${unread} 条未读` : '通知'"
-          :title="unread ? `未读通知 ${unread} 条` : '通知'">
-          <Icon name="bell" :size="18" />
-          <!-- 徽标只做视觉提示：它的数字会成为链接的可访问名（AX 实测变成 "1"），
-               故用 aria-hidden 挡掉，名字由上面的 aria-label 统一给出。 -->
-          <span v-if="unread" class="badge-dot" aria-hidden="true">{{ unread > 99 ? '99+' : unread }}</span>
-        </RouterLink>
+        <!-- 铃铛 + 预览面板：点开就地看最近 5 条，不再整页跳转。
+             为什么不跳页：项目没有 keep-alive，终端页在卸载时关闭 WebSocket，
+             只为看一眼通知就丢掉会话，代价远大于收益。完整列表仍走 /notifications
+             （面板底部「查看全部」）。未读数由本文件轮询、组件从同一 store 读。 -->
+        <NotificationBell v-if="notifOk" />
 
         <!-- 真实 button + aria-expanded（审计 U12）：此前 div+click 不可键盘聚焦，
              CSS 写了 [aria-expanded] 选择器却从不设置，键盘用户打不开菜单。
@@ -414,14 +412,8 @@ main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
             display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
             overflow: hidden; text-overflow: ellipsis; max-width: 48vw; }
 
-.bell { position: relative; color: var(--c-text-dim); }
-.bell:hover { color: var(--c-text); }
-.badge-dot { position: absolute; top: -6px; right: -6px; min-width: 17px; height: 17px;
-             /* 实底+白字：必须用 --c-danger-fill（暗色 #dc2626 对白 4.83:1）。
-                --c-danger 是**文字色**档（暗色 #f87171），拿来做底时白字只有 2.77:1。 */
-             padding: 0 4px; border-radius: 999px; background: var(--c-danger-fill); color: var(--c-on-accent);
-             font-size: var(--fs-12); line-height: 17px; text-align: center; font-weight: 500;
-             box-shadow: 0 0 0 2px var(--c-surface); }
+/* 铃铛与未读徽标的样式已随组件搬到 NotificationBell.vue：scoped 不会给子组件
+   根元素补父级 data-v，规则留在这里是永远不会命中的死代码。 */
 .spacer { flex: 1; }
 
 .user-wrap { position: relative; }
