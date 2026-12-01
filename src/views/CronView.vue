@@ -11,7 +11,7 @@ import { api, errorText } from '@/api/client'
 import { API } from '@/api/endpoints'
 import { useAsync } from '@/composables/useAsync'
 import { useAuthStore } from '@/stores/auth'
-import { CAP, cronKindLabel, cronRunStateBadge, fmtDateTime, type CronRun } from '@/api/types'
+import { CAP, cronKindLabel, cronRunStateBadge, fmtDateTime, timeMode, type CronRun } from '@/api/types'
 import EmptyState from '@/components/EmptyState.vue'
 import Icon from '@/components/Icon.vue'
 import RefreshBtn from '@/components/RefreshBtn.vue'
@@ -194,6 +194,10 @@ function runDuration(r: CronRun): string {
 }
 
 onMounted(() => { void load(); void loadTemplates() })
+
+// 预览时刻的限定词必须跟显示时区一致：后端只下发 Unix 秒（cron 表达式本身按
+// 服务器时区求值），前端按 timeMode 渲染——写死「本地时间」会在 UTC 模式下自相矛盾。
+const tzLabel = computed(() => (timeMode.value === 'utc' ? 'UTC' : '本地时间'))
 
 const canManage = computed(() => auth.enabled(CAP.SCHEDULER_MANAGE, 'cron.manage'))
 
@@ -620,7 +624,7 @@ async function deleteTemplate() {
         <p v-if="formErr" class="err-bar" role="alert">{{ formErr }}</p>
 
         <p v-if="previewExpr === form.expr" class="tip preview-tip">
-          下次执行（本地时间）：<span class="mono">{{ previewNext.length ? previewNext.map(fmtDateTime).join('　') : '一年内无命中（检查日期字段）' }}</span>
+          下次执行（{{ tzLabel }}）：<span class="mono">{{ previewNext.length ? previewNext.map(fmtDateTime).join('　') : '一年内无命中（检查日期字段）' }}</span>
         </p>
       </section>
 
@@ -766,7 +770,7 @@ async function deleteTemplate() {
           </fieldset>
           <p class="tip">按当前平台的 cron 格式填写；格式有误会在下方原样提示。</p>
           <p v-if="previewExpr === editForm.expr" class="tip">
-            下次执行（本地时间）：<span class="mono">{{ previewNext.length ? previewNext.map(fmtDateTime).join('　') : '一年内无命中（检查日期字段）' }}</span>
+            下次执行（{{ tzLabel }}）：<span class="mono">{{ previewNext.length ? previewNext.map(fmtDateTime).join('　') : '一年内无命中（检查日期字段）' }}</span>
           </p>
 
           <div class="modal-foot">

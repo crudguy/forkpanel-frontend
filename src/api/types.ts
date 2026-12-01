@@ -1106,7 +1106,9 @@ export const timeMode = ref<TimeMode>(readTimeMode())
 export function setTimeMode(m: TimeMode) {
   timeMode.value = m
   try { localStorage.setItem(K_TIME_MODE, m) } catch { /* 隐私/配额：本次会话仍生效 */ }
-  document.documentElement.dataset.time = m
+  // 与下方模块级初始化同一条理由：本模块要能在 node（单测）里被导入并调用，
+  // 不能因为写 data-time 就抛 ReferenceError。
+  if (typeof document !== 'undefined') document.documentElement.dataset.time = m
 }
 // 初始化时同步一次 data-time（刷新后保持）。
 // ⚠ 加 typeof 守卫：本模块同时被单测（node 环境，无 document）导入——一个
@@ -1152,6 +1154,80 @@ export function fmtTime(ts: number | null | undefined): string {
   const { h, mi } = ymdhmi(d)
   const p = (n: number) => String(n).padStart(2, '0')
   return `${p(h)}:${p(mi)}`
+}
+
+/**
+ * 时:分:秒，如 `14:05:32`。入参 Unix 秒。
+ * 图表卡片的「采样于」需要秒级精度；此前 MetricHeader 自己写了一份直接读
+ * `getHours()`，绕过了 timeMode——切到 UTC 后全站时间都变、只有这一处不变。
+ */
+export function fmtHms(ts: number | null | undefined): string {
+  if (!ts) return '—'
+  const d = new Date(ts * 1000)
+  if (Number.isNaN(d.getTime())) return '—'
+  const p = (n: number) => String(n).padStart(2, '0')
+  return timeMode.value === 'utc'
+    ? `${p(d.getUTCHours())}:${p(d.getUTCMinutes())}:${p(d.getUTCSeconds())}`
+    : `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`
+}
+
+// ── datetime-local ↔ Unix 秒（按 timeMode 解释）──
+// `<input type="datetime-local">` 的值只是一串不带时区的「墙上时间」。它必须与
+// 表格里 fmt* 的显示口径同一套坐标：用户切到 UTC 后输入框填的 04:16 就该代表
+// 04:16 UTC。此前解析固定按浏览器本地、显示却按 timeMode——切换后表格时间与
+// 筛选条件差一个时区，取证时会拿错时间窗（且页面看上去完全正常）。
+
+/** Unix 秒 → datetime-local 值（`2026-10-03T14:05`），按当前显示时区。 */
+export function tsToDtInput(ts: number): string {
+  const d = new Date(ts * 1000)
+  if (Number.isNaN(d.getTime())) return ''
+  const p = (n: number) => String(n).padStart(2, '0')
+  const { y, mo, da, h, mi } = ymdhmi(d)
+  return `${y}-${p(mo)}-${p(da)}T${p(h)}:${p(mi)}`
+}
+
+/** datetime-local 值 → Unix 秒，按当前显示时区解释；空/非法返回 undefined。 */
+export function dtInputToTs(s: string): number | undefined {
+  if (!s) return undefined
+  // UTC 模式必须显式补 `Z`：裸 `new Date('2026-10-03T14:05')` 按**浏览器本地**解析，
+  // 切了 UTC 仍会整体平移一个时区。
+  const t = new Date(timeMode.value === 'utc' ? `${s}Z` : s).getTime()
+  return Number.isFinite(t) ? Math.floor(t / 1000) : undefined
+}
+
+/** 当前显示时区里「今天零点」的 Unix 秒，可回退 `daysAgo` 天（快捷区间用）。 */
+export function dayStartTs(daysAgo = 0): number {
+  const now = new Date()
+  if (timeMode.value === 'utc') {
+    // Date.UTC 对越界日期自动归一（1 号减 1 天 → 上月最后一天），无需手工进位
+    return Math.floor(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - daysAgo) / 1000)
+  }
+  const d = new Date(now)
+  d.setHours(0, 0, 0, 0)
+  d.setDate(d.getDate() - daysAgo)
+  return Math.floor(d.getTime() / 1000)
+}
+
+/**
+ * 月-日，如 `10-17`（无年份）。入参 Unix 秒。
+ * 紧凑列用（同面板内「去年的记录」极少，完整时间走 title 里的 fmtDateTime）。
+ * 同样按 timeMode 取字段：否则切到 UTC 后单元格不动、title 变，同一格两个时区。
+ */
+export function fmtMonthDay(ts: number | null | undefined): string {
+  if (!ts) return '—'
+  const d = new Date(ts * 1000)
+  if (Number.isNaN(d.getTime())) return '—'
+  const p = (n: number) => String(n).padStart(2, '0')
+  const { mo, da } = ymdhmi(d)
+  return `${p(mo)}-${p(da)}`
+}
+
+/** 月-日 时:分，如 `10-17 12:40`。入参 Unix 秒。 */
+export function fmtMonthDayTime(ts: number | null | undefined): string {
+  if (!ts) return '—'
+  const d = new Date(ts * 1000)
+  if (Number.isNaN(d.getTime())) return '—'
+  return `${fmtMonthDay(ts)} ${fmtTime(ts)}`
 }
 
 /**

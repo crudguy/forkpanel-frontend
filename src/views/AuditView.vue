@@ -3,7 +3,7 @@ import { ref, computed, onMounted } from 'vue'
 import { api, errorText } from '@/api/client'
 import { API } from '@/api/endpoints'
 import { useAuthStore } from '@/stores/auth'
-import { CAP, AUDIT_RESULT_KEYS, auditResultLabel, fmtDateTime } from '@/api/types'
+import { CAP, AUDIT_RESULT_KEYS, auditResultLabel, fmtDateTime, tsToDtInput, dtInputToTs, dayStartTs, timeMode } from '@/api/types'
 import EmptyState from '@/components/EmptyState.vue'
 import Icon from '@/components/Icon.vue'
 import RefreshBtn from '@/components/RefreshBtn.vue'
@@ -66,18 +66,12 @@ const knownActions = ref<string[]>([])
 
 // ── 快捷时间区间（评估 C5）──：datetime-local 空值无法用 placeholder 说明，
 // 看上去像坏掉的控件；一键填常用的三个区间，比手选两次日历快。
-function pad2(n: number) { return String(n).padStart(2, '0') }
-/** Date → datetime-local 输入值（本地时区）。**绝不用 toISOString**——它按 UTC 输出，会平移时区。 */
-function toLocalInput(d: Date) {
-  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`
-}
+// 端点按**当前显示时区**取（dayStartTs / tsToDtInput）：切到 UTC 后表格按 UTC
+// 呈现，输入框也必须按 UTC 填，否则两者差一个时区，筛出来的行对不上表里的时间。
 function quickRange(kind: 'today' | '7d' | '30d') {
-  const now = new Date()
-  const start = new Date(now)
-  if (kind === 'today') start.setHours(0, 0, 0, 0)
-  else start.setDate(start.getDate() - (kind === '7d' ? 7 : 30))
-  f.value.since = toLocalInput(start)
-  f.value.until = toLocalInput(now)
+  const days = kind === 'today' ? 0 : kind === '7d' ? 7 : 30
+  f.value.since = tsToDtInput(dayStartTs(days))
+  f.value.until = tsToDtInput(Math.floor(Date.now() / 1000))
   applyFilters()
 }
 function clearTime() {
@@ -96,13 +90,6 @@ const expanded = ref<number | null>(null)
 
 const canView = computed(() => auth.enabled(CAP.LOGS_READ, 'audit.view'))
 
-/** `datetime-local` 字符串 → Unix 秒；无效返回 undefined（不参与下传） */
-function toTs(s: string): number | undefined {
-  if (!s) return undefined
-  const t = new Date(s).getTime()
-  return Number.isFinite(t) ? Math.floor(t / 1000) : undefined
-}
-
 let loadSeq = 0
 
 /**
@@ -110,8 +97,8 @@ let loadSeq = 0
  * 导出的 CSV 与页面上的列表对不上，取证时这是最糟糕的一类不一致。
  */
 function filterParams(): Record<string, any> {
-  const since = toTs(f.value.since)
-  const until = toTs(f.value.until)
+  const since = dtInputToTs(f.value.since)
+  const until = dtInputToTs(f.value.until)
   const params: Record<string, any> = {}
   if (f.value.actor.trim()) params.actor = f.value.actor.trim()
   if (f.value.action.trim()) params.action = f.value.action.trim()
@@ -124,8 +111,8 @@ function filterParams(): Record<string, any> {
 
 /** 时间窗反了要拦下；返回错误文案，合法返回 null */
 function timeWindowError(): string | null {
-  const since = toTs(f.value.since)
-  const until = toTs(f.value.until)
+  const since = dtInputToTs(f.value.since)
+  const until = dtInputToTs(f.value.until)
   return since != null && until != null && since > until
     ? '起始时间不能晚于截止时间'
     : null
@@ -194,7 +181,8 @@ async function exportCsv() {
     a.href = url
     // 文件名由后端 Content-Disposition 决定时浏览器会用它；这里给个兜底名，
     // 因为 download 拿到的是 Blob，创建 a 标签必须自带 download 属性。
-    a.download = `audit-${new Date().toISOString().slice(0, 10)}.csv`
+    // 日期取当前显示时区的「今天」：toISOString 恒按 UTC，东八区 00:00–08:00 导出会写成前一天
+    a.download = `audit-${tsToDtInput(Math.floor(Date.now() / 1000)).slice(0, 10)}.csv`
     document.body.appendChild(a)
     a.click()
     a.remove()
@@ -269,12 +257,12 @@ onMounted(load)
           <option v-for="r in AUDIT_RESULT_KEYS" :key="r" :value="r">{{ auditResultLabel(r) }}</option>
         </select>
         <input v-model="f.q" placeholder="关键词（目标 / 详情）" @keyup.enter="applyFilters" />
-        <label class="dt">起始<span class="dt-field">
+        <label class="dt">起始<span v-if="timeMode === 'utc'" class="dt-tz">UTC</span><span class="dt-field">
           <input v-model="f.since" type="datetime-local" title="起始时间（留空 = 不限；点框选择）"
             @keydown="onDateKeydown" @click="openDatePicker" aria-label="起始时间，点框任意位置选择" />
           <span v-if="!f.since" class="dt-ph">年/月/日</span>
         </span></label>
-        <label class="dt">截止<span class="dt-field">
+        <label class="dt">截止<span v-if="timeMode === 'utc'" class="dt-tz">UTC</span><span class="dt-field">
           <input v-model="f.until" type="datetime-local" title="截止时间（留空 = 不限；点框选择）"
             @keydown="onDateKeydown" @click="openDatePicker" aria-label="截止时间，点框任意位置选择" />
           <span v-if="!f.until" class="dt-ph">年/月/日</span>
@@ -382,6 +370,7 @@ onMounted(load)
    nowrap 必要：flex 收缩会把两个字断成两行（实测「起/始」竖排）。 */
 .filters .dt { display: flex; align-items: center; gap: 6px; flex: 0 1 auto;
   font-size: var(--fs-12); color: var(--c-text-dim); white-space: nowrap; }
+.filters .dt .dt-tz { font-size: 10px; letter-spacing: .04em; color: var(--c-text-mute); }
 .filters .dt-field { position: relative; display: inline-flex; flex: 0 1 170px; }
 .filters .dt-field input[type=datetime-local] { width: 100%; }
 /* 占位覆盖层：datetime-local 原生占位符由浏览器 locale 画（本机 zh-CN 是「年/月/日 --:--」，

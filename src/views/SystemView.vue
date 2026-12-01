@@ -11,7 +11,7 @@ import { ref, onMounted, computed } from 'vue'
 import { api, errorText, isUnsupported } from '@/api/client'
 import { API } from '@/api/endpoints'
 import { useAuthStore } from '@/stores/auth'
-import { CAP } from '@/api/types'
+import { CAP, fmtHms, fmtMonthDayTime } from '@/api/types'
 import MetricHeader, { type MetricItem } from '@/components/MetricHeader.vue'
 import { cpuTone } from '@/composables/metricTone'
 import { usePolling } from '@/composables/usePolling'
@@ -178,16 +178,11 @@ const netTicks = computed(() => axisTicks(netMaxBps.value / 1e6, v => v.toFixed(
 function memPctOf(s: Sample) { return s.mem_total_kib ? s.mem_used_kib / s.mem_total_kib * 100 : 0 }
 function diskPctOf(s: Sample) { return s.disk_total_bytes ? s.disk_used_bytes / s.disk_total_bytes * 100 : 0 }
 
-function hms(ts?: number) {
-  if (!ts) return '—'
-  const d = new Date(ts * 1000)
-  return [d.getHours(), d.getMinutes(), d.getSeconds()].map(v => String(v).padStart(2, '0')).join(':')
-}
-function mdhm(ts?: number) {
-  if (!ts) return '—'
-  const d = new Date(ts * 1000)
-  return `${d.getMonth() + 1}-${String(d.getDate()).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
-}
+// 曲线轴 / tooltip / 「查看前后 5 分钟日志」的时间标签必须与全站同一口径。
+// 此前各自读 getHours()：切到 UTC 后曲线时间标签不动，同页的「采样于」却变了，
+// 于是 pinpoint 的 12:40 与日志页的 04:40 看起来是两个时刻。
+const hms = (ts?: number) => fmtHms(ts)
+const mdhm = (ts?: number) => fmtMonthDayTime(ts)
 const rtFrom = computed(() => hms(buf.value[0]?.ts))
 const rtTo = computed(() => hms(buf.value.at(-1)?.ts))
 const histFrom = computed(() => mdhm(histRows.value[0]?.[0]))

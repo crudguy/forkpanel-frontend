@@ -9,7 +9,7 @@
  * 摆放位置沿用 [`metricTone.ts`] 的先例——`composables/` 下放**非 composable 的纯
  * 展示语义模块**是本项目既有做法（`cpuTone` 亦如此），不必硬套 `useXxx` 命名。
  */
-import type { Site } from '@/api/types'
+import { fmtMonthDayTime, type Site } from '@/api/types'
 
 /** 徽章三要素：文案 / 着色类 / 悬停说明。 */
 export interface StateBadge {
@@ -52,9 +52,7 @@ export function tlsState(s: Site): StateBadge {
  * 与「从未下发」语义相反，**绝不能把 NULL 显示成 1970**。
  */
 export function fmtApplied(ts: number | null): string {
-  if (!ts) return '—'
-  const d = new Date(ts * 1000)
-  if (Number.isNaN(d.getTime())) return '—'
-  const p = (n: number) => String(n).padStart(2, '0')
-  return `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`
+  // 复用统一格式化：日期按 timeMode 取字段，与同一格的 title（fmtDateTime）同口径。
+  // 此前各自读 getMonth/getHours，切到 UTC 后单元格不动、title 变，一格两个时区。
+  return fmtMonthDayTime(ts)
 }

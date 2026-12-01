@@ -10,7 +10,7 @@ import { useAuthStore } from '@/stores/auth'
 import { usePolling } from '@/composables/usePolling'
 import { api, errorText, isUnsupported } from '@/api/client'
 import { API } from '@/api/endpoints'
-import { CAP, fmtDateTime, fmtUptime, type ServerNote, type ProcessInfo } from '@/api/types'
+import { CAP, fmtDateTime, fmtMonthDay, fmtUptime, type ServerNote, type ProcessInfo } from '@/api/types'
 import MetricCard from '@/components/MetricCard.vue'
 import SkeletonCard from '@/components/SkeletonCard.vue'
 import { type MetricItem } from '@/components/MetricHeader.vue'
@@ -75,9 +75,7 @@ function noteTime(ts: number): string {
   if (s < 3600) return `${Math.floor(s / 60)} 分钟前`
   if (s < 86400) return `${Math.floor(s / 3600)} 小时前`
   if (s < 30 * 86400) return `${Math.floor(s / 86400)} 天前`
-  const d = new Date(ts * 1000)
-  const p = (k: number) => String(k).padStart(2, '0')
-  return `${p(d.getMonth() + 1)}-${p(d.getDate())}`
+  return fmtMonthDay(ts)   // 按显示时区取月日，与页面其它绝对时间同一口径
 }
 
 /** 对应后端 `OverviewResp`（routes/system.rs::overview）。此前用 `any`，

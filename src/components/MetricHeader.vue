@@ -31,6 +31,7 @@ export interface MetricItem {
  */
 import MetricCard from '@/components/MetricCard.vue'
 import Icon from '@/components/Icon.vue'
+import { fmtHms } from '@/api/types'
 
 defineProps<{
   items: MetricItem[]
@@ -40,13 +41,6 @@ defineProps<{
   sourceHint?: string
 }>()
 
-/** Unix 秒 → HH:mm:ss（本地时区） */
-function hms(ts?: number | null) {
-  if (!ts) return '—'
-  const d = new Date(ts * 1000)
-  const p = (n: number) => String(n).padStart(2, '0')
-  return `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`
-}
 </script>
 
 <template>
@@ -56,7 +50,7 @@ function hms(ts?: number | null) {
     </div>
     <p class="cap" :title="sourceHint">
       <Icon name="clock" :size="12" class="cap-ico" />
-      采样于 {{ hms(sampledAt) }}<slot name="extra" />
+      采样于 {{ fmtHms(sampledAt) }}<slot name="extra" />
     </p>
   </div>
 </template>

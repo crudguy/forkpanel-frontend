@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import {
-  fmtSize, fmtKib, fmtUptime, fmtDateTime, fmtDate, fmtTime, fmtAgo, certLevel,
+  fmtSize, fmtKib, fmtUptime, fmtDateTime, fmtDate, fmtTime, fmtHms, fmtAgo, certLevel,
+  dtInputToTs, tsToDtInput, dayStartTs, setTimeMode,
   NOTIF_LEVEL_LABEL, notifLevelLabel,
 } from './types'
 
@@ -88,6 +89,80 @@ describe('fmtDateTime / fmtDate / fmtTime', () => {
     expect(fmtDateTime(ts)).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/)
     expect(fmtDate(ts)).toMatch(/^\d{4}-\d{2}-\d{2}$/)
     expect(fmtTime(ts)).toMatch(/^\d{2}:\d{2}$/)
+  })
+})
+
+/**
+ * 时区模式。**UTC 分支此前零覆盖**：旧用例只断言形状（`/^\d{4}-…/`），`ymdhmi`
+ * 里的 getUTC* 写错（漏 +1 月、混用 getHours）也全绿。而 UTC 恰恰是唯一能做
+ * 精确断言、不受运行机时区影响的模式，必须精确钉住。
+ * timeMode 是模块级 ref，用例之间会互相污染——每条用例结束都要还原 local。
+ */
+describe('时区模式', () => {
+  const TS = 1792240800        // 2026-10-17 12:40:00 UTC
+  const DT = 1791036300        // 2026-10-03 14:05:00 UTC
+  afterEach(() => setTimeMode('local'))
+
+  it('UTC 模式按 UTC 精确渲染（含秒级）', () => {
+    setTimeMode('utc')
+    expect(fmtDateTime(TS)).toBe('2026-10-17 12:40')
+    expect(fmtDate(TS)).toBe('2026-10-17')
+    expect(fmtTime(TS)).toBe('12:40')
+    expect(fmtHms(TS)).toBe('12:40:00')
+  })
+
+  it('切换只改渲染口径、可逆：回到本地后输出与切换前逐字相同', () => {
+    const before = fmtDateTime(TS)          // 默认 local
+    setTimeMode('utc')
+    expect(fmtDateTime(TS)).toBe('2026-10-17 12:40')
+    setTimeMode('local')
+    expect(fmtDateTime(TS)).toBe(before)    // 无残留状态
+  })
+
+  it('datetime-local 按显示时区解析：UTC 模式值即 UTC 墙上时间', () => {
+    setTimeMode('utc')
+    expect(dtInputToTs('2026-10-03T14:05')).toBe(DT)
+    expect(tsToDtInput(DT)).toBe('2026-10-03T14:05')
+  })
+
+  it('两种模式的解析差恰为本机时区偏移（抓「UTC 分支漏补 Z」）', () => {
+    setTimeMode('utc')
+    const u = dtInputToTs('2026-10-03T14:05')!
+    setTimeMode('local')
+    const l = dtInputToTs('2026-10-03T14:05')!
+    // offset 是「UTC − 本地」的分钟数（东八区 = -480）：同一串 14:05，本地解析出的
+    // 绝对时刻比 UTC 解析早 8 小时，故 l − u = offset*60（东八区 = -28800 秒）。
+    // 若 UTC 分支漏补 `Z`，两个值会相等 ⇒ 差 0，与 offset*60 不符（非 UTC 机器必红）。
+    expect(l - u).toBe(new Date('2026-10-03T14:05').getTimezoneOffset() * 60)
+  })
+
+  it('datetime-local 往返恒等（输入框取值都不带秒，故取整分钟）', () => {
+    for (const m of ['utc', 'local'] as const) {
+      setTimeMode(m)
+      for (const ts of [DT, TS, 1760700000]) expect(dtInputToTs(tsToDtInput(ts))).toBe(ts)
+    }
+  })
+
+  it('空/非法输入返回 undefined（不参与下传，不产生 NaN 查询）', () => {
+    expect(dtInputToTs('')).toBeUndefined()
+    expect(dtInputToTs('不是时间')).toBeUndefined()
+    expect(tsToDtInput(NaN)).toBe('')
+  })
+
+  it('dayStartTs 取当前显示时区的当日零点（UTC 与本地各算各的）', () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-10-17T12:40:00Z'))
+    setTimeMode('utc')
+    expect(dayStartTs(0)).toBe(Date.UTC(2026, 9, 17) / 1000)
+    expect(dayStartTs(1)).toBe(Date.UTC(2026, 9, 16) / 1000)
+    // 本地零点：不写死日期（UTC+14/-12 会跨日），只验「是当天零点且不晚于现在」
+    setTimeMode('local')
+    const s = dayStartTs(0)
+    const d = new Date(s * 1000)
+    expect([d.getHours(), d.getMinutes(), d.getSeconds()]).toEqual([0, 0, 0])
+    const now = Math.floor(Date.now() / 1000)
+    expect(now - s).toBeGreaterThanOrEqual(0)
+    expect(now - s).toBeLessThan(86400)
   })
 })
 

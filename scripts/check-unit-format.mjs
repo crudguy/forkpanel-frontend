@@ -6,8 +6,12 @@
 // 原始症状恰恰就是同一份 mem_used_kib 在体检报告标 8.0 GiB、在概览标 8.0 GB。
 // 本项目已有教训：抽公共函数后不配防长回去的守卫，两个版本后会各写各的。
 //
-// 三条判据：① 共享函数只在 api/types.ts 定义，别处 0 处；② 两个视图确实从
-// @/api/types 引入并调用；③ 视图代码里不再出现十进制容量标签字面量。
+// 四条判据：① 共享函数只在 api/types.ts 定义，别处 0 处；② 视图确实从
+// @/api/types 引入并调用；③ 视图代码里不再出现十进制容量标签字面量；
+// ④ 绝对时间只能经 types.ts 的 fmt* / dt* 渲染（禁止手工从 Date 取时间字段）。
+//    ④ 是同一类病的另一面：时区开关只对「走了共享函数」的地方生效，谁自己
+//    `d.getHours()` 谁就不跟随——切 UTC 后站点列表单元格不动而 title 变、
+//    曲线轴 12:40 与日志页 04:40 像两个时刻，页面看上去一切正常。
 // ⚠ 扫描式断言先做活性自检（哨兵 + 扫描数量下限），否则集合为空时恒绿。
 import { readFileSync, readdirSync } from 'node:fs'
 import { join, relative } from 'node:path'
@@ -88,7 +92,11 @@ for (const name of OWNED) {
 // ② 两页接线：必须 import 且真的调用
 const WIRING = [
   ['src/views/AssistantView.vue', ['fmtKib', 'fmtUptime']],
-  ['src/views/DashboardView.vue', ['fmtUptime']],
+  ['src/views/DashboardView.vue', ['fmtUptime', 'fmtMonthDay']],
+  // 时区口径的接线（判据 ④ 的另一半：抽了函数还得真用上）
+  ['src/views/AuditView.vue', ['tsToDtInput', 'dtInputToTs', 'dayStartTs']],
+  ['src/views/SystemView.vue', ['fmtHms', 'fmtMonthDayTime']],
+  ['src/composables/siteState.ts', ['fmtMonthDayTime']],
 ]
 for (const [f, names] of WIRING) {
   const code = codeOf.get(f)
@@ -118,9 +126,44 @@ if ((dash.match(/GiB/g) ?? []).length < 5) {
   errors.push('活性自检失败：DashboardView 里 GiB 少于 5 处，标签扫描可能已失效')
 }
 
+// ── ④ 时区口径：绝对时间一律经 types.ts，禁止手工从 Date 取字段 ──
+const TIME_OWNED = [
+  'fmtDateTime', 'fmtDate', 'fmtTime', 'fmtHms', 'fmtMonthDay', 'fmtMonthDayTime',
+  'tsToDtInput', 'dtInputToTs', 'dayStartTs',
+]
+for (const name of TIME_OWNED) {
+  const defs = [...codeOf.entries()]
+    .filter(([f, c]) => new RegExp(`\\b(?:export\\s+)?function\\s+${name}\\s*\\(`).test(c))
+    .map(([f]) => f)
+  if (!defs.includes(TYPES)) errors.push(`${TYPES} 里找不到 ${name}：时间口径的单一事实源被改名或删除`)
+  const elsewhere = defs.filter((f) => f !== TYPES)
+  if (elsewhere.length) errors.push(`${name} 在别处被重复定义：${elsewhere.join(', ')}`)
+}
+
+// 手工从 Date 取时间字段 = 绕过 timeMode。types.ts 自己实现，测试文件可自算期望。
+const DATE_FIELD = /\.get(?:UTC)?(?:FullYear|Month|Date|Hours|Minutes|Seconds)\(/
+for (const [f, c] of codeOf) {
+  if (f === TYPES || f.endsWith('.test.ts')) continue
+  const m = c.match(DATE_FIELD)
+  if (m) errors.push(`${f} 手工从 Date 取时间字段（改用 @/api/types 的 fmt* / dt*，否则切 UTC 不跟随）：${m[0]}`)
+}
+
+// toISOString / toLocale*String 恒按 UTC 或浏览器 locale，同样绕开显示时区与统一格式
+const LOCALE_ISO = /\.(?:toISOString|toLocaleString|toLocaleDateString|toLocaleTimeString)\(/
+for (const [f, c] of codeOf) {
+  if (f === TYPES || f.endsWith('.test.ts')) continue
+  const m = c.match(LOCALE_ISO)
+  if (m) errors.push(`${f} 直接用 ${m[0]}（恒 UTC 或随 locale 漂移，改用 @/api/types 的 fmt*）：${m[0]}`)
+}
+
+// 活性自检：正则必须在 types.ts 上真命中，否则上面两个循环等于空转
+const typesCode = codeOf.get(TYPES) ?? ''
+if (!DATE_FIELD.test(typesCode)) errors.push('活性自检失败：types.ts 里匹配不到 Date 取值，时间字段扫描可能已失效')
+if (!typesCode.includes('getUTCHours()')) errors.push('活性自检失败：types.ts 里找不到 getUTCHours()，UTC 分支可能已不存在')
+
 if (errors.length) {
   console.error(`✗ F-21 单位接线守卫失败（${errors.length} 条）：`)
   for (const e of errors) console.error(`    ${e}`)
   process.exit(1)
 }
-console.log(`✓ F-21：${files.length} 个文件，3 个共享函数单一事实源 + 两页接线 + 无十进制容量标签`)
+console.log(`✓ F-21：${files.length} 个文件，单位/时间共享函数单一事实源 + 接线 + 无十进制容量标签 + 时间一律经 timeMode`)
