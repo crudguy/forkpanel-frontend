@@ -780,8 +780,8 @@ function confSpecChanged(): boolean {
             </label>
           </template>
           <input v-if="r.kind === 'php'" v-model="r.frontController" class="rt-target"
-            placeholder="/public/index.php" :disabled="isCaddy"
-            :title="isCaddy ? 'Caddy 下路由型 PHP 的入口脚本精确语义尚未实装，已置灰' : ''"
+            placeholder="/public/index.php" :disabled="!webSupported"
+            :title="isCaddy ? 'Caddy 下会把整个前缀 rewrite 到该入口脚本（front controller）' : ''"
             :aria-label="`第 ${i + 1} 条路由的入口脚本`" />
           <button type="button" class="btn-ghost btn-sm rt-del" title="删除该路由"
             :disabled="form.routes.length <= 1" @click="removeRoute(i)">
@@ -882,17 +882,17 @@ function confSpecChanged(): boolean {
           <span v-if="!isOwner" class="dim tiny">仅 owner 可编辑</span>
         </div>
         <textarea v-model="form.customConf" class="mono cc-text" rows="5" spellcheck="false"
-          :readonly="!canManage || !isOwner" :disabled="!webSupported || isCaddy"
+          :readonly="!canManage || !isOwner" :disabled="!webSupported"
           :aria-invalid="!!fieldErrs.customConf" data-f="customConf"
-          placeholder="例如：location /static/ { expires 7d; }"></textarea>
+          :placeholder="isCaddy ? '例如：header X-Foo bar' : '例如：location /static/ { expires 7d; }'"></textarea>
         <span v-if="fieldErrs.customConf" :key="'cc' + errSeq" class="field-err">{{ fieldErrs.customConf }}</span>
         <p class="hint-note cc-note">
           <Icon name="info" :size="14" class="ic" />
-          <span>插入在 server 块<b>尾部</b>（所有 location 之后），随「保存并应用」重新渲染下发；下发前经配置校验——写错不会上线。留空 = 不使用。</span>
+          <span>插入在配置<b>尾部</b>，随「保存并应用」重新渲染下发；下发前经配置校验——写错不会上线。留空 = 不使用。</span>
         </p>
         <p v-if="isCaddy" class="hint-note cc-note is-warn">
           <Icon name="info" :size="14" class="ic" />
-          <span>当前 Web 服务器为 Caddy：自定义片段是<b>原始 nginx 语法</b>，与 Caddyfile 语法不同、无法透传，已置灰。</span>
+          <span>当前 Web 服务器为 Caddy：请填 <b>Caddyfile 原生语法</b>（如 header / @matcher / handle），不是 nginx 语法；写错会被校验拦下、不会上线。</span>
         </p>
       </div>
 
@@ -922,10 +922,10 @@ function confSpecChanged(): boolean {
             <option value="TLSv1.3">TLSv1.3（仅新客户端）</option>
           </select>
         </label>
-        <label class="blk adv-row" :class="{ 'is-dim': isCaddy }"
-          :title="isCaddy ? caddyNoop : '影响 ssl_ciphers：档位越高越安全、老客户端越可能连不上'">
+        <label class="blk adv-row"
+          title="影响加密套件：档位越高越安全、老客户端越可能连不上；Caddy 下用 Go 套件名表达同档语义">
           加密套件档位
-          <select v-model="form.tlsProfile" :disabled="isCaddy">
+          <select v-model="form.tlsProfile" :disabled="!webSupported">
             <option value="compat">兼容（老客户端，含弱套件）</option>
             <option value="modern">现代（默认）</option>
             <option value="strict">严格（仅 TLSv1.3 + 前向保密）</option>
@@ -952,25 +952,29 @@ function confSpecChanged(): boolean {
           </p>
         </template>
         <template v-if="form.kind === 'php'">
-          <label class="blk adv-row" :class="{ 'is-dim': isCaddy }"
-            :title="isCaddy ? caddyNoop : '预置模板替换默认的 try_files 兜底；不确定就选「无」'">
+          <label class="blk adv-row"
+            title="预置模板替换默认的 try_files 兜底；不确定就选「无」">
             伪静态模板
-            <select v-model="form.rewritePreset" :disabled="isCaddy">
+            <select v-model="form.rewritePreset" :disabled="!webSupported">
               <option value="none">无</option>
               <option value="wordpress">WordPress</option>
               <option value="laravel">Laravel</option>
               <option value="thinkphp">ThinkPHP（PATH_INFO）</option>
               <option value="typecho">Typecho</option>
               <option value="discuz">Discuz</option>
-              <option value="custom">自定义…</option>
+              <option value="custom" :disabled="isCaddy">自定义…{{ isCaddy ? '（Caddy 不支持）' : '' }}</option>
             </select>
           </label>
           <label v-if="form.rewritePreset === 'custom'" class="blk full adv-row"
             title="原样进 location / 内；上限 64 KiB">
             自定义 rewrite（location / 内）
             <textarea v-model="form.rewriteCustom" class="mono adv-text" rows="4" spellcheck="false"
-              :disabled="isCaddy" placeholder="try_files $uri $uri/ /index.php?$args;"></textarea>
+              :disabled="!webSupported || isCaddy" placeholder="try_files $uri $uri/ /index.php?$args;"></textarea>
           </label>
+          <p v-if="isCaddy && form.rewritePreset === 'custom'" class="hint-note is-warn">
+            <Icon name="info" :size="14" class="ic" />
+            <span>标准 Caddy 不支持自定义 nginx rewrite 片段；请选一个预置模板。</span>
+          </p>
         </template>
         <p class="hint-note adv-note">
           <Icon name="info" :size="14" class="ic" />
@@ -986,47 +990,46 @@ function confSpecChanged(): boolean {
         </div>
         <!-- IP 名单已并入上方 WAF 区块：同一份访问控制配置不再分散两处 -->
         <!-- HTTP Basic Auth：口令不落库，仅设置时经 openssl 生成 apr1 摘要写入 htpasswd -->
-        <label class="blk row-inline" :class="{ 'is-dim': isCaddy }"
-          :title="isCaddy ? caddyNoop : '开启后访问站点需输入用户名口令（口令不落库）'">
-          <input type="checkbox" v-model="form.authBasic" :disabled="isCaddy" /> <span>启用 Basic Auth（HTTP 基础认证）</span>
+        <label class="blk row-inline"
+          title="开启后访问站点需输入用户名口令（口令不落库；Caddy 下生成 bcrypt 摘要、nginx 下生成 apr1）">
+          <input type="checkbox" v-model="form.authBasic" :disabled="!webSupported" /> <span>启用 Basic Auth（HTTP 基础认证）</span>
         </label>
         <template v-if="form.authBasic">
           <label class="blk full adv-row" data-f="authUser" :class="{ 'has-err': fieldErrs.authUser }"
             title="Basic Auth 用户名（不能含冒号或空白）">
             用户名
-            <input v-model="form.authUser" @input="clearFieldErr('authUser')" :disabled="isCaddy"
+            <input v-model="form.authUser" @input="clearFieldErr('authUser')" :disabled="!webSupported"
               :aria-invalid="!!fieldErrs.authUser" placeholder="admin" />
             <span v-if="fieldErrs.authUser" :key="'authUser' + errSeq" class="field-err">{{ fieldErrs.authUser }}</span>
           </label>
           <label class="blk full adv-row" data-f="authPass" :class="{ 'has-err': fieldErrs.authPass }"
-            title="留空 = 保留现有口令（仅设置时经 openssl 生成摘要写入 htpasswd，不落库、不回显）">
+            title="留空 = 保留现有口令（仅设置时生成摘要写盘，不落库、不回显）">
             口令{{ editing ? '（留空保留）' : '' }}
-            <input type="password" v-model="form.authPass" autocomplete="new-password" @input="clearFieldErr('authPass')" :disabled="isCaddy"
+            <input type="password" v-model="form.authPass" autocomplete="new-password" @input="clearFieldErr('authPass')" :disabled="!webSupported"
               :aria-invalid="!!fieldErrs.authPass" placeholder="********" />
             <span v-if="fieldErrs.authPass" :key="'authPass' + errSeq" class="field-err">{{ fieldErrs.authPass }}</span>
           </label>
         </template>
         <!-- 反代增强：仅 proxy 类型有意义（单后端无 upstream 块、策略不生效） -->
         <template v-if="form.kind === 'proxy'">
-          <label class="blk adv-row" :class="{ 'is-dim': isCaddy }"
-            :title="isCaddy ? caddyNoop : '多后端时的负载均衡策略'">
+          <label class="blk adv-row" title="多后端时的负载均衡策略">
             负载均衡策略
-            <select v-model="form.lbPolicy" :disabled="isCaddy">
+            <select v-model="form.lbPolicy" :disabled="!webSupported">
               <option value="least_conn">最小连接（默认）</option>
               <option value="ip_hash">按客户端 IP 哈希</option>
             </select>
           </label>
           <label class="blk adv-row" title="与上游建连超时（秒，1~3600）">
             建连超时（秒）
-            <input v-model.number="form.proxyConnectTimeout" type="number" min="1" max="3600" :disabled="isCaddy" />
+            <input v-model.number="form.proxyConnectTimeout" type="number" min="1" max="3600" :disabled="!webSupported" />
           </label>
           <label class="blk adv-row" title="向上游发送超时（秒，1~3600）">
             发送超时（秒）
-            <input v-model.number="form.proxySendTimeout" type="number" min="1" max="3600" :disabled="isCaddy" />
+            <input v-model.number="form.proxySendTimeout" type="number" min="1" max="3600" :disabled="!webSupported" />
           </label>
           <label class="blk adv-row" title="从上游读取超时（秒，1~3600）">
             读取超时（秒）
-            <input v-model.number="form.proxyReadTimeout" type="number" min="1" max="3600" :disabled="isCaddy" />
+            <input v-model.number="form.proxyReadTimeout" type="number" min="1" max="3600" :disabled="!webSupported" />
           </label>
         </template>
       </div>
@@ -1039,18 +1042,18 @@ function confSpecChanged(): boolean {
         <div class="adv-head">
           <span class="adv-title"><Icon name="file" :size="14" /> 站点日志</span>
         </div>
-        <label class="blk row-inline" :class="{ 'is-dim': isCaddy }"
-          :title="isCaddy ? caddyNoop : '开启后由面板指定路径记录本站访问日志，可查看/下载/清空'">
-          <input type="checkbox" v-model="form.logAccess" :disabled="isCaddy" /> <span>记录访问日志（access.log）</span>
+        <label class="blk row-inline"
+          title="开启后由面板指定路径记录本站访问日志，可查看/下载/清空">
+          <input type="checkbox" v-model="form.logAccess" :disabled="!webSupported" /> <span>记录访问日志（access.log）</span>
         </label>
-        <label class="blk row-inline" :class="{ 'is-dim': isCaddy }"
-          :title="isCaddy ? caddyNoop : '开启后由面板指定路径记录本站错误日志'">
-          <input type="checkbox" v-model="form.logError" :disabled="isCaddy" /> <span>记录错误日志（error.log）</span>
+        <label class="blk row-inline"
+          title="开启后由面板指定路径记录本站错误日志">
+          <input type="checkbox" v-model="form.logError" :disabled="!webSupported" /> <span>记录错误日志（error.log）</span>
         </label>
-        <label class="blk adv-row" v-if="form.logError" :class="{ 'is-dim': isCaddy }"
-          :title="isCaddy ? caddyNoop : '错误日志级别'">
+        <label class="blk adv-row" v-if="form.logError"
+          title="错误日志级别">
           错误级别
-          <select v-model="form.logErrorLevel" :disabled="isCaddy">
+          <select v-model="form.logErrorLevel" :disabled="!webSupported">
             <option value="debug">debug</option>
             <option value="info">info</option>
             <option value="notice">notice</option>
