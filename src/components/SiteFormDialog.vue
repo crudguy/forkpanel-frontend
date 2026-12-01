@@ -719,7 +719,7 @@ function confSpecChanged(): boolean {
            再点同一个 chip 可取消选择；手改过「后端」后切模板不会覆盖你填的内容。 -->
       <!-- 「启用」是站点级全局属性，此前排在弹窗最底部（Nginx 原文编辑器之后）、
            不属于任何导航分区——要滚过整份配置才找得到，rail 上也没有入口。 -->
-      <label class="blk full row-inline">
+      <label class="chk-row full">
         <input type="checkbox" v-model="form.enabled" />
         <span>启用（纳入 Web 服务器配置）</span>
       </label>
@@ -763,7 +763,7 @@ function confSpecChanged(): boolean {
            对反代 / PHP / 重定向类型无意义，故仅 static 时显示。
            说明文案刻意常显（而非勾选后才出现）：这个开关的**取舍**要在做决定前
            就看到——默认关闭，用户需要知道"我这是什么站点、该不该开"。 -->
-      <label v-if="form.kind === 'static'" class="blk row-inline"
+      <label v-if="form.kind === 'static'" class="chk-row"
         title="history 模式单页应用（Vue/React Router）才需要；hash 模式（#/xxx）用不到">
         <input type="checkbox" v-model="form.spa" :disabled="!webSupported" />
         <span>SPA 回退（history 路由兜底到 index.html）</span>
@@ -981,7 +981,7 @@ function confSpecChanged(): boolean {
             <option value="strict">严格（仅 TLSv1.3 + 前向保密）</option>
           </select>
         </label>
-        <label class="blk row-inline" title="开启后浏览器在 max-age 内强制 HTTPS，服务端无法撤回">
+        <label class="chk-row" title="开启后浏览器在 max-age 内强制 HTTPS，服务端无法撤回">
           <input type="checkbox" v-model="form.hsts" />
           <span>启用 HSTS（浏览器强制 HTTPS，不可撤回）</span>
         </label>
@@ -990,10 +990,10 @@ function confSpecChanged(): boolean {
             有效期 max-age（秒）
             <input v-model.number="form.hstsMaxAge" type="number" min="0" max="63072000" />
           </label>
-          <label class="blk row-inline" title="一并约束所有子域：确认全部子域都支持 HTTPS 再开">
+          <label class="chk-row" title="一并约束所有子域：确认全部子域都支持 HTTPS 再开">
             <input type="checkbox" v-model="form.hstsSub" /> <span>含子域（includeSubDomains）</span>
           </label>
-          <label class="blk row-inline" title="申请进浏览器内置列表，几乎不可逆">
+          <label class="chk-row" title="申请进浏览器内置列表，几乎不可逆">
             <input type="checkbox" v-model="form.hstsPreload" /> <span>加入 preload 列表</span>
           </label>
           <p class="hint-note is-warn adv-warn">
@@ -1040,7 +1040,7 @@ function confSpecChanged(): boolean {
         </div>
         <!-- IP 名单已并入上方 WAF 区块：同一份访问控制配置不再分散两处 -->
         <!-- HTTP Basic Auth：口令不落库，仅设置时经 openssl 生成 apr1 摘要写入 htpasswd -->
-        <label class="blk row-inline"
+        <label class="chk-row"
           title="开启后访问站点需输入用户名口令（口令不落库；Caddy 下生成 bcrypt 摘要、nginx 下生成 apr1）">
           <input type="checkbox" v-model="form.authBasic" :disabled="!webSupported" /> <span>启用 Basic Auth（HTTP 基础认证）</span>
         </label>
@@ -1092,11 +1092,11 @@ function confSpecChanged(): boolean {
         <div class="adv-head">
           <span class="adv-title"><Icon name="file" :size="14" /> 站点日志</span>
         </div>
-        <label class="blk row-inline"
+        <label class="chk-row"
           title="开启后由面板指定路径记录本站访问日志，可查看/下载/清空">
           <input type="checkbox" v-model="form.logAccess" :disabled="!webSupported" /> <span>记录访问日志（access.log）</span>
         </label>
-        <label class="blk row-inline"
+        <label class="chk-row"
           title="开启后由面板指定路径记录本站错误日志">
           <input type="checkbox" v-model="form.logError" :disabled="!webSupported" /> <span>记录错误日志（error.log）</span>
         </label>
@@ -1240,10 +1240,12 @@ function confSpecChanged(): boolean {
   .waf { grid-template-columns: minmax(0, 1fr); }
 }
 .blk { display: block; margin-bottom: 12px; font-size: var(--fs-13); color: var(--c-text-dim); }
-.blk input { width: 100%; margin-top: 4px; }
+/* 控件宽度 / 上边距一律由 main.css 的 `.modal .blk input, .modal .blk select`（6px）给。
+   此前这里只覆写 input 的 margin-top:4px，select 仍是 6px——「基础信息」里
+   名称输入框比同一行的「类型」下拉高 2px（实测），看着就是没对齐。 */
 /* 备注块（022）：标签与其它 blk 字段同规格；组件与标签间距同 input 的 margin-top */
 .remark-lb { display: block; }
-.remark-blk .iremark { margin-top: 4px; }
+.remark-blk .iremark { margin-top: 6px; }
 /* 多路由表：一个站点内多条 `location ^~ <前缀>`。逐行一条，窄屏自然换行。 */
 .routes { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 8px; }
 .routes-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -1271,7 +1273,7 @@ function confSpecChanged(): boolean {
 /* 反向代理的「应用模板」选择条。Node/Java/Python/.NET 的接入方式相同（都是
    proxy_pass 到本机端口），差异只在运行时与启动命令——故做成预填模板而非新类型。 */
 .tpl-row { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px;
-  align-items: center; margin-top: 2px; }
+  align-items: center; }
 .tpl-label { font-size: var(--fs-12-5); color: var(--c-text-dim); }
 .tpl-chip { font: inherit; font-size: var(--fs-12-5); line-height: 1; padding: 6px 13px;
   cursor: pointer; border-radius: 999px; border: 1px solid var(--c-border);
@@ -1282,15 +1284,14 @@ function confSpecChanged(): boolean {
 .tpl-chip.is-on { border-color: var(--c-primary); background: var(--c-primary-soft); }
 .tpl-chip.is-warn { border-color: var(--c-warn); background: var(--c-warn-bg); }
 .tpl-chip:disabled { opacity: .5; cursor: not-allowed; }
-/* 紧跟在模板条之后：收掉 .hint-note 默认的 14px 下边距，与相邻输入行的间距对齐 */
-.tpl-note { margin-top: 2px; margin-bottom: 10px; }
+/* 紧跟在模板条之后：上下间距一律交给 .sector 的 row-gap（14px），不要在这里
+   再叠 2/10px——叠出来的 16px 与相邻字段的 14px 差一档，肉眼就是「这两行更挤」 */
+.tpl-note { margin: 0; }
 .tpl-note b { font-weight: 500; }
 .tpl-note b.is-warn { color: var(--c-warn); }
-.row-inline { display: flex; align-items: flex-start; gap: 7px; }
-/* 文字可能折行，勾选框对齐首行而非整体垂直居中；并复位 width——
-   全局 `input{width:100%}` 会把原生勾选框拉成宽盒子，勾选框与文字之间出现大段空隙、
-   文字被挤到右侧折行（与 .waf label.inline input / .chk input 同一处坑，故同样复位）。 */
-.row-inline input[type="checkbox"] { width: auto; margin: 4px 0 0; }
+/* 勾选行统一用 main.css 的 `.chk-row`（首行对齐 + 16px 方框 2px 上边距）。
+   此前本组件私有 `.row-inline`（flex-start + 4px）比公共规则低 1.6px，
+   与应用弹窗的行为相反——同一个控件在两个弹窗里一个偏上一个偏下。 */
 /* 遮罩 / 弹窗框 / 标题行 / 关闭按钮 / 操作条基础式样统一取 main.css 公共类 */
 
 /* 根证书引导与站点编辑都用宽版（宽度与滚动见公共 .modal.wide）；此处只补
@@ -1362,6 +1363,7 @@ function confSpecChanged(): boolean {
 .modal-body .sector > .blk { margin: 0; }
 /* 整宽元素：跨两列 */
 .modal-body .sector > .blk.full,
+.modal-body .sector > .chk-row.full,
 .modal-body .sector > .routes,
 .modal-body .sector > .tpl-row,
 .modal-body .sector > .waf,
@@ -1369,9 +1371,14 @@ function confSpecChanged(): boolean {
 .modal-body .sector > .adv,
 .modal-body .sector > .hint-note,
 .modal-body .sector > .sub-h { grid-column: 1 / -1; }
+/* 网格子项一律由 row-gap 控距：.hint-note 自带 14px 下边距，与 row-gap 叠加成 28px，
+   比字段之间的 14px 多一倍。 */
+.modal-body .sector > .hint-note { margin-bottom: 0; }
 .modal-body .sector > .waf-goto-row { grid-column: 1 / -1; display: flex; justify-content: flex-end; margin: 0; }
 .modal-body .sector > .sub-h { margin: 4px 0 0; font-size: var(--fs-13); font-weight: 600; color: var(--c-text); }
-.modal-body .sector-h { grid-column: 1 / -1; font-size: var(--fs-14); font-weight: 700; margin: 0 0 2px; color: var(--c-text); }
+/* 标题与首个字段之间就是 row-gap 的 14px：此前额外加了 2px 下边距，同一份表单里
+   第一段是 16px、其余段是 14px（量出来的 2px 差，肉眼就是「标题下留白不一致」）。 */
+.modal-body .sector-h { grid-column: 1 / -1; font-size: var(--fs-14); font-weight: 700; margin: 0; color: var(--c-text); }
 /* 这里原先有一条「通用宽版弹窗操作条吸底」的本地规则（.modal.wide .modal-actions
    自带 sticky + 硬编码 20px 负边距）。它是 scoped 的，只可能命中本组件自己渲染的元素，
    而本组件唯一的 .modal-actions 就在 .modal-foot 里，已被上一条 `position: static;
@@ -1413,8 +1420,9 @@ function confSpecChanged(): boolean {
 .adv-head { margin-bottom: 6px; }
 .adv-title { display: flex; align-items: center; gap: 6px; font-size: var(--fs-13); font-weight: 600; color: var(--c-text); }
 .adv-row { margin-bottom: 8px; }
-.adv-row select { width: 100%; margin-top: 4px; }
-.adv-text { width: 100%; min-height: 74px; resize: vertical; font-size: var(--fs-14); line-height: 1.55; margin-top: 4px; }
+/* 与输入框同口径 6px：此前 select 是 4px、input 是 6px，同一行里高差 2px */
+.adv-row select { width: 100%; margin-top: 6px; }
+.adv-text { width: 100%; min-height: 74px; resize: vertical; font-size: var(--fs-14); line-height: 1.55; margin-top: 6px; }
 .adv-warn { margin: 6px 0 8px; }
 .adv-note { margin: 8px 0 0; }
 /* 021：IP 黑名单在白名单非空时禁用 + 视觉降权 */
@@ -1451,7 +1459,8 @@ function confSpecChanged(): boolean {
   .modal.wide.site-modal .nav-item { width: auto; white-space: nowrap; padding: 6px 12px; }
 }
 /* 根目录字段下的「站点根目录」边界说明 */
-.root-hint { display: block; margin-top: 5px; }
+/* 与 .fg-hint / .field-err 同一档上边距（6px），说明文字不要各写一档 4/5/6px */
+.root-hint { display: block; margin-top: 6px; }
 .root-hint code { font-size: var(--fs-12); }
 /* 路由表条数无上限会让分区无限增长，给可视上限、滚动收在表内 */
 .routes { max-height: 45vh; overflow-y: auto; }

@@ -683,7 +683,7 @@ onMounted(() => { void load(); void loadCatalog(); void loadSystemUsers() })
                 <span v-if="fieldErrs.exec_start" class="field-err">{{ fieldErrs.exec_start }}</span>
               </label>
 
-              <label class="blk" :class="{ 'has-err': fieldErrs.run_user }" data-f="run_user">
+              <label class="blk full" :class="{ 'has-err': fieldErrs.run_user }" data-f="run_user">
                 运行用户
                 <input v-model="form.runUser" placeholder="留空则自动分配 site-&lt;应用名&gt;" list="app-run-user-suggest"
                   :aria-invalid="!!fieldErrs.run_user" @input="clearFieldErr('run_user')" />
@@ -697,10 +697,10 @@ onMounted(() => { void load(); void loadCatalog(); void loadSystemUsers() })
                 <span v-if="fieldErrs.run_user" class="field-err">{{ fieldErrs.run_user }}</span>
               </label>
 
-              <div class="blk full row-inline">
-                <input id="app-restart" v-model="form.autoRestart" type="checkbox" style="width: auto" />
+              <label class="chk-row">
+                <input id="app-restart" v-model="form.autoRestart" type="checkbox" />
                 <span>崩溃自动重启（systemd Restart=always）</span>
-              </div>
+              </label>
             </section>
 
             <!-- ③ 网站托管：域名与托管开关是一对——「托管」开着就必须有域名，放同段才讲得通。 -->
@@ -715,21 +715,20 @@ onMounted(() => { void load(); void loadCatalog(); void loadSystemUsers() })
                 <span v-if="fieldErrs.domains" class="field-err">{{ fieldErrs.domains }}</span>
               </label>
 
-              <div class="blk full row-inline">
-                <input id="app-env-toggle" v-model="form.enabled" type="checkbox" style="width: auto" />
+              <label class="chk-row">
+                <input id="app-env-toggle" v-model="form.enabled" type="checkbox" />
                 <span>托管（勾选 = 装 systemd 单元 + 下发反代站点；取消 = 撤站点并删单元）</span>
-              </div>
+              </label>
             </section>
 
             <!-- ④ 环境变量：刻意做成「键值对列表」而非 textarea ——
                  面板**不加密存储**这些值，一 textarea 反而容易让人误以为可以放密码。 -->
             <section class="sector" id="sec-env">
-              <h4 class="sector-h">环境变量<small>可选</small></h4>
-              <div class="blk full env-box">
-                <div class="env-head">
-                  <span>环境变量（可选）</span>
-                  <button class="btn-ghost btn-sm" @click="addEnvRow"><Icon name="plus" :size="13" /> 添加</button>
-                </div>
+              <h4 class="sector-h env-h">
+                <span class="sector-h-t">环境变量<small>可选</small></span>
+                <button class="btn-ghost btn-sm" @click="addEnvRow"><Icon name="plus" :size="13" /> 添加</button>
+              </h4>
+              <div class="env-box">
                 <p class="env-warn">
                   <Icon name="alert" :size="13" class="ic" />
                   <span>面板<b>不加密</b>存储环境变量，<b>请勿放密码 / 密钥</b>。敏感配置请在应用代码里读自己的配置文件。</span>
@@ -801,8 +800,9 @@ onMounted(() => { void load(); void loadCatalog(); void loadSystemUsers() })
 .app-en   { width: 70px; }
 .app-acts { width: 200px; }
 /* 字段下的补充说明（非错误）。与 .hint-note 不同：没有底色/图标，
-   只是把「这个字段留空会发生什么」讲清楚，避免用户误以为留空 = root。 */
-.hint-inline { display: block; margin-top: 4px; font-size: var(--fs-12); line-height: 1.6;
+   只是把「这个字段留空会发生什么」讲清楚，避免用户误以为留空 = root。
+   上边距与 .fg-hint 统一 6px（此前 4 / 5 两档，同屏看就是没对齐）。 */
+.hint-inline { display: block; margin-top: 6px; font-size: var(--fs-12); line-height: 1.6;
   color: var(--c-text-dim); }
 .hint-inline b { font-weight: 500; color: var(--c-text); }
 .hint-inline code { font-size: var(--fs-12); padding: 0 3px; border-radius: var(--radius-chip);
@@ -819,17 +819,26 @@ onMounted(() => { void load(); void loadCatalog(); void loadSystemUsers() })
 /* .err-bar / .field-err 已提到 main.css 公共规则（此前这里与 SitesView 各抄一份，
    且此处少了抖动动画和图标配色，两条错误条长得不一样） */
 
-/* 环境变量区 */
+/* 环境变量区。整块不再是 .blk：.blk 的 `.modal .blk input` 会给行内输入框带上
+   margin-top:6px，把这些框整体推低、与右侧删除按钮错开 13.5px（实测）。 */
 .env-box { display: flex; flex-direction: column; gap: 8px; }
-.env-head { display: flex; align-items: center; justify-content: space-between; }
+/* 「添加」收进段标题右侧（同一行）：段标题已经写着「环境变量 可选」，
+   在列表上方再压一行同名小字 + 一个孤零零的按钮，纯属重复占位。 */
+.app-modal .modal-body .sector-h.env-h { display: flex; align-items: center; gap: 8px; }
+.app-modal .modal-body .sector-h.env-h > .sector-h-t { flex: 1; min-width: 0; }
+/* 按钮在 h4 里会继承标题的 700 字重，复位成正文 */
+.app-modal .modal-body .sector-h.env-h .btn-sm { font-weight: 400; }
 .env-warn {
   display: flex; gap: 6px; align-items: flex-start; margin: 0;
   font-size: var(--fs-12-5); color: var(--c-warn); line-height: 1.55;
 }
 .env-warn .ic { flex: none; margin-top: 2px; }
-.env-row { display: flex; gap: 8px; align-items: flex-start; }
-.env-row .btn-sm { flex: none; }
-.env-row .field-err { flex-basis: 100%; }
+/* 两框等宽 + 按钮自有列：align-items:center 让 31px 的图标按钮与 38px 输入框同轴；
+   错误另起一行（grid-column 1/-1），此前 flex 不能换行、错误会被挤在按钮旁边。 */
+.env-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: 8px; align-items: center; }
+.env-row .btn-sm { justify-self: start; }
+.env-row .field-err { grid-column: 1 / -1; }
 
 .is-warn { color: var(--c-warn); }
 
@@ -884,12 +893,16 @@ onMounted(() => { void load(); void loadCatalog(); void loadSystemUsers() })
 /* main.css 的 `.modal .blk { margin: 12px 0 }` 是简写：只覆盖 bottom 会让 top
    与 row-gap 叠加成 26px（设计值 14），故整条 margin 归零。 */
 .app-modal .modal-body .sector > .blk { margin: 0; }
-/* 字段级填写指引：12px 次色，紧贴输入框（.blk 是 block，无需额外间距） */
-.fg-hint { display: block; margin-top: 5px; font-size: var(--fs-12); line-height: 1.5; color: var(--c-text-mute); }
+/* 字段级填写指引：12px 次色，紧贴输入框（.blk 是 block，无需额外间距）。
+   上边距与 .hint-inline 统一 6px。 */
+.fg-hint { display: block; margin-top: 6px; font-size: var(--fs-12); line-height: 1.5; color: var(--c-text-mute); }
 .app-modal .modal-body .sector > .blk.full,
-.app-modal .modal-body .sector > .row-inline,
+.app-modal .modal-body .sector > .chk-row,
 .app-modal .modal-body .sector > .hint-note,
 .app-modal .modal-body .sector > .env-box { grid-column: 1 / -1; }
+/* 网格子项一律由 row-gap 控距：.hint-note 自带 14px 下边距，与 row-gap 叠加成 28px，
+   比字段之间的 14px 多一倍，看起来像漏了一个字段。 */
+.app-modal .modal-body .sector > .hint-note { margin-bottom: 0; }
 .app-modal .modal-body .sector-h { grid-column: 1 / -1; margin: 0; color: var(--c-text);
   font-size: var(--fs-14); font-weight: 700; }
 .app-modal .modal-body .sector-h small { margin-left: 8px; font-size: var(--fs-12);
