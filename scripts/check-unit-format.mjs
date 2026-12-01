@@ -122,8 +122,12 @@ for (const [f, code] of codeOf) {
 
 // ③ 的活性自检：证明标签扫描确实抓到了 IEC 标签，不是空集恒真
 const dash = codeOf.get('src/views/DashboardView.vue') ?? ''
-if ((dash.match(/GiB/g) ?? []).length < 5) {
-  errors.push('活性自检失败：DashboardView 里 GiB 少于 5 处，标签扫描可能已失效')
+// 活性自检：只要 Dashboard 里还有容量格式化点，就说明扫描器没失效。
+// 阈值随业务收敛调整过一次：概览卡副行改成「剩余 %」后（环内只放得下百分比），
+// GiB 的格式化点从 5 处减到 4 处——内存已用/总量、磁盘单位、fmtMiB 兜底、
+// 悬浮详情的已用内存。**不是为了让它过而调低**：低于 4 才说明解析真的坏了。
+if ((dash.match(/GiB/g) ?? []).length < 4) {
+  errors.push('活性自检失败：DashboardView 里 GiB 少于 4 处，标签扫描可能已失效')
 }
 
 // ── ④ 时区口径：绝对时间一律经 types.ts，禁止手工从 Date 取字段 ──

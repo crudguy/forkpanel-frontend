@@ -79,6 +79,11 @@
   --tone-fg: var(--c-text-dim);
   --tone-bg: color-mix(in srgb, var(--c-text-dim) 16%, transparent);
 
+  /* 指标卡环形直径：MetricCard 用它同时决定环容器尺寸与 body 的最小高度
+     （环是绝对定位、不占流，整行都是环形卡时没有别的卡撑行高）。
+     同样登记在 :root：组件 scoped 里的自定义属性过不了 CSS 变量守卫。 */
+  --ring-size: 80px;
+
   /* 终端固定深色（不随明暗主题切换，与代码编辑器一致）：.term-pane 的底色与
      xterm 的 theme 都读这两个 token，避免「容器底色」与「终端画布色」各写一份。 */
   --term-bg: #0d1117;

@@ -84,6 +84,8 @@ interface Overview {
   ts: number
   uptime_sec: number
   cpu_pct: number
+  /** 逻辑 CPU 数：负载是绝对数，没有它就画不出占比 */
+  cpu_cores: number
   mem_used_kib: number
   mem_total_kib: number
   load1: number
@@ -152,28 +154,27 @@ async function poll() {
     此前整串塞进 value，在 5 列窄卡里折行、基线参差（实测「45.7 GiB / 102.1 GiB」折行）。
     注：computed 内引用下方声明的 cpu/memPct 等——惰性求值，运行时均已就绪。 */
 const ovCards = computed<MetricItem[]>(() => {
-  // 1073741824 = 1024³，所以单位是 GiB / TiB，不能标 GB / TB
-  const totalG = (ov.value?.disk_total_bytes ?? 0) / 1073741824
-  const usedG = (ov.value?.disk_used_bytes ?? 0) / 1073741824
-  const tb = totalG >= 1024
-  const du = tb ? 1024 : 1
-  const dUnit = tb ? 'TiB' : 'GiB'
-  /* 环内只放得下百分比（4~5 个字符），容量类指标的主读数因此改成占用率，
-     绝对量（已用 / 总量）落到副行。这不是妥协：环表达的就是占比，读数与弧长
-     同口径，比「主数字 1.3 TiB + 旁边一个 74.8% 的环」更自洽。 */
-  const memUsedG = ((ov.value?.mem_used_kib ?? 0) / 1048576).toFixed(1)
-  const memTotalG = ((ov.value?.mem_total_kib ?? 0) / 1048576).toFixed(1)
+  /* 环内只放得下百分比（4~5 个字符），容量类指标的主读数因此改成占用率。
+     副行同样只放得下 ~9 个半角字符：`152.0 / 222.8 GiB` 在 5 列卡里会被截断
+     （实测 69.6px 可用、文案 100px），所以这里写「剩余」，精确的已用/总量
+     交给 hover 详情（cardTip 的 disk/mem 分支本来就有）。 */
   return [
     { id: 'cpu', label: 'CPU', value: cpu.value, unit: '%',
       sub: `剩余 ${(100 - Number(cpu.value)).toFixed(1)}%`,
       icon: 'cpu', tone: cpuTone(Number(cpu.value)), progress: Number(cpu.value), shape: 'ring' },
     { id: 'mem', label: '内存', value: memPct.value.toFixed(1), unit: '%',
-      sub: `${memUsedG} / ${memTotalG} GiB`,
+      sub: `剩余 ${(100 - memPct.value).toFixed(1)}%`,
       icon: 'server', tone: usageTone(memPct.value, 'cyan'), progress: memPct.value, shape: 'ring' },
     { id: 'disk', label: '磁盘', value: diskPct.value.toFixed(1), unit: '%',
-      sub: `${(usedG / du).toFixed(1)} / ${(totalG / du).toFixed(1)} ${dUnit}`,
+      sub: `剩余 ${(100 - diskPct.value).toFixed(1)}%`,
       icon: 'disk', tone: usageTone(diskPct.value, 'ok'), progress: diskPct.value, shape: 'ring' },
-    { id: 'load', label: '负载', value: (ov.value?.load1 ?? 0).toFixed(2), unit: '1m', sub: '1 分钟均值', icon: 'bolt', tone: loadTone.value },
+    { id: 'load', label: '负载', ...(hasCores.value
+      ? { value: loadPct.value.toFixed(1), unit: '%',
+          sub: `${(ov.value?.load1 ?? 0).toFixed(2)} / ${cores.value} 核`,
+          tone: loadTone.value, progress: loadPct.value, shape: 'ring' as const }
+      : { value: (ov.value?.load1 ?? 0).toFixed(2), unit: '1m',
+          sub: '1 分钟均值', tone: loadTone.value }),
+      icon: 'bolt' },
     { id: 'net', label: '网络', value: `↓ ${fmtNet(ov.value?.net_in_bps)}`,
       sub: `↑ ${fmtNet(ov.value?.net_out_bps)}`, icon: 'network', tone: 'cyan' },
   ]
@@ -204,10 +205,14 @@ const memPct = computed(() => ov.value && ov.value.mem_total_kib
   ? (ov.value.mem_used_kib / ov.value.mem_total_kib * 100) : 0)
 const diskPct = computed(() => ov.value && ov.value.disk_total_bytes
   ? ((ov.value.disk_used_bytes ?? 0) / ov.value.disk_total_bytes * 100) : 0)
-const loadTone = computed<MetricTone>(() => {
-  const l = ov.value?.load1 ?? 0
-  return l > 4 ? 'danger' : l > 2 ? 'warn' : 'load'
-})
+/** 负载没有分母就只是一串绝对数：`load1 / 核数` 才是「排队压力占多少」。
+ *  cores 缺失（不该发生，契约里必填）时不画环、退回绝对数——不编占用率。 */
+const cores = computed(() => ov.value?.cpu_cores ?? 0)
+const hasCores = computed(() => cores.value > 0)
+const loadPct = computed(() => hasCores.value ? (ov.value?.load1 ?? 0) / cores.value * 100 : 0)
+/** 负载色改按占比走：原来的 `>4 danger / >2 warn` 是绝对阈值，同样的 load=3
+ *  在 2 核机上已过载、在 16 核机上很闲，一张卡说不清。 */
+const loadTone = computed<MetricTone>(() => usageTone(loadPct.value, 'load'))
 
 // ── 指标卡 hover 悬浮详情：鼠标移到任意指标卡上方弹出详情浮层 ──
 // 设计要点：

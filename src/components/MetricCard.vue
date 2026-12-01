@@ -81,7 +81,7 @@ const ringFont = computed(() => {
 </template>
 
 <style scoped>
-.stat { display: flex; flex-direction: column; gap: 11px; position: relative; }
+.stat { display: flex; flex-direction: column; gap: 11px; position: relative; min-width: 0; }
 /* body 恒为 flex 列：横条模式等价于原来的「.stat 直接排 head/val/sub/bar」，
    环形模式下 flex-grow 撑满卡片高度，把 label 钉顶、副行钉底（space-between）。 */
 .body { display: flex; flex-direction: column; gap: 11px; flex: 1 1 auto; min-width: 0; }
@@ -100,7 +100,10 @@ const ringFont = computed(() => {
 .tone-load { --tone-fg: var(--chart-load); --tone-bg: color-mix(in srgb, var(--chart-load) 18%, transparent); }
 .ico { width: 30px; height: 30px; border-radius: var(--radius-xs); display: grid; place-items: center;
       background: var(--tone-bg); color: var(--tone-fg); }
-.label { font-size: var(--fs-12-5); color: var(--c-text-dim); }
+/* 标签恒单行：环形模式下左侧只剩 ~67px，中文标签一旦被压缩就会**竖排**
+   （实测「负载」被挤成 21px、两字摞成两行）。宁可省略号，也不让标签换行。 */
+.label { font-size: var(--fs-12-5); color: var(--c-text-dim); min-width: 0;
+        white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .val { display: flex; align-items: baseline; gap: 5px; min-width: 0;
       font-size: var(--fs-26); font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
 .val .num { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -113,17 +116,27 @@ const ringFont = computed(() => {
 .progress > i { display: block; height: 100%; border-radius: 999px; background: var(--tone-fg); }
 .tone-primary .progress > i { background: var(--gradient); }
 /* ── 环形布局 ── */
+/* 环的直径只在这里定义一次：body 的最小高度、环容器尺寸都读它，改尺寸不会漏改一处。 */
 /* label 钉顶、副行钉底（space-between），与右侧居中的环形成稳定的边框对齐；
    左侧因此不会因为少了主数值行而缩成一团。 */
 .with-ring .body { justify-content: space-between; gap: 8px; }
+/* 环是绝对定位、不占文本流，**必须**由 body 撑出最小高度：整行都是环形卡时
+   没有「无环卡」来撑行高，卡片会塌到 head+sub 的 55px，环直接压出卡片边界
+   （监控页实测 91px 高、环上下贴边）。80px = 环径，卡片因此保持 18px 内边距。 */
+.with-ring .body { min-height: var(--ring-size); }
+/* 环形模式下图标与间距各收一档：5 列时左侧只有 ~67px（内容宽 177 − 环占位 110），
+   30px 图标 + 9px 间距 + 两字标签要 64px，几乎贴死；收到 24/7 后余 11px，
+   且环是视觉主体、图标小一号反而主次更清楚。 */
+.with-ring .ico { width: 24px; height: 24px; border-radius: var(--radius-chip); }
+.with-ring .head { gap: 7px; }
 /* 环占位宽度：80 + 距卡右 18 + 与文字间距 12 = 110。环半径已把卡片内宽吃掉一半，
    副行必须靠 padding 让出位置，否则会被环压住（或被 ellipsis 截没）。 */
 .with-ring .body { padding-right: 110px; }
 /* right 必须显式等于 .card 的 18px 内边距——absolute 的 right:0 对的是 padding box
    外沿，实测会贴到卡片边框上（距边 1px）。 */
 .ring-wrap { position: absolute; right: 18px; top: 50%; transform: translateY(-50%);
-             width: 80px; height: 80px; }
-.ring { display: block; width: 80px; height: 80px; }
+             width: var(--ring-size); height: var(--ring-size); }
+.ring { display: block; width: 100%; height: 100%; }
 .ring-track { fill: none; stroke: color-mix(in srgb, var(--c-text-dim) 22%, transparent); stroke-width: 6.5; }
 .ring-arc { fill: none; stroke: var(--tone-fg); stroke-width: 6.5; stroke-linecap: round;
             transition: stroke-dashoffset .45s ease, stroke .3s ease; }

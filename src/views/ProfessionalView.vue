@@ -31,7 +31,10 @@ const C = {
 }
 
 const perCore = computed<number[]>(() => snap.value?.cpu.per_core_pct ?? [])
-const cores = computed(() => perCore.value.length)
+/** realtime 顶层下发的核数：nano 档快照不下发每核数组（省内存），此时靠它兜底，
+ *  否则负载会退回绝对数（那只是个数字，读者无法判断忙不忙）。 */
+const rtCores = ref(0)
+const cores = computed(() => perCore.value.length || rtCores.value)
 const loads = computed<number[]>(() => {
   const c = snap.value?.cpu
   return [c?.load1 ?? 0, c?.load5 ?? 0, c?.load15 ?? 0]
@@ -90,8 +93,9 @@ interface RingSample {
 const hdr = ref<RingSample | null>(null)
 async function loadHeader() {
   try {
-    const r = await api.get<{ interval_ms: number; samples: RingSample[] }>(
+    const r = await api.get<{ interval_ms: number; samples: RingSample[]; cpu_cores: number }>(
       API.metrics.realtime(), { params: { since: 60 } })
+    rtCores.value = r?.cpu_cores ?? 0
     const last = r?.samples?.at(-1)
     if (last) hdr.value = last
   } catch { /* 头卡失败保留上一帧；明细不受影响 */ }
@@ -101,6 +105,8 @@ const hdrItems = computed<MetricItem[]>(() => {
   const h = hdr.value
   const memH = h && h.mem_total_kib ? (h.mem_used_kib / h.mem_total_kib * 100) : 0
   const diskH = h && h.disk_total_bytes ? (h.disk_used_bytes / h.disk_total_bytes * 100) : 0
+  /** 负载占用 = load1 / 核数；核数未下发时不换算，宁可显示绝对数也不编占比 */
+  const loadH = cores.value > 0 ? (h?.load1 ?? 0) / cores.value * 100 : 0
   return [
     { label: 'CPU', value: (h?.cpu ?? 0).toFixed(1), unit: '%',
       sub: `剩余 ${(100 - (h?.cpu ?? 0)).toFixed(1)}%`,
@@ -108,7 +114,11 @@ const hdrItems = computed<MetricItem[]>(() => {
     { label: '内存', value: memH.toFixed(1), unit: '%',
       sub: `剩余 ${(100 - memH).toFixed(1)}%`,
       icon: 'disk', tone: usageTone(memH, 'cyan'), progress: memH, shape: 'ring' },
-    { label: '负载', value: (h?.load1 ?? 0).toFixed(2), unit: '1m', icon: 'gauge', tone: 'load' },
+    { label: '负载', icon: 'gauge', ...(cores.value > 0
+      ? { value: loadH.toFixed(1), unit: '%',
+          sub: `${(h?.load1 ?? 0).toFixed(2)} / ${cores.value} 核`,
+          tone: usageTone(loadH, 'load'), progress: loadH, shape: 'ring' as const }
+      : { value: (h?.load1 ?? 0).toFixed(2), unit: '1m', tone: 'load' as const }) },
     { label: '磁盘', value: diskH.toFixed(1), unit: '%',
       sub: `剩余 ${(100 - diskH).toFixed(1)}%`,
       icon: 'database', tone: usageTone(diskH, 'ok'), progress: diskH, shape: 'ring' },

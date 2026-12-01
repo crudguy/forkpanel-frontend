@@ -34,18 +34,22 @@ defineProps<{ progress?: boolean; ring?: boolean }>()
 
 <style scoped>
 /* 与 MetricCard 同栅格、同间距：替换时零跳动 */
-.stat { display: flex; flex-direction: column; gap: 11px; position: relative; }
+.stat { display: flex; flex-direction: column; gap: 11px; position: relative;
+        min-width: 0; }
 .body { display: flex; flex-direction: column; gap: 11px; flex: 1 1 auto; min-width: 0; }
 .head { display: flex; align-items: center; gap: 9px; }
 .ico { width: 30px; height: 30px; border-radius: var(--radius-xs); flex: none; }
 .sk-label { height: 12px; width: 44%; border-radius: var(--radius-chip); }
+.with-ring .ico { width: 24px; height: 24px; border-radius: var(--radius-chip); }
+.with-ring .head { gap: 7px; }
 .val { display: flex; align-items: baseline; gap: 5px; }
 .sk-num { height: 26px; width: 56%; border-radius: var(--radius-chip); }
 .sub { min-height: 15px; }
 .sk-sub { display: inline-block; height: 12px; width: 72%; border-radius: var(--radius-chip); }
 .progress { height: 6px; }
 .sk-bar { display: block; height: 100%; border-radius: 999px; }
-.with-ring .body { justify-content: space-between; gap: 8px; padding-right: 110px; }
+.with-ring .body { justify-content: space-between; gap: 8px; padding-right: 110px;
+                   min-height: var(--ring-size); }
 .ring { position: absolute; right: 18px; top: 50%; transform: translateY(-50%);
-        width: 80px; height: 80px; border-radius: 50%; }
+        width: var(--ring-size); height: var(--ring-size); border-radius: 50%; }
 </style>

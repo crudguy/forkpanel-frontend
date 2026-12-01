@@ -42,6 +42,8 @@ const NET = { in: 'var(--chart-net-in)', out: 'var(--chart-net-out)' } as const
 // 实时数据：客户端维护定长滚动缓冲，避免每次轮询整窗替换导致曲线跳变 / 重缩放
 const MAXN = 120
 const buf = ref<Sample[]>([])
+/** 逻辑 CPU 数（realtime 顶层下发，全窗口恒定）。负载环要靠它换算成占比。 */
+const cores = ref(0)
 const interval = ref(2000)
 const gran = ref<'1m' | '1h'>('1m')
 const history = ref<{ granularity: string; samples: HistRow[]; unavailable?: string } | null>(null)
@@ -67,9 +69,10 @@ const rtError = ref('')
 
 async function loadRealtime() {
   try {
-    const r = await api.get<{ interval_ms: number; samples: Sample[] }>(
+    const r = await api.get<{ interval_ms: number; samples: Sample[]; cpu_cores: number }>(
       API.metrics.realtime(), { params: { since: 60 } })
     interval.value = r.interval_ms
+    cores.value = r.cpu_cores ?? 0
     mergeRealtime(r.samples)
     rtError.value = ''
   } catch (e) {
@@ -104,6 +107,8 @@ onMounted(() => { loadRealtime(); loadHistory() })
 const last = computed(() => buf.value.at(-1))
 const memPct = computed(() => last.value ? memPctOf(last.value) : 0)
 const diskPct = computed(() => last.value ? diskPctOf(last.value) : 0)
+/** 负载占用 = load1 / 核数；核数未下发时不换算，宁可显示绝对数也不编占比 */
+const loadPct = computed(() => cores.value > 0 ? (last.value?.load1 ?? 0) / cores.value * 100 : 0)
 
 /** 指标头数据项（A2）：与「专业快照」页共用 MetricHeader + 同一采样序列。
  *  占用率三项走环形（有上限、缺口即余量）；负载是绝对数、网络是速率，**没有分母**，
@@ -115,8 +120,11 @@ const hdrItems = computed<MetricItem[]>(() => [
     { label: '内存', value: memPct.value.toFixed(1), unit: '%',
       sub: `剩余 ${(100 - memPct.value).toFixed(1)}%`,
       icon: 'disk', tone: usageTone(memPct.value, 'cyan'), progress: memPct.value, shape: 'ring' },
-    { label: '负载', value: (last.value?.load1 ?? 0).toFixed(2), unit: '1m',
-      icon: 'gauge', tone: 'load' },
+    { label: '负载', icon: 'gauge', ...(cores.value > 0
+      ? { value: loadPct.value.toFixed(1), unit: '%',
+          sub: `${(last.value?.load1 ?? 0).toFixed(2)} / ${cores.value} 核`,
+          tone: usageTone(loadPct.value, 'load'), progress: loadPct.value, shape: 'ring' as const }
+      : { value: (last.value?.load1 ?? 0).toFixed(2), unit: '1m', tone: 'load' as const }) },
   { label: '磁盘', value: diskPct.value.toFixed(1), unit: '%',
       sub: `剩余 ${(100 - diskPct.value).toFixed(1)}%`,
       icon: 'database', tone: usageTone(diskPct.value, 'ok'), progress: diskPct.value, shape: 'ring' },
