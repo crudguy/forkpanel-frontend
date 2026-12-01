@@ -93,7 +93,13 @@ async function submit() {
 
       <template v-if="!done">
         <label class="blk" :class="{ 'has-err': !!fieldErrors.old }">当前密码
-          <input v-model="old" type="password" autocomplete="current-password" :disabled="busy" />
+          <!-- 刻意用 new-password 而非 current-password：后者会让浏览器密码管理器在
+               弹窗打开时就把本 origin 已保存的口令填进来（登录页存的那一份），于是
+               「当前密码」从一道只有本人知道的关卡退化成「谁坐在这个浏览器前都能过」；
+               且面板口令改过之后回填的是过期值，用户只填新密码两栏就点确认，会莫名
+               拿到「当前密码不正确」。字段语义确实不是「新密码」，但这是唯一能让
+               Chrome/Edge 不自动填充的取值（off 对 type=password 会被忽略）。 -->
+          <input v-model="old" type="password" autocomplete="new-password" :disabled="busy" />
           <span v-if="fieldErrors.old" class="field-err" role="alert">{{ fieldErrors.old }}</span>
         </label>
         <label class="blk" :class="{ 'has-err': !!fieldErrors.nw }">新密码
