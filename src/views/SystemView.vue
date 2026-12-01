@@ -13,7 +13,7 @@ import { API } from '@/api/endpoints'
 import { useAuthStore } from '@/stores/auth'
 import { CAP, fmtHms, fmtMonthDayTime } from '@/api/types'
 import MetricHeader, { type MetricItem } from '@/components/MetricHeader.vue'
-import { cpuTone } from '@/composables/metricTone'
+import { cpuTone, usageTone } from '@/composables/metricTone'
 import { usePolling } from '@/composables/usePolling'
 import { smoothSeriesPath } from '@/composables/smoothPath'
 import { axisTicks, nearestIndex, tipLeft, valueY } from '@/composables/chartGuides'
@@ -105,16 +105,18 @@ const last = computed(() => buf.value.at(-1))
 const memPct = computed(() => last.value ? memPctOf(last.value) : 0)
 const diskPct = computed(() => last.value ? diskPctOf(last.value) : 0)
 
-/** 指标头数据项（A2）：与「专业快照」页共用 MetricHeader + 同一采样序列 */
+/** 指标头数据项（A2）：与「专业快照」页共用 MetricHeader + 同一采样序列。
+ *  占用率三项走环形（有上限、缺口即余量）；负载是绝对数、网络是速率，**没有分母**，
+ *  故不传 progress——画环会让读者以为"满了"，那是编出来的刻度。 */
 const hdrItems = computed<MetricItem[]>(() => [
   { label: 'CPU', value: (last.value?.cpu ?? 0).toFixed(1), unit: '%',
-      icon: 'cpu', tone: cpuTone(last.value?.cpu), progress: last.value?.cpu },
+      icon: 'cpu', tone: cpuTone(last.value?.cpu), progress: last.value?.cpu, shape: 'ring' },
     { label: '内存', value: memPct.value.toFixed(1), unit: '%',
-      icon: 'disk', tone: 'cyan', progress: memPct.value },
+      icon: 'disk', tone: usageTone(memPct.value, 'cyan'), progress: memPct.value, shape: 'ring' },
     { label: '负载', value: (last.value?.load1 ?? 0).toFixed(2), unit: '1m',
       icon: 'gauge', tone: 'load' },
   { label: '磁盘', value: diskPct.value.toFixed(1), unit: '%',
-    icon: 'database', tone: 'ok', progress: diskPct.value },
+      icon: 'database', tone: usageTone(diskPct.value, 'ok'), progress: diskPct.value, shape: 'ring' },
 ])
 const loadMax = computed(() =>
   Math.max(2, ...buf.value.map(s => s.load1)))

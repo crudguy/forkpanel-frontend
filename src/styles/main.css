@@ -72,6 +72,13 @@
   --chart-hot: #ff9a3d;     /* 热区≥60%：橙（状态色，仅临界用） */
   --chart-danger: #ff4d4d;  /* 危险≥85%：红 */
 
+  /* 指标卡的语义色映射（tone → 前景/底色）：由 MetricCard 的 .tone-* 覆盖，
+     图标底、占比横条、环形弧三处共用同一对变量。默认值=中性灰（无 tone）。
+     登记在 :root 而非仅组件内，是因为 CSS 变量守卫只认全局声明——写在组件
+     scoped 里会被判成「未定义且无兜底」，而它其实每张卡都有定义。 */
+  --tone-fg: var(--c-text-dim);
+  --tone-bg: color-mix(in srgb, var(--c-text-dim) 16%, transparent);
+
   /* 终端固定深色（不随明暗主题切换，与代码编辑器一致）：.term-pane 的底色与
      xterm 的 theme 都读这两个 token，避免「容器底色」与「终端画布色」各写一份。 */
   --term-bg: #0d1117;

@@ -21,9 +21,19 @@ export type MetricTone =
   | 'load'     // 紫：负载系列，= --chart-load
   | 'neutral'  // 中性 UI 灰：非数据项计数（如「不适用」），= --c-text-dim
 
+/** 占用率（%）+ 该指标的**常态色** → tone：<60 保持常态色，≥60 hot，≥85 danger。
+ *
+ * 为什么需要 normal 参数：内存/磁盘各有识别色（青/绿），正常态不该退成 CPU 的中性灰；
+ * 但偏高时必须让位给统一告警色——此前内存恒 `cyan`、磁盘恒 `ok`，于是「磁盘 92%
+ * 还是翠绿」，颜色不但没报警，反而在读作"健康"。
+ * 阈值只在这里写一份，cpuTone 也复用它，两个入口不会各漂一套刻度。 */
+export function usageTone(pct: number | null | undefined, normal: MetricTone): MetricTone {
+  const v = pct ?? 0
+  return v >= 85 ? 'danger' : v >= 60 ? 'hot' : normal
+}
+
 /** 占用率（%）→ tone：<60 中性灰 / ≥60 hot / ≥85 danger。
  *  与图表柱（ProfessionalView `coreColor`）同一套阈值，头部卡与图表不会各说各话。 */
 export function cpuTone(pct?: number | null): MetricTone {
-  const v = pct ?? 0
-  return v >= 85 ? 'danger' : v >= 60 ? 'hot' : 'cpu'
+  return usageTone(pct, 'cpu')
 }

@@ -15,6 +15,8 @@ export interface MetricItem {
   /** 语义色。类型与阈值刻度见 composables/metricTone.ts（单一事实源，勿在此另写联合） */
   tone?: MetricTone
   progress?: number
+  /** 占比图形形态，透传给 MetricCard；默认细横条，占用率类传 'ring' */
+  shape?: 'bar' | 'ring'
 }
 </script>
 

@@ -14,7 +14,7 @@ import { CAP, fmtDateTime, fmtMonthDay, fmtUptime, type ServerNote, type Process
 import MetricCard from '@/components/MetricCard.vue'
 import SkeletonCard from '@/components/SkeletonCard.vue'
 import { type MetricItem } from '@/components/MetricHeader.vue'
-import { cpuTone, type MetricTone } from '@/composables/metricTone'
+import { cpuTone, usageTone, type MetricTone } from '@/composables/metricTone'
 import { bkTile, ctTile, siteTile, svcTile } from '@/composables/dashboardStatus'
 import { deriveTodos, type TodoItem } from '@/composables/dashboardTodos'
 import { type Cert } from '@/api/types'
@@ -159,13 +159,13 @@ const ovCards = computed<MetricItem[]>(() => {
   const du = tb ? 1024 : 1
   const dUnit = tb ? 'TiB' : 'GiB'
   return [
-    { id: 'cpu', label: 'CPU', value: cpu.value, unit: '%', icon: 'cpu', tone: cpuTone(Number(cpu.value)), progress: Number(cpu.value) },
+    { id: 'cpu', label: 'CPU', value: cpu.value, unit: '%', icon: 'cpu', tone: cpuTone(Number(cpu.value)), progress: Number(cpu.value), shape: 'ring' },
     { id: 'mem', label: '内存', value: ((ov.value?.mem_used_kib ?? 0) / 1048576).toFixed(1), unit: 'GiB',
       sub: `总量 ${((ov.value?.mem_total_kib ?? 0) / 1048576).toFixed(1)} GiB`,
-      icon: 'server', tone: 'cyan', progress: memPct.value },
+      icon: 'server', tone: usageTone(memPct.value, 'cyan'), progress: memPct.value, shape: 'ring' },
     { id: 'disk', label: '磁盘', value: (usedG / du).toFixed(1), unit: dUnit,
       sub: `总量 ${(totalG / du).toFixed(1)} ${dUnit}`,
-      icon: 'disk', tone: 'ok', progress: diskPct.value },
+      icon: 'disk', tone: usageTone(diskPct.value, 'ok'), progress: diskPct.value, shape: 'ring' },
     { id: 'load', label: '负载', value: (ov.value?.load1 ?? 0).toFixed(2), unit: '1m', sub: '1 分钟均值', icon: 'bolt', tone: loadTone.value },
     { id: 'net', label: '网络', value: `↓ ${fmtNet(ov.value?.net_in_bps)}`,
       sub: `↑ ${fmtNet(ov.value?.net_out_bps)}`, icon: 'network', tone: 'cyan' },
@@ -662,7 +662,7 @@ onUnmounted(() => { es?.close() })
       <!-- 首屏骨架（审计 U11）：ov 尚未到达且无误时，用与 MetricCard 同形的 SkeletonCard
            占位，列数与真实卡片一致、零跳动；此前写死 height:96px 的方块与各卡基线不齐。 -->
       <div v-else-if="!ov" class="grid" :class="`cols-${Math.max(1, shownCards.length)}`">
-        <SkeletonCard v-for="c in shownCards" :key="c.id" :progress="c.progress !== undefined" />
+        <SkeletonCard v-for="c in shownCards" :key="c.id" :progress="c.progress !== undefined" :ring="c.shape === 'ring'" />
       </div>
       <!-- 指标卡（A1 个性化）：顺序/显隐按后端布局渲染；管理员可拖拽排序 -->
       <div v-else class="grid" :class="`cols-${Math.max(1, shownCards.length)}`">
