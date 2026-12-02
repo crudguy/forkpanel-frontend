@@ -208,6 +208,11 @@ export const API = {
     engines: () => '/api/v1/db/engines',
     connections: () => '/api/v1/db/connections',
     conn: (id: number) => `/api/v1/db/connections/${id}`,
+    /**
+     * 连通性自检（真的连一次）。带 id = 测已存连接（口令由后端解密，前端不回显）；
+     * 不带 id = 测表单里尚未保存的参数。
+     */
+    testConnection: () => '/api/v1/db/test-connection',
     databases: (conn: number) => `/api/v1/db/${conn}/databases`,
     /** 「库」的下一级（PG → schema；MySQL/SQLite → 空数组）。与 tables 是两个不同问题 */
     schemas: (conn: number, db: string) => `/api/v1/db/${conn}/${enc(db)}/schemas`,

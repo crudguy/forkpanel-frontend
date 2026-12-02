@@ -216,6 +216,8 @@ const { close: closeEdit } = useModal(() => !!editTarget.value, editBox, () => {
 function openEdit(c: Conn) {
   editTarget.value = c
   editError.value = ''
+  // 每次打开都清掉上次的自检结果：留着上一条连接的「正常 82ms」会被当成这条连接的
+  editTest.value = null
   editForm.value = {
     name: c.name, engine: c.engine, host: c.host ?? '127.0.0.1',
     port: c.port != null ? String(c.port) : '', user: '', password: '',
@@ -273,6 +275,94 @@ async function backup(c: Conn) {
 async function saveRemark(c: Conn, v: string) {
   await api.patch(API.db.remark(c.id), { remark: v })
   c.remark = v
+}
+
+// ── 连通性自检（POST /db/test-connection）──
+//
+// 一条最小语句（SELECT 1 / PING）真的连一次。`client_ready` 只说本机装了客户端，
+// 不代表连接可达——那句边界就写在列表徽标的 title 里。这个功能给用户一个
+// 低成本的验证手段：建好连接后当场确认口令/网络/权限，而不是等备份失败。
+//
+// 三个入口：列表行（已存连接，只需 id）、新增卡（无 id，按表单值）、编辑弹窗
+// （id + 表单值：改了口令/主机就测新值；口令留空时后端沿用已存密文）。
+//
+// ⚠️ 成败由后端 `data.ok` 表达（连接失败也是 HTTP 200）：这里不能按 HTTP 状态
+// 判成败，否则「连不上」会被当成系统故障，页面红条一盖就看不清原因。
+type TestState =
+  | { status: 'testing' }
+  | { status: 'ok'; ms: number }
+  | { status: 'fail'; msg: string }
+const connTests = ref<Record<number, TestState>>({})
+const createTest = ref<TestState | null>(null)
+const editTest = ref<TestState | null>(null)
+
+/** 前端超时比后端命令超时（20s）长：默认 15s 会先于后端失败，白白拿到"请求超时"。 */
+const TEST_TIMEOUT_MS = 30_000
+
+async function runTest(payload: Record<string, unknown>): Promise<TestState> {
+  try {
+    const r = await api.post<{ ok: boolean; latency_ms: number; error?: string }>(
+      API.db.testConnection(), payload, { signal: AbortSignal.timeout(TEST_TIMEOUT_MS) },
+    )
+    return r.ok
+      ? { status: 'ok', ms: r.latency_ms }
+      : { status: 'fail', msg: r.error || '连接失败' }
+  } catch (e) {
+    // 4xx（参数非法/权限/平台不支持）走这里；errorText 会取 detail.reason
+    return { status: 'fail', msg: errorText(e) }
+  }
+}
+
+/** 表单 → 请求体。与 create/saveEdit 的提交口径一致：空串不发（后端把空串视同未填）。 */
+function formTestPayload(f: typeof form.value) {
+  const ext = !isLocalEngine(f.engine)
+  return {
+    engine: f.engine,
+    host: ext ? (f.host || undefined) : undefined,
+    port: ext && f.port ? Number(f.port) : undefined,
+    user: ext && f.user.trim() ? f.user.trim() : undefined,
+    password: ext && f.password ? f.password : undefined,
+    default_db: f.default_db || undefined,
+  }
+}
+
+/** 按钮文案：结果就地反馈在按钮上，不额外占一行、不搅动表格列宽。 */
+function testLabel(s: TestState | null | undefined): string {
+  if (!s) return '测试'
+  if (s.status === 'testing') return '测试中…'
+  return s.status === 'ok' ? `正常 ${s.ms}ms` : '连接失败'
+}
+
+/** 悬停看完整原因（按钮只有几个字放不下 stderr）。 */
+function testTitle(s: TestState | null | undefined, idle: string): string {
+  if (!s) return idle
+  if (s.status === 'fail') return s.msg
+  if (s.status === 'ok') return `连通，耗时 ${s.ms} ms`
+  return '正在连接…'
+}
+
+async function testConn(c: Conn) {
+  connTests.value[c.id] = { status: 'testing' }
+  const s = await runTest({ id: c.id })
+  connTests.value[c.id] = s
+  // 失败原因可能是一整段 stderr：按钮 title 只能悬停看，再弹一条可读的 toast
+  if (s.status === 'fail') toast(`「${c.name}」${s.msg}`, 'err')
+}
+
+async function testCreateForm() {
+  createTest.value = { status: 'testing' }
+  const s = await runTest(formTestPayload(form.value))
+  createTest.value = s
+  if (s.status === 'fail') toast(s.msg, 'err')
+}
+
+async function testEditForm() {
+  const c = editTarget.value
+  if (!c) return
+  editTest.value = { status: 'testing' }
+  const s = await runTest({ id: c.id, ...formTestPayload(editForm.value) })
+  editTest.value = s
+  if (s.status === 'fail') toast(s.msg, 'err')
 }
 
 // ── 恢复（高危，覆盖当前库）──
@@ -504,6 +594,11 @@ async function exportCsv() {
           <label>{{ isLocalEngine(form.engine) ? '数据库文件' : '库名' }}
             <input v-model="form.default_db" :placeholder="isLocalEngine(form.engine) ? '/path/to/app.db' : 'myapp'" />
           </label>
+          <button class="btn-ghost btn-test" type="button"
+            :disabled="busy || createTest?.status === 'testing'
+              || (!!engineOpt(form.engine)?.user_required && !form.user.trim())"
+            :title="testTitle(createTest, '用当前表单里的参数连一次，不保存')"
+            @click="testCreateForm">{{ testLabel(createTest) }}</button>
           <button class="btn-primary" :disabled="!canManage || busy || !form.name || (!!engineOpt(form.engine)?.user_required && !form.user.trim())" @click="create">添加</button>
         </div>
       </section>
@@ -535,7 +630,7 @@ async function exportCsv() {
         </div>
         <!-- 横滚只发生在表格上：卡片已改 overflow:hidden，否则窄屏横滚会把工具条一起带走 -->
         <div class="t-scroll">
-        <table class="fixed" v-table-nav>
+        <table class="fixed db-conns" v-table-nav>
           <!-- 列宽同站点表范式：库/文件为唯一弹性列（width:auto）吸收余量；
                操作列 270px 容下浏览/SQL/备份/恢复 4 个带文字按钮；
                备注列（022）固定 170px，ellipsis + title 兜长文。客户端列次要，窄屏隐藏。 -->
@@ -572,6 +667,12 @@ async function exportCsv() {
                 </span>
               </td>
               <td class="nowrap acts">
+                <!-- 自检放操作列之首：它无副作用、可按需重复，且结果就地反馈在按钮上
+                     （成功显示耗时，失败显示「连接失败」+ 悬停看原因）。 -->
+                <button class="btn-ghost btn-sm btn-test"
+                  :disabled="!c.client_ready || busy || connTests[c.id]?.status === 'testing'"
+                  :title="testTitle(connTests[c.id], c.client_ready ? '真的连一次，验证口令 / 网络 / 权限' : '该引擎缺少客户端工具，无法测试')"
+                  @click="testConn(c)">{{ testLabel(connTests[c.id]) }}</button>
                 <button class="btn-ghost btn-sm" :disabled="!c.client_ready || busy"
           :title="c.client_ready ? '' : '该引擎缺少客户端工具，无法浏览'" @click="openBrowse(c)"><Icon name="search" :size="13" /> 浏览</button>
                 <button
@@ -835,8 +936,15 @@ async function exportCsv() {
           </label>
         </div>
         <p class="dim tiny">用户名 / 口令留空表示不修改（为安全起见不回显当前值）。</p>
+        <!-- 自检失败原因就地展示：按钮 title 要悬停才看得到，模态里更该直接可读 -->
+        <p v-if="editTest?.status === 'fail'" class="err-bar form-msg" role="alert">
+          <Icon name="alert" :size="15" class="ic" /><span>连通性自检失败：{{ editTest.msg }}</span>
+        </p>
         <div class="modal-foot">
           <div class="modal-actions">
+            <button class="btn-ghost btn-test" :disabled="editSaving || editTest?.status === 'testing'"
+              :title="testTitle(editTest, '按当前表单里的值连一次（口令留空则用已存口令）')"
+              @click="testEditForm">{{ testLabel(editTest) }}</button>
             <button class="btn-ghost" @click="closeEdit" :disabled="editSaving">取消</button>
             <button class="btn-primary" :disabled="editSaving || !editForm.name.trim()" @click="saveEdit">
               {{ editSaving ? '保存中…' : '保存' }}
@@ -884,19 +992,29 @@ async function exportCsv() {
 .path-row:last-child > label select { min-width: 220px; max-width: 380px; }
 /* 遮罩 / 弹窗框 / 标题行 / 关闭按钮 / 字段 / 操作条 / 后果预警一律取 main.css 的公共式样。
    此前这里私有复刻了 .restore-warn（硬编码 #FF5A36）、.modal-actions、.danger-btn（#C73E1F）。 */
-/* 连接表列宽（站点表范式）：库/文件为唯一弹性列；操作列 270px 容下
-   浏览 / SQL / 备份 / 恢复 4 个带文字按钮。 */
-col.w-dbname { width: 10%; }
-col.w-dbremark { width: 170px; }  /* 备注（022）：ellipsis + title 兜长文 */
-col.w-dbeng { width: 8%; }
-col.w-dbhost { width: 14%; }
+/* 连接表列宽（站点表范式）：库/文件为唯一弹性列；操作列 480px 容下
+   测试 / 浏览 / SQL / 备份 / 恢复 / 编辑 / 删除 7 个带文字按钮。
+   ⚠ 加宽操作列必须同步收紧其它固定列：表格是 fixed 布局，总宽不足时
+   被压的是唯一的弹性列（实测只加操作列 → 库列剩 39px，只剩「/…」）。 */
+col.w-dbname { width: 9%; }
+col.w-dbremark { width: 150px; }  /* 备注（022）：ellipsis + title 兜长文 */
+col.w-dbeng { width: 7%; }
+col.w-dbhost { width: 12%; }
 col.w-dbdb { width: auto; }
-col.w-dbcli { width: 11%; }
-col.w-dbacts { width: 390px; }
+col.w-dbcli { width: 96px; }
+col.w-dbacts { width: 480px; }
 /* 操作列下限（审计 U-窄屏）：auto 布局下 col 的 width 只是建议，min-width 须落
-   在 td 上；浏览/SQL/备份/恢复 4 按钮需 270px，窄屏随「备注」列隐藏一并收敛。
+   在 td 上；7 个按钮实测需 474px（含内边距），给 480 留余量。
    注意 .nowrap 已在单元格 class 上提供不换行，这里只补下限宽度。 */
-.acts { white-space: nowrap; min-width: 390px; }
+.acts { white-space: nowrap; min-width: 480px; }
+/* 连接表的最小总宽。fixed 布局下总宽不足时被牺牲的永远是唯一的弹性列——
+   1280 档实测「库 / 文件」被压到 22px（只剩「/…」，看不出是哪个库），
+   而 td 的 min-width 在 table-layout:fixed 里不参与列宽计算（实测无效）。
+   给整表下限，超宽部分交给 .t-scroll 横滚：看得见比挤成一条线强。 */
+table.db-conns { min-width: 1128px; }
+/* 自检按钮的文案会随结果变化（测试 / 测试中… / 正常 82ms / 连接失败）。
+   固定最小宽度 = 三种状态都不改变列宽，避免表格随点击抖动。 */
+.btn-test { min-width: 84px; justify-content: center; }
 /* 备注单元格：内联编辑组件自带内边距，单元格再收紧一点保持行高紧凑 */
 td.remark-cell { padding: var(--row-py) 10px; }
 </style>
