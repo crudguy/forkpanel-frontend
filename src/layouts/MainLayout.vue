@@ -236,7 +236,7 @@ function onHealthTick() {
 usePolling({ fn: onHealthTick, ms: 15_000 })
 onMounted(onHealthTick)
 
-// ── 面板版本常驻展示 + 重装（右上角维护簇）已迁至 TopbarMaintenance.vue ──
+// ── 面板版本常驻展示 + 重装 + 重启（右上角维护簇）已迁至 TopbarMaintenance.vue ──
 // 该组件自管 /version 与 /settings(installation) 的拉取与浮层，顶栏此处只挂载它。
 
 const hpct = (x: number) => Math.min(100, Math.max(2, x)) + '%'
@@ -296,7 +296,7 @@ async function logout() {
         <!-- 管理模式：高危操作的 TOTP 二次提权；有 system/security 管理权限且已绑 MFA 才出现 -->
         <ManagementMode />
 
-        <!-- 维护簇：版本号（点击查更新/升级）+ 重装；重启收拢在「设置 → 面板维护」 -->
+        <!-- 维护簇：版本号（点击查更新/升级）+ 重装 + 重启（面板/系统） -->
         <TopbarMaintenance />
 
         <!-- 运行中任务计数（与任务中心同源）：仅在有任务时出现 -->
