@@ -114,12 +114,15 @@ const ringFont = computed(() => {
 .val .num { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .val em { font-style: normal; font-size: var(--fs-13); color: var(--c-text-dim); font-weight: 500; white-space: nowrap; }
 /* 副行恒定占位：无副行的卡片也保留一行高度，同行卡片等高、数值行基线对齐（B7）
-   两行形态（sub2）用 flex column 承载；环 80px 的 min-height 足够，不会撑高卡片。 */
+   两行形态（sub2）用 flex column 承载；环 80px 的 min-height 足够，不会撑高卡片。
+   行距 5px + 主次分层：第一行绝对量用主文字色，第二行剩余% 小一号、淡一档——
+   原先两行各 15px、间距仅 2px，实测挤成一团。 */
 .sub { min-height: 15px; font-size: var(--fs-12); color: var(--c-text-dim); line-height: 1.25;
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sub:has(.sub2) { display: flex; flex-direction: column; justify-content: center; gap: 2px; }
+.sub:has(.sub2) { display: flex; flex-direction: column; justify-content: center; gap: 5px; }
 .sub > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sub2 { opacity: .78; }
+.sub:has(.sub2) > span:first-child { color: var(--c-text); font-weight: 500; }
+.sub2 { font-size: 11px; opacity: .72; }
 .progress { height: 6px; }
 /* 基础（无 tone）= 中性灰，理由同上；品牌橙渐变须显式 tone="primary" */
 .progress > i { display: block; height: 100%; border-radius: 999px; background: var(--tone-fg); }
