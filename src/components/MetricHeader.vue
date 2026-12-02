@@ -22,14 +22,14 @@ export interface MetricItem {
 
 <script setup lang="ts">
 /**
- * 指标头（评估报告 A2）：「实时趋势」与「专业快照」两页顶部同款读数条。
+ * 指标头（评估报告 A2）：监控页顶部的四项读数条（CPU / 内存 / 负载 / 磁盘）。
  *
- * 为什么需要它：
- * 1. 两页各自维护一份同类卡片，一处改了另一处忘了漂移——收敛成一个组件；
- * 2. 两页读数此前取自**不同时刻**的两个端点（环形缓冲的最新点 vs 打开瞬间的
- *    即时快照），同一时刻两个 CPU 值，看起来像"面板在撒谎"。
- *    现在两页都取**面板统一的采样序列**（`metrics/realtime` 环形缓冲，后端每
- *    2 秒采样一次），并把「采样于 HH:mm:ss」标在卡片下方——口径透明。
+ * 为什么抽成组件：同类卡片曾在几个页面各写一份，一处改了另一处忘了、读数口径也漂；
+ * 收敛成一个组件后，取值来源与「采样于 HH:mm:ss」的标注方式只有一份实现。
+ *
+ * ⚠ 当前唯一消费方是「实时趋势」(SystemView)。「专业快照」页已移除同款卡片：
+ * 那四项在它下方的分区里逐项展开，再摆汇总条就是同一批数据的第二次表述
+ * （且两处取自不同时点，同一内存会出现两个数）。
  */
 import MetricCard from '@/components/MetricCard.vue'
 import Icon from '@/components/Icon.vue'
@@ -37,7 +37,7 @@ import { fmtHms } from '@/api/types'
 
 defineProps<{
   items: MetricItem[]
-  /** 采样时刻（Unix 秒）。标注出来，避免两页读数被误读为"同一瞬间的两次测量" */
+  /** 采样时刻（Unix 秒）。标注出来，避免读数被误读为"打开页面的那一刻" */
   sampledAt?: number | null
   /** 悬浮说明：数据来源与刷新口径 */
   sourceHint?: string

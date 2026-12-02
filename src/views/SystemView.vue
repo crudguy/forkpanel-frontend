@@ -110,7 +110,7 @@ const diskPct = computed(() => last.value ? diskPctOf(last.value) : 0)
 /** 负载占用 = load1 / 核数；核数未下发时不换算，宁可显示绝对数也不编占比 */
 const loadPct = computed(() => cores.value > 0 ? (last.value?.load1 ?? 0) / cores.value * 100 : 0)
 
-/** 指标头数据项（A2）：与「专业快照」页共用 MetricHeader + 同一采样序列。
+/** 指标头数据项（A2）：取面板统一采样序列（环形缓冲）的末样本。
  *  占用率三项走环形（有上限、缺口即余量）；负载是绝对数、网络是速率，**没有分母**，
  *  故不传 progress——画环会让读者以为"满了"，那是编出来的刻度。 */
 const hdrItems = computed<MetricItem[]>(() => [
@@ -259,7 +259,7 @@ const tip = computed<{ time: string; lines: TipLine[] } | null>(() => {
   <div>
     <p v-if="rtError" class="err" role="alert">{{ rtError }}</p>
 
-    <!-- 顶部读数：与「专业快照」页取同一采样序列的末样本，同一时刻两页读数一致 -->
+    <!-- 顶部读数：环形缓冲的末样本。「专业快照」页不放同款卡片——那边只看明细 -->
     <MetricHeader :items="hdrItems" :sampled-at="last?.ts ?? null"
       source-hint="最近 60 秒的末样本。" />
 

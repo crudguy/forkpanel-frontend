@@ -3,16 +3,18 @@
  * 专业监控页。
  * 与「主机监控(SystemView)」的分工：SystemView 看时间趋势（实时滚动 + 历史落盘），
  * 本页看**完整结构快照**——CPU 每核、负载 1/5/15、内存 + 交换明细、每挂载点磁盘、
- * 每网卡吞吐、进程数 + Top 进程。数据来自后端已采集的 SystemSnapshot，纯按需拉取，
- * 每 2 秒刷新快照（进程数随快照一并刷新；procfs 读取开销 <0.02ms，轮询极轻）。
+ * 每网卡吞吐、每传感器温度。
+ *
+ * 本页**不设顶部指标卡**：CPU / 内存 / 负载 / 磁盘四项在下方分区里已逐项展开，
+ * 再摆一排汇总卡就是同一批数据的第二次表述；总览读数由「实时趋势」页承担。
+ * 数据只取自一次 `/metrics/snapshot`，页首标注采样时刻（不再混用环形缓冲的样本时点），
+ * 每 2 秒刷新一次（procfs 读取开销 <0.02ms，轮询极轻）。
  */
 import { ref, onMounted, computed } from 'vue'
 import { api, errorText } from '@/api/client'
 import { API } from '@/api/endpoints'
 import { useAuthStore } from '@/stores/auth'
-import { CAP, fmtCapPair, fmtSize, type SystemSnapshot } from '@/api/types'
-import MetricHeader, { type MetricItem } from '@/components/MetricHeader.vue'
-import { cpuTone, usageTone } from '@/composables/metricTone'
+import { CAP, fmtHms, fmtSize, type SystemSnapshot } from '@/api/types'
 import { usePolling } from '@/composables/usePolling'
 import EmptyState from '@/components/EmptyState.vue'
 import Icon from '@/components/Icon.vue'
@@ -31,10 +33,8 @@ const C = {
 }
 
 const perCore = computed<number[]>(() => snap.value?.cpu.per_core_pct ?? [])
-/** realtime 顶层下发的核数：nano 档快照不下发每核数组（省内存），此时靠它兜底，
- *  否则负载会退回绝对数（那只是个数字，读者无法判断忙不忙）。 */
-const rtCores = ref(0)
-const cores = computed(() => perCore.value.length || rtCores.value)
+/** 核数即每核数组长度（Linux 采集恒下发每核；缺失时按 0 处理，负载退回绝对数） */
+const cores = computed(() => perCore.value.length)
 const loads = computed<number[]>(() => {
   const c = snap.value?.cpu
   return [c?.load1 ?? 0, c?.load5 ?? 0, c?.load15 ?? 0]
@@ -82,52 +82,6 @@ function loadRatio(l: number): number {
 /** 任何失败（含网络抖动）都落错误态并显式提示；轮询每 2 秒自动重试自愈 */
 const snapError = ref('')
 
-/** A2：顶端指标头改读面板**统一的采样序列**（与「实时趋势」页同一环形缓冲）——
-    两页同一时刻读数一致；下方明细（每核 / 磁盘 / 网络 / 温度）仍为即时快照。 */
-interface RingSample {
-  ts: number; cpu: number
-  mem_used_kib: number; mem_total_kib: number
-  load1: number
-  disk_used_bytes: number; disk_total_bytes: number
-}
-const hdr = ref<RingSample | null>(null)
-async function loadHeader() {
-  try {
-    const r = await api.get<{ interval_ms: number; samples: RingSample[]; cpu_cores: number }>(
-      API.metrics.realtime(), { params: { since: 60 } })
-    rtCores.value = r?.cpu_cores ?? 0
-    const last = r?.samples?.at(-1)
-    if (last) hdr.value = last
-  } catch { /* 头卡失败保留上一帧；明细不受影响 */ }
-}
-
-const hdrItems = computed<MetricItem[]>(() => {
-  const h = hdr.value
-  const memH = h && h.mem_total_kib ? (h.mem_used_kib / h.mem_total_kib * 100) : 0
-  const diskH = h && h.disk_total_bytes ? (h.disk_used_bytes / h.disk_total_bytes * 100) : 0
-  /** 负载占用 = load1 / 核数；核数未下发时不换算，宁可显示绝对数也不编占比 */
-  const loadH = cores.value > 0 ? (h?.load1 ?? 0) / cores.value * 100 : 0
-  return [
-    { label: 'CPU', value: (h?.cpu ?? 0).toFixed(1), unit: '%',
-      sub: `${cores.value} 核`,
-      sub2: `剩余 ${(100 - (h?.cpu ?? 0)).toFixed(1)}%`,
-      icon: 'cpu', tone: cpuTone(h?.cpu), progress: h?.cpu, shape: 'ring' },
-    { label: '内存', value: memH.toFixed(1), unit: '%',
-      sub: fmtCapPair((h?.mem_used_kib ?? 0) * 1024, (h?.mem_total_kib ?? 0) * 1024),
-      sub2: `剩余 ${(100 - memH).toFixed(1)}%`,
-      icon: 'disk', tone: usageTone(memH, 'cyan'), progress: memH, shape: 'ring' },
-    { label: '负载', icon: 'gauge', ...(cores.value > 0
-      ? { value: loadH.toFixed(1), unit: '%',
-          sub: `${(h?.load1 ?? 0).toFixed(2)} / ${cores.value} 核`,
-          tone: usageTone(loadH, 'load'), progress: loadH, shape: 'ring' as const }
-      : { value: (h?.load1 ?? 0).toFixed(2), unit: '1m', tone: 'load' as const }) },
-    { label: '磁盘', value: diskH.toFixed(1), unit: '%',
-      sub: fmtCapPair(h?.disk_used_bytes ?? 0, h?.disk_total_bytes ?? 0),
-      sub2: `剩余 ${(100 - diskH).toFixed(1)}%`,
-      icon: 'database', tone: usageTone(diskH, 'ok'), progress: diskH, shape: 'ring' },
-  ]
-})
-
 async function loadSnapshot() {
   try {
     snap.value = await api.get<SystemSnapshot>(API.metrics.snapshot())
@@ -138,8 +92,8 @@ async function loadSnapshot() {
   }
   finally { loading.value = false }
 }
-/** 每次轮询：快照明细 + 统一采样序列（头卡），两请求并行发出、互不阻塞 */
-function tick() { void loadSnapshot(); void loadHeader() }
+/** 每 2 秒重取一次快照：页面全部读数出自同一份 SystemSnapshot */
+function tick() { void loadSnapshot() }
 
 // 2s 一轮；隐藏暂停/回可见补拉交给 usePolling。
 // 旧实现手写了 onVisibility + 两处 setInterval，注释里"恢复前先清旧句柄"
@@ -155,12 +109,12 @@ onMounted(tick)
 
     <div v-if="loading && !snap" class="card skeleton" style="height:280px" />
     <template v-else-if="snap">
-      <!-- 顶部读数（A2）：与「实时趋势」页共用 MetricHeader + 同一采样序列；
-           进程数移入采样注脚（来源仍为下方快照明细） -->
-      <MetricHeader :items="hdrItems" :sampled-at="hdr?.ts ?? null"
-        source-hint="顶端为面板采样序列的最新读数；下方每核 / 磁盘 / 网络 / 温度为打开瞬间的快照。">
-        <template #extra>· 进程 {{ procCount }} 个</template>
-      </MetricHeader>
+      <!-- 采样脚注：本页不设顶部指标卡（下方各分区已逐项展开，汇总卡是同一批数据的
+           第二次表述）；只留采样时刻与进程数——这两项在下方没有别的出处 -->
+      <p class="snap-cap" title="本页读数均取自同一次即时快照，每 2 秒自动刷新">
+        <Icon name="clock" :size="12" />
+        采样于 {{ fmtHms(snap.ts_unix) }} · 进程 {{ procCount }} 个
+      </p>
 
       <!-- CPU 详情：每核 + 负载 -->
       <div class="sec-head"><Icon name="cpu" :size="16" /> CPU 使用率（每核）</div>
@@ -170,7 +124,7 @@ onMounted(tick)
                :style="{ height: Math.max(2, p) + '%', background: coreColor(p) }"
                :title="`核 ${i}: ${fmtPct(p)}%`" />
         </div>
-        <div class="core-axis"><span>0%</span><span>{{ cores }} 核</span><span>100%</span></div>
+        <div class="core-axis"><span>0%</span><span>{{ cores ? `${cores} 核` : '核数未知' }}</span><span>100%</span></div>
         <div class="load-row">
           <div class="load-item" v-for="(l, i) in loads" :key="i">
             <span class="lk">负载 {{ ['1m', '5m', '15m'][i] }}</span>
@@ -179,7 +133,7 @@ onMounted(tick)
           </div>
         </div>
         <p class="sec-note">
-          每核柱状为实时使用率；负载读数以核心数（{{ cores }}）为基准，≥1 表示饱和（红色警示）。
+          每核柱状为实时使用率；<template v-if="cores">负载读数以核心数（{{ cores }}）为基准，≥1 表示饱和（红色警示）。</template><template v-else>核数未下发，负载只显示原始值。</template>
           每 2 秒刷新快照。
         </p>
       </div>
@@ -264,6 +218,10 @@ onMounted(tick)
 .skeleton { animation: pulse 1.4s ease-in-out infinite; }
 @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .55; } }
 
+/* 采样脚注（替代原顶部指标卡）：右对齐单行元信息，不占卡片高度 */
+.snap-cap { align-self: flex-end; display: inline-flex; align-items: center; gap: 5px;
+  margin: 0 2px; font-size: var(--fs-12); color: var(--c-text-mute); }
+.snap-cap + .sec-head { margin-top: 10px; }
 .sec-head { display: flex; align-items: center; gap: 8px; margin: 22px 2px 10px;
   font-size: var(--fs-15); font-weight: 600; color: var(--c-text); }
 .sec-note { margin: 8px 2px 4px; font-size: var(--fs-12-5); line-height: 1.7; color: var(--c-text-dim); }
@@ -314,16 +272,6 @@ onMounted(tick)
 .temp-val .unit { font-size: var(--fs-13); opacity: .75; }
 .temp-warn { margin-top: 6px; font-size: var(--fs-12); color: var(--c-danger); }
 .badge.warn { color: var(--c-warn); background: var(--c-warn-bg); border-color: transparent; }
-
-/* 进程表 */
-table { width: 100%; border-collapse: collapse; }
-/* 上下内边距走 --row-py（密度档）：本表与 ProcessesView 各抄了一份同样的规则，
-   两处都写死会让密度切换对进程表失效（scoped 特异性 (0,1,1) 压过全局 th,td）。
-   改一处要 grep 全仓一起改——同控件多份 CSS 必漂移。 */
-th, td { padding: var(--row-py) 12px; text-align: left; font-size: var(--fs-13); border-bottom: 1px solid var(--c-border); }
-th { color: var(--c-text-mute); font-weight: 600; }
-td.num, th.num { text-align: right; }
-tbody tr:hover { background: var(--c-hover); }
 
 /* 窄屏：四列等分在 720px 下每列只剩 ~60px，数值（如 12.4 GB）被挤断行。
    降到两列，数值与标签各自都有余量。 */
