@@ -14,7 +14,7 @@ import { CAP, fmtCapPair, fmtDateTime, fmtMonthDay, fmtUptime, type ServerNote, 
 import MetricCard from '@/components/MetricCard.vue'
 import SkeletonCard from '@/components/SkeletonCard.vue'
 import { type MetricItem } from '@/components/MetricHeader.vue'
-import { cpuTone, usageTone, type MetricTone } from '@/composables/metricTone'
+import { cpuTone, usageTone, TONE_DANGER_PCT, TONE_HOT_PCT, type MetricTone } from '@/composables/metricTone'
 import { bkTile, ctTile, siteTile, svcTile } from '@/composables/dashboardStatus'
 import { deriveTodos, type TodoItem } from '@/composables/dashboardTodos'
 import { type Cert } from '@/api/types'
@@ -281,12 +281,17 @@ function cardDetail(id?: string): { rows: { k: string; v: string }[]; status: st
       }
     }
     case 'load': {
+      // 阈值必须与卡片上色同源：卡片按 loadPct = load1/核数 上色，刻度就是「核数的
+      // 60% / 85%」。这里原写死绝对数 ≥2 / ≥4，于是 2 核机 load1=1.3（已转橙）时
+      // 浮层还说没到偏高、16 核机 load1=9（仍紫）时浮层说已高负载——同一张卡两个口径。
       const l = o.load1 ?? 0
+      const c = cores.value
+      const at = (pct: number) => c > 0 ? `≥ ${(c * pct / 100).toFixed(1)}` : '—'
       return {
         rows: [
           { k: '1 分钟负载', v: l.toFixed(2) },
-          { k: '偏高阈值', v: '≥ 2' },
-          { k: '高负载阈值', v: '≥ 4' },
+          { k: `偏高（${TONE_HOT_PCT}% 核数）`, v: at(TONE_HOT_PCT) },
+          { k: `危险（${TONE_DANGER_PCT}% 核数）`, v: at(TONE_DANGER_PCT) },
           { k: '说明', v: '反映 CPU / IO 排队强度' },
         ],
         status: TONE_LABEL[loadTone.value] ?? '正常',
