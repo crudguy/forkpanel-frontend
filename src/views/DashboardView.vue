@@ -10,7 +10,7 @@ import { useAuthStore } from '@/stores/auth'
 import { usePolling } from '@/composables/usePolling'
 import { api, errorText, isUnsupported } from '@/api/client'
 import { API } from '@/api/endpoints'
-import { CAP, fmtDateTime, fmtMonthDay, fmtUptime, type ServerNote, type ProcessInfo } from '@/api/types'
+import { CAP, fmtDateTime, fmtMonthDay, fmtKib, fmtSize, fmtUptime, type ServerNote, type ProcessInfo } from '@/api/types'
 import MetricCard from '@/components/MetricCard.vue'
 import SkeletonCard from '@/components/SkeletonCard.vue'
 import { type MetricItem } from '@/components/MetricHeader.vue'
@@ -154,19 +154,19 @@ async function poll() {
     此前整串塞进 value，在 5 列窄卡里折行、基线参差（实测「45.7 GiB / 102.1 GiB」折行）。
     注：computed 内引用下方声明的 cpu/memPct 等——惰性求值，运行时均已就绪。 */
 const ovCards = computed<MetricItem[]>(() => {
-  /* 环内只放得下百分比（4~5 个字符），容量类指标的主读数因此改成占用率。
-     副行同样只放得下 ~9 个半角字符：`152.0 / 222.8 GiB` 在 5 列卡里会被截断
-     （实测 69.6px 可用、文案 100px），所以这里写「剩余」，精确的已用/总量
-     交给 hover 详情（cardTip 的 disk/mem 分支本来就有）。 */
+  /* 环内放占用率（占比与弧长同口径）；副行放**绝对量**——总容量/核数是环内百分比
+     的参照系，比「剩余 xx%」（只是环内数字的补数）有信息量得多。
+     实测副行可用 70px：`15.6 GiB` 46.7px、`1.8 TiB` 37.4px、`2 核` 22px，
+     都留有余量；精确的已用/总量仍在 hover 详情（cardTip 的 disk/mem 分支）。 */
   return [
     { id: 'cpu', label: 'CPU', value: cpu.value, unit: '%',
-      sub: `剩余 ${(100 - Number(cpu.value)).toFixed(1)}%`,
+      sub: `${ov.value?.cpu_cores ?? 0} 核`,
       icon: 'cpu', tone: cpuTone(Number(cpu.value)), progress: Number(cpu.value), shape: 'ring' },
     { id: 'mem', label: '内存', value: memPct.value.toFixed(1), unit: '%',
-      sub: `剩余 ${(100 - memPct.value).toFixed(1)}%`,
+      sub: fmtKib(ov.value?.mem_total_kib ?? 0),
       icon: 'server', tone: usageTone(memPct.value, 'cyan'), progress: memPct.value, shape: 'ring' },
     { id: 'disk', label: '磁盘', value: diskPct.value.toFixed(1), unit: '%',
-      sub: `剩余 ${(100 - diskPct.value).toFixed(1)}%`,
+      sub: fmtSize(ov.value?.disk_total_bytes ?? 0),
       icon: 'disk', tone: usageTone(diskPct.value, 'ok'), progress: diskPct.value, shape: 'ring' },
     { id: 'load', label: '负载', ...(hasCores.value
       ? { value: loadPct.value.toFixed(1), unit: '%',

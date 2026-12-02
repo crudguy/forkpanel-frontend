@@ -10,7 +10,7 @@ import { ref, onMounted, computed } from 'vue'
 import { api, errorText } from '@/api/client'
 import { API } from '@/api/endpoints'
 import { useAuthStore } from '@/stores/auth'
-import { CAP, fmtSize, type SystemSnapshot } from '@/api/types'
+import { CAP, fmtKib, fmtSize, type SystemSnapshot } from '@/api/types'
 import MetricHeader, { type MetricItem } from '@/components/MetricHeader.vue'
 import { cpuTone, usageTone } from '@/composables/metricTone'
 import { usePolling } from '@/composables/usePolling'
@@ -109,10 +109,10 @@ const hdrItems = computed<MetricItem[]>(() => {
   const loadH = cores.value > 0 ? (h?.load1 ?? 0) / cores.value * 100 : 0
   return [
     { label: 'CPU', value: (h?.cpu ?? 0).toFixed(1), unit: '%',
-      sub: `剩余 ${(100 - (h?.cpu ?? 0)).toFixed(1)}%`,
+      sub: `${cores.value} 核`,
       icon: 'cpu', tone: cpuTone(h?.cpu), progress: h?.cpu, shape: 'ring' },
     { label: '内存', value: memH.toFixed(1), unit: '%',
-      sub: `剩余 ${(100 - memH).toFixed(1)}%`,
+      sub: fmtKib(h?.mem_total_kib ?? 0),
       icon: 'disk', tone: usageTone(memH, 'cyan'), progress: memH, shape: 'ring' },
     { label: '负载', icon: 'gauge', ...(cores.value > 0
       ? { value: loadH.toFixed(1), unit: '%',
@@ -120,7 +120,7 @@ const hdrItems = computed<MetricItem[]>(() => {
           tone: usageTone(loadH, 'load'), progress: loadH, shape: 'ring' as const }
       : { value: (h?.load1 ?? 0).toFixed(2), unit: '1m', tone: 'load' as const }) },
     { label: '磁盘', value: diskH.toFixed(1), unit: '%',
-      sub: `剩余 ${(100 - diskH).toFixed(1)}%`,
+      sub: fmtSize(h?.disk_total_bytes ?? 0),
       icon: 'database', tone: usageTone(diskH, 'ok'), progress: diskH, shape: 'ring' },
   ]
 })

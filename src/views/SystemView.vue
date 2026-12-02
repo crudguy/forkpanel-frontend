@@ -11,7 +11,7 @@ import { ref, onMounted, computed } from 'vue'
 import { api, errorText, isUnsupported } from '@/api/client'
 import { API } from '@/api/endpoints'
 import { useAuthStore } from '@/stores/auth'
-import { CAP, fmtHms, fmtMonthDayTime } from '@/api/types'
+import { CAP, fmtHms, fmtKib, fmtMonthDayTime, fmtSize } from '@/api/types'
 import MetricHeader, { type MetricItem } from '@/components/MetricHeader.vue'
 import { cpuTone, usageTone } from '@/composables/metricTone'
 import { usePolling } from '@/composables/usePolling'
@@ -115,10 +115,10 @@ const loadPct = computed(() => cores.value > 0 ? (last.value?.load1 ?? 0) / core
  *  故不传 progress——画环会让读者以为"满了"，那是编出来的刻度。 */
 const hdrItems = computed<MetricItem[]>(() => [
   { label: 'CPU', value: (last.value?.cpu ?? 0).toFixed(1), unit: '%',
-      sub: `剩余 ${(100 - (last.value?.cpu ?? 0)).toFixed(1)}%`,
+      sub: `${cores.value} 核`,
       icon: 'cpu', tone: cpuTone(last.value?.cpu), progress: last.value?.cpu, shape: 'ring' },
     { label: '内存', value: memPct.value.toFixed(1), unit: '%',
-      sub: `剩余 ${(100 - memPct.value).toFixed(1)}%`,
+      sub: fmtKib(last.value?.mem_total_kib ?? 0),
       icon: 'disk', tone: usageTone(memPct.value, 'cyan'), progress: memPct.value, shape: 'ring' },
     { label: '负载', icon: 'gauge', ...(cores.value > 0
       ? { value: loadPct.value.toFixed(1), unit: '%',
@@ -126,7 +126,7 @@ const hdrItems = computed<MetricItem[]>(() => [
           tone: usageTone(loadPct.value, 'load'), progress: loadPct.value, shape: 'ring' as const }
       : { value: (last.value?.load1 ?? 0).toFixed(2), unit: '1m', tone: 'load' as const }) },
   { label: '磁盘', value: diskPct.value.toFixed(1), unit: '%',
-      sub: `剩余 ${(100 - diskPct.value).toFixed(1)}%`,
+      sub: fmtSize(last.value?.disk_total_bytes ?? 0),
       icon: 'database', tone: usageTone(diskPct.value, 'ok'), progress: diskPct.value, shape: 'ring' },
 ])
 const loadMax = computed(() =>
