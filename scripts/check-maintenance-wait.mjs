@@ -32,8 +32,8 @@ const ROOT = process.cwd()
 const TARGETS = [
   {
     file: 'src/components/TopbarMaintenance.vue',
-    // 升级 / 重装 → version-changed；重启面板 → any-response；重启系统 → after-down
-    kinds: ['version-changed', 'any-response', 'after-down'],
+    // 升级 / 重装 → version-changed；重启面板 → any-response（在 SettingsView）
+    kinds: ['version-changed'],
   },
   {
     file: 'src/views/SettingsView.vue',

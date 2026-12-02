@@ -1,11 +1,11 @@
 <script setup lang="ts">
 /**
- * 顶栏维护簇：版本号（点击弹出版本面板：检查更新 + 升级）、重装、重启（面板 / 系统）。
+ * 顶栏维护簇：版本号（点击弹出版本面板：检查更新 + 升级）、重装。
  *
  * 门控：整体只对 `system.manage` 可见；owner 判定由后端最终裁决（非 owner 点击后
  * 返回 10003，前端 toast 提示）。
  *
- * ⚠ 浮层（版本面板 / 重启下拉）必须 Teleport 到 body：顶栏 `.topbar` 有
+ * ⚠ 浮层（版本面板）必须 Teleport 到 body：顶栏 `.topbar` 有
  * `backdrop-filter: blur()`，它会成为 position:fixed 的包含块，留在顶栏内的浮层
  * 会被错误解算（遮罩只覆盖顶栏一条、点外面关不掉）。坐标由 placeXxx() 按触发按钮
  * 实测 getBoundingClientRect 下发（fixed + right 对齐），窗口缩放时重算。
@@ -13,7 +13,7 @@
  * 重装 = 复用现有 `upgrade` 路由（发行包重新部署，保留配置与数据）；与「执行升级」
  * 同源，故同样受 `[danger] allow_web_upgrade` 门控（can_upgrade）。
  *
- * 重启系统打破「高危操作不暴露 Web UI」的默认纪律，故用「输入确认词 REBOOT」强二次确认。
+ * 重启入口已收拢到「设置 → 面板维护」：顶栏不再提供重启面板/系统按钮。
  */
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { api, errorText } from '@/api/client'
@@ -28,12 +28,11 @@ import type { UpgradeCheck } from '@/api/types'
 
 const auth = useAuthStore()
 const canSys = computed(() => auth.can('system.manage'))
-// 安装信息（can_upgrade / can_restart）。后端尚未就绪时按 true 处理：按钮照常显示，
-// owner 由后端裁决；加载成功后若后端判定不可（如 allow_web_upgrade 关 / 非 owner），即按 false 收起。
+// 安装信息（can_upgrade）。后端尚未就绪时按 true 处理：按钮照常显示，
+// 加载成功后若后端判定不可（如 allow_web_upgrade 关），即按 false 收起。
 interface Installation { can_upgrade: boolean; can_restart: boolean; upgrade_blocked_reason: string | null }
 const installation = ref<Installation | null>(null)
 const canUpgrade = computed(() => installation.value?.can_upgrade ?? true)
-const canRestart = computed(() => installation.value?.can_restart ?? true)
 
 // ── 版本号 ──
 const appVersion = ref('')
@@ -44,7 +43,7 @@ async function loadVersion() {
   } catch { /* 静默：取不到不影响任何操作 */ }
 }
 
-// ── 安装信息（can_upgrade / can_restart）──
+// ── 安装信息（can_upgrade）──
 onMounted(() => { if (canSys.value) void loadInstallation() })
 async function loadInstallation() {
   try {
@@ -159,86 +158,9 @@ async function waitForUpgrade(from: string) {
   })
 }
 
-// ── 重启（面板 / 系统）下拉 ──
-const restartMenu = ref(false)
-const restartBtn = ref<HTMLElement | null>(null)
-const restartPos = ref({ top: '0px', right: '0px' })
-function placeRestartMenu() {
-  const r = restartBtn.value?.getBoundingClientRect()
-  if (!r) return
-  restartPos.value = {
-    top: `${Math.round(r.bottom + 6)}px`,
-    right: `${Math.round(document.documentElement.clientWidth - r.right)}px`,
-  }
-}
-function toggleRestartMenu() {
-  if (!restartMenu.value) placeRestartMenu()
-  restartMenu.value = !restartMenu.value
-}
-watchRestartResize()
-function watchRestartResize() {
-  function onResize() { if (restartMenu.value) placeRestartMenu() }
-  onMounted(() => window.addEventListener('resize', onResize))
-  onUnmounted(() => window.removeEventListener('resize', onResize))
-}
-
-const restartOpen = ref(false)
-const rebootOpen = ref(false)
-const restarting = ref(false)
-async function doRestart() {
-  restartOpen.value = false
-  if (restarting.value) return
-  restarting.value = true
-  try {
-    await api.post(API.system.restart(), {})
-  } catch {
-    // 重启瞬间连接被切断是预期行为；是否真起来由 /version 轮询判定
-  }
-  toast('重启已发起，页面会在服务恢复后自动刷新')
-  await waitForRestart()
-}
-async function waitForRestart() {
-  await waitForRecovery({
-    probe: fetchAppVersion,
-    rule: { kind: 'any-response' },
-    intervalMs: 1000,
-    timeoutMs: 40_000,
-    onTimeout: () => {
-      restarting.value = false
-      toast('面板 40 秒内未恢复：请用 SSH 执行 systemctl status panel 查看', 'err')
-    },
-  })
-}
-async function doReboot() {
-  rebootOpen.value = false
-  if (restarting.value) return
-  restarting.value = true
-  try {
-    await api.post(API.system.reboot(), {})
-  } catch {
-    // 机器重启会切断连接，请求本身失败是预期；是否真重启由 /version 轮询判定
-  }
-  toast('服务器重启指令已发送，预计 1-3 分钟，请稍后重新访问')
-  await waitForReboot()
-}
-/** 重启系统：机器起来后面板随之恢复。先等「见过断连」再等恢复；若始终没断连
- *  （reboot 未真正生效），超时提示手动检查。4 分钟兜底。 */
-async function waitForReboot() {
-  await waitForRecovery({
-    probe: fetchAppVersion,
-    rule: { kind: 'after-down' },
-    intervalMs: 2000,
-    timeoutMs: 240_000,
-    onTimeout: () => {
-      restarting.value = false
-      toast('重启指令已发送但未生效：请 SSH 执行 systemctl reboot 检查', 'err')
-    },
-  })
-}
-
 // 任意浮层打开时监听 Esc 关闭
 function onKey(e: KeyboardEvent) {
-  if (e.key === 'Escape') { verOpen.value = false; restartMenu.value = false }
+  if (e.key === 'Escape') verOpen.value = false
 }
 onMounted(() => window.addEventListener('keydown', onKey))
 onUnmounted(() => window.removeEventListener('keydown', onKey))
@@ -266,31 +188,6 @@ usePolling({ fn: () => { if (canSys.value) void checkUpgrade() }, ms: 12 * 60 * 
       <Icon name="download" :size="15" />
       <span>{{ upgrading ? '重装中…' : '重装' }}</span>
     </button>
-
-    <!-- 重启下拉（面板 / 系统） -->
-    <div v-if="canRestart" class="restart-wrap">
-      <button ref="restartBtn" type="button" class="m-btn" :aria-expanded="restartMenu"
-        aria-controls="restart-menu" title="重启面板应用或整台服务器" @click="toggleRestartMenu">
-        <Icon name="restart" :size="15" />
-        <span>重启</span>
-        <Icon name="chevron" :size="13" class="caret" />
-      </button>
-
-      <Teleport to="body">
-        <div v-if="restartMenu" class="backdrop" aria-hidden="true" @click="restartMenu = false" />
-        <div v-if="restartMenu" id="restart-menu" class="menu" :style="restartPos"
-          role="group" aria-label="重启选项">
-          <button class="mi" @click="restartMenu = false; restartOpen = true">
-            <Icon name="restart" :size="16" /> 重启面板
-            <span class="mi-sub">仅重启面板服务，不停机</span>
-          </button>
-          <button class="mi danger" @click="restartMenu = false; rebootOpen = true">
-            <Icon name="restart" :size="16" /> 重启服务器
-            <span class="mi-sub">重启整台机器，所有服务中断</span>
-          </button>
-        </div>
-      </Teleport>
-    </div>
 
     <!-- 版本面板（Teleport to body；backdrop-filter 包含块问题） -->
     <Teleport to="body">
@@ -335,15 +232,6 @@ usePolling({ fn: () => { if (canSys.value) void checkUpgrade() }, ms: 12 * 60 * 
       detail="将从发行包重新部署最新版（保留配置与数据）：下载 → 验签 → 替换二进制 → 重启；失败自动回滚。输入 REINSTALL 确认。"
       @confirm="doReinstall" @cancel="reinstallOpen = false" />
 
-    <!-- 确认框：重启面板（危险，一次确认） -->
-    <ConfirmDialog :open="restartOpen" danger title="重启面板" confirm-word="RESTART"
-      detail="仅重启面板服务（不影响系统与其他服务）：当前连接会短暂中断，服务恢复后页面自动刷新。输入 RESTART 确认。"
-      @confirm="doRestart" @cancel="restartOpen = false" />
-
-    <!-- 确认框：重启系统（危险，输入 REBOOT） -->
-    <ConfirmDialog :open="rebootOpen" danger title="重启整台服务器" confirm-word="REBOOT"
-      detail="将重启整台机器，所有服务与连接都会中断，预计 1-3 分钟。此操作无法撤销。输入 REBOOT 确认。"
-      @confirm="doReboot" @cancel="rebootOpen = false" />
   </div>
 </template>
 
@@ -365,7 +253,7 @@ usePolling({ fn: () => { if (canSys.value) void checkUpgrade() }, ms: 12 * 60 * 
   background: var(--c-ok); box-shadow: 0 0 0 2px var(--c-bg);
 }
 
-/* 通用维护按钮（重装 / 重启）：图标 + 文字的 ghost 按钮，与顶栏其余控件等高 */
+/* 通用维护按钮（重装）：图标 + 文字的 ghost 按钮，与顶栏其余控件等高 */
 .m-btn {
   display: inline-flex; align-items: center; gap: 6px; flex: none; height: 34px; padding: 0 12px;
   border: 1px solid var(--c-border); border-radius: 999px;
@@ -375,28 +263,9 @@ usePolling({ fn: () => { if (canSys.value) void checkUpgrade() }, ms: 12 * 60 * 
 }
 .m-btn:hover:not(:disabled) { background: var(--c-hover); border-color: var(--c-border-strong); }
 .m-btn:disabled { opacity: .6; cursor: default; }
-.m-btn .caret { color: var(--c-text-dim); transition: transform .15s; }
-.m-btn[aria-expanded='true'] .caret { transform: rotate(90deg); }
-
-.restart-wrap { position: relative; display: inline-flex; }
 
 /* 浮层遮罩 + 菜单/面板：Teleport 到 body，fixed 由实测坐标下发 */
 .backdrop { position: fixed; inset: 0; z-index: 40; }
-.menu {
-  position: fixed; z-index: 41; width: 230px;
-  background: var(--c-surface-2); border: 1px solid var(--c-border-strong);
-  border-radius: var(--radius-md); box-shadow: var(--shadow-lg); padding: 6px; overflow: hidden;
-}
-.mi {
-  display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%;
-  text-align: left; padding: 9px 10px; border-radius: var(--radius-xs); color: var(--c-text);
-  background: transparent; border: none; font-size: var(--fs-13-5); cursor: pointer;
-}
-.mi:hover { background: var(--c-hover); }
-.mi.danger { color: var(--c-danger); }
-.mi.danger:hover { background: color-mix(in srgb, var(--c-danger) 12%, transparent); }
-.mi-sub { font-size: var(--fs-12); color: var(--c-text-dim); font-weight: 400; }
-
 /* 版本面板 */
 .ver-panel {
   position: fixed; z-index: 41; width: 280px;
