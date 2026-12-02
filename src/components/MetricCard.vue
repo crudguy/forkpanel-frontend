@@ -119,7 +119,7 @@ const ringFont = computed(() => {
    原先两行各 15px、间距仅 2px，实测挤成一团。 */
 .sub { min-height: 15px; font-size: var(--fs-12); color: var(--c-text-dim); line-height: 1.25;
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.sub:has(.sub2) { display: flex; flex-direction: column; justify-content: center; gap: 5px; }
+.sub:has(.sub2) { display: flex; flex-direction: column; justify-content: center; gap: 20px; }
 .sub > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sub:has(.sub2) > span:first-child { color: var(--c-text); font-weight: 500; }
 .sub2 { font-size: 11px; opacity: .72; }
