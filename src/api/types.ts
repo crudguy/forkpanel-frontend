@@ -1289,6 +1289,23 @@ export function fmtKib(kib: number): string {
 }
 
 /**
+ * 指标卡副行专用的紧凑「已用/总量」：斜杠两侧不留空格（12px 下 `8.5/15.6 GiB`
+ * 是 66.7px，带空格则 73.4px，卡在 70px 可用宽度上会被截断）。
+ * 总量 ≥1024 GiB 时自动升到 TiB 档，避免 `152.0/222.8 GiB` 这类长串溢出窄卡。
+ * 入参统一 **bytes**（与 fmtSize 同口径）；后端内存字段是 `*_kib`，调用方乘 1024。
+ * 与 fmtSize 共用同一套 IEC 递进与标签，不另立单位体系。
+ */
+export function fmtCapPair(used: number, total: number): string {
+  if (!Number.isFinite(used) || !Number.isFinite(total) || total <= 0) return '—'
+  // 入参统一 **bytes**（与 fmtSize 同口径；后端内存字段是 *_kib，调用方乘 1024）。
+  const kib = 1024, mib = kib * 1024, gib = mib * 1024, tib = gib * 1024
+  if (total >= tib) return `${(used / tib).toFixed(1)}/${(total / tib).toFixed(1)} TiB`
+  if (total >= gib) return `${(used / gib).toFixed(1)}/${(total / gib).toFixed(1)} GiB`
+  if (total >= mib) return `${(used / mib).toFixed(0)}/${(total / mib).toFixed(0)} MiB`
+  return `${(used / kib).toFixed(0)}/${(total / kib).toFixed(0)} KiB`
+}
+
+/**
  * 运行时长。三级精度（天/小时/分）——此前概览用这份、体检报告只到「天/小时」，
  * 同一台机器两页差一个「12 分」。F-21 收口成一份，两页共用。
  */

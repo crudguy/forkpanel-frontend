@@ -10,7 +10,7 @@ import { useAuthStore } from '@/stores/auth'
 import { usePolling } from '@/composables/usePolling'
 import { api, errorText, isUnsupported } from '@/api/client'
 import { API } from '@/api/endpoints'
-import { CAP, fmtDateTime, fmtMonthDay, fmtKib, fmtSize, fmtUptime, type ServerNote, type ProcessInfo } from '@/api/types'
+import { CAP, fmtCapPair, fmtDateTime, fmtMonthDay, fmtUptime, type ServerNote, type ProcessInfo } from '@/api/types'
 import MetricCard from '@/components/MetricCard.vue'
 import SkeletonCard from '@/components/SkeletonCard.vue'
 import { type MetricItem } from '@/components/MetricHeader.vue'
@@ -154,19 +154,21 @@ async function poll() {
     此前整串塞进 value，在 5 列窄卡里折行、基线参差（实测「45.7 GiB / 102.1 GiB」折行）。
     注：computed 内引用下方声明的 cpu/memPct 等——惰性求值，运行时均已就绪。 */
 const ovCards = computed<MetricItem[]>(() => {
-  /* 环内放占用率（占比与弧长同口径）；副行放**绝对量**——总容量/核数是环内百分比
-     的参照系，比「剩余 xx%」（只是环内数字的补数）有信息量得多。
-     实测副行可用 70px：`15.6 GiB` 46.7px、`1.8 TiB` 37.4px、`2 核` 22px，
-     都留有余量；精确的已用/总量仍在 hover 详情（cardTip 的 disk/mem 分支）。 */
+  /* 环内是占用率；副行两行：第一行绝对量（CPU 核数 / 内存磁盘已用+总量），
+     第二行保留剩余百分比。12px 副行可用 70px，`8.5/15.6 GiB` 66.7px 刚好放下——
+     斜杠两侧不能加空格（73.4px 会截断），fmtCapPair 统一保证这个紧凑格式。 */
   return [
     { id: 'cpu', label: 'CPU', value: cpu.value, unit: '%',
       sub: `${ov.value?.cpu_cores ?? 0} 核`,
+      sub2: `剩余 ${(100 - Number(cpu.value)).toFixed(1)}%`,
       icon: 'cpu', tone: cpuTone(Number(cpu.value)), progress: Number(cpu.value), shape: 'ring' },
     { id: 'mem', label: '内存', value: memPct.value.toFixed(1), unit: '%',
-      sub: fmtKib(ov.value?.mem_total_kib ?? 0),
+      sub: fmtCapPair((ov.value?.mem_used_kib ?? 0) * 1024, (ov.value?.mem_total_kib ?? 0) * 1024),
+      sub2: `剩余 ${(100 - memPct.value).toFixed(1)}%`,
       icon: 'server', tone: usageTone(memPct.value, 'cyan'), progress: memPct.value, shape: 'ring' },
     { id: 'disk', label: '磁盘', value: diskPct.value.toFixed(1), unit: '%',
-      sub: fmtSize(ov.value?.disk_total_bytes ?? 0),
+      sub: fmtCapPair(ov.value?.disk_used_bytes ?? 0, ov.value?.disk_total_bytes ?? 0),
+      sub2: `剩余 ${(100 - diskPct.value).toFixed(1)}%`,
       icon: 'disk', tone: usageTone(diskPct.value, 'ok'), progress: diskPct.value, shape: 'ring' },
     { id: 'load', label: '负载', ...(hasCores.value
       ? { value: loadPct.value.toFixed(1), unit: '%',

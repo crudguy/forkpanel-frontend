@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import {
-  fmtSize, fmtKib, fmtUptime, fmtDateTime, fmtDate, fmtTime, fmtHms, fmtAgo, certLevel,
+  fmtSize, fmtKib, fmtCapPair, fmtUptime, fmtDateTime, fmtDate, fmtTime, fmtHms, fmtAgo, certLevel,
   dtInputToTs, tsToDtInput, dayStartTs, setTimeMode, fmtUtcOffset,
   NOTIF_LEVEL_LABEL, notifLevelLabel,
 } from './types'
@@ -12,6 +12,28 @@ afterEach(() => { vi.useRealTimers() })
  * （BackupsView 那份只到 MB，100GiB 显示成 "102400.0 MB"——旧标签）。收口到
  * types.ts 后用边界值把档位与空值行为钉死。F-21 起标签一律 IEC：1024 递进不能标 KB/MB/GB。
  */
+describe('fmtCapPair', () => {
+  it('紧凑格式：斜杠两侧无空格，保证 70px 副行不截断', () => {
+    const gib = 1024 ** 3
+    expect(fmtCapPair(8.5 * gib, 15.6 * gib)).toBe('8.5/15.6 GiB')
+    expect(fmtCapPair(1.3 * 1024 ** 4, 1.8 * 1024 ** 4)).toBe('1.3/1.8 TiB')
+    // 将来有人「美化」成带空格的 73.4px 版本，这条会立刻转红
+    expect(fmtCapPair(8.5 * gib, 15.6 * gib)).not.toContain(' / ')
+  })
+
+  it('大容量档位：总量过 1 TiB 升档，222.8 GiB 仍留 GiB 档', () => {
+    expect(fmtCapPair(152 * 1024 ** 3, 222.8 * 1024 ** 3)).toBe('152.0/222.8 GiB')
+    expect(fmtCapPair(1.3 * 1024 ** 4, 1.8 * 1024 ** 4)).toBe('1.3/1.8 TiB')
+    expect(fmtCapPair(512 * 1024 ** 2, 900 * 1024 ** 2)).toBe('512/900 MiB')
+  })
+
+  it('总量为 0 / 非法值给 —，不产生 NaN 或 Infinity', () => {
+    expect(fmtCapPair(0, 0)).toBe('—')
+    expect(fmtCapPair(1024, -1)).toBe('—')
+    expect(fmtCapPair(NaN, 1024)).toBe('—')
+  })
+})
+
 describe('fmtSize', () => {
   it('空值与非法值一律 —（不抛异常、不显示 NaN）', () => {
     expect(fmtSize(null)).toBe('—')

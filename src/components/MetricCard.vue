@@ -9,9 +9,11 @@ const props = defineProps<{
   /** 环形模式下这个值画在**环内**；横条模式仍是卡片主数值 */
   value: string
   unit?: string
-  /** 副行（总量 / 剩余量等次要读数）。**恒定预留一行高度**——同行内有无副行的
+  /** 副行第一行（已用/总量等绝对读数）。**恒定预留一行高度**——同行内有无副行的
       卡片保持等高、数值行基线对齐（评估 B7）。 */
   sub?: string
+  /** 副行第二行（剩余百分比）。只在传值时多占一行；环高够用，不会把卡片撑高。 */
+  sub2?: string
   icon?: string
   progress?: number // 0-100
   /** 语义色。联合类型与阈值刻度见 composables/metricTone.ts（单一事实源）。
@@ -55,7 +57,10 @@ const ringFont = computed(() => {
       </div>
       <!-- 环形模式把读数搬进环里，卡片主数值不再重复占一行 -->
       <div v-if="!ringOn" class="val"><span class="num">{{ value }}</span><em v-if="unit">{{ unit }}</em></div>
-      <div class="sub">{{ sub ?? '' }}</div>
+      <div class="sub">
+        <span>{{ sub ?? '' }}</span>
+        <span v-if="sub2" class="sub2">{{ sub2 }}</span>
+      </div>
       <div v-if="barOn" class="progress">
         <i :style="{ width: pct + '%' }" />
       </div>
@@ -108,9 +113,13 @@ const ringFont = computed(() => {
       font-size: var(--fs-26); font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
 .val .num { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .val em { font-style: normal; font-size: var(--fs-13); color: var(--c-text-dim); font-weight: 500; white-space: nowrap; }
-/* 副行恒定占位：无副行的卡片也保留一行高度，同行卡片等高、数值行基线对齐（B7） */
+/* 副行恒定占位：无副行的卡片也保留一行高度，同行卡片等高、数值行基线对齐（B7）
+   两行形态（sub2）用 flex column 承载；环 80px 的 min-height 足够，不会撑高卡片。 */
 .sub { min-height: 15px; font-size: var(--fs-12); color: var(--c-text-dim); line-height: 1.25;
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sub:has(.sub2) { display: flex; flex-direction: column; justify-content: center; gap: 2px; }
+.sub > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sub2 { opacity: .78; }
 .progress { height: 6px; }
 /* 基础（无 tone）= 中性灰，理由同上；品牌橙渐变须显式 tone="primary" */
 .progress > i { display: block; height: 100%; border-radius: 999px; background: var(--tone-fg); }
