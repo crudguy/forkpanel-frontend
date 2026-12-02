@@ -225,6 +225,8 @@ const tab = ref<'log' | 'config'>('log')
 const journal = ref<string[]>([])
 const jLoading = ref(false)
 const jError = ref('')
+/** 后端如实回传的「被读取上限砍断」：此时空列表 ≠ 该服务没有日志 */
+const jTimedOut = ref(false)
 const logEl = ref<HTMLElement | null>(null)
 
 /**
@@ -253,9 +255,11 @@ async function loadJournal() {
     const r = await api.get<ServiceJournal>(API.services.journal(svc.value.name), { params: { lines: 200 } })
     if (seq !== jSeq) return
     journal.value = r.lines ?? []
+    jTimedOut.value = !!r.timed_out
     scrollLogBottom()
   } catch (e) {
     if (seq !== jSeq) return
+    jTimedOut.value = false
     if (isUnsupported(e)) jError.value = '日志查看功能即将推出'
     else jError.value = errorText(e)
   } finally { if (seq === jSeq) jLoading.value = false }
@@ -276,6 +280,8 @@ function openFollow() {
   closeFollow()
   esRetries = 0
   journal.value = []
+  // 跟随是流式的，没有「一次性读取被砍断」这回事，进去就得清掉上次的标记
+  jTimedOut.value = false
   es = new EventSource(API.services.journalStream(unit.value, 200))
   es.onopen = () => { esRetries = 0 }
   es.addEventListener('log', (ev: MessageEvent) => {
@@ -517,6 +523,8 @@ onUnmounted(() => { closeFollow(); if (logScrollTimer) clearTimeout(logScrollTim
               <span v-if="follow" class="badge badge-ok">
                 <span class="dot ok" /> 实时跟随中
               </span>
+              <!-- 读超时不等于「没有日志」：后端如实回传 timed_out，这里必须显式说出来 -->
+              <span v-else-if="jTimedOut" class="badge badge-warn">读取超时 · 结果不完整</span>
               <span class="spacer" />
               <button class="btn-ghost btn-sm" :class="{ 'tab-active': follow }" @click="toggleFollow">
                 <Icon name="refresh" :size="14" /> {{ follow ? '停止跟随' : '实时跟随' }}
@@ -526,7 +534,8 @@ onUnmounted(() => { closeFollow(); if (logScrollTimer) clearTimeout(logScrollTim
             <p v-if="jError" class="err">{{ jError }}</p>
             <pre v-if="jLoading" class="skeleton" style="height:220px" />
             <pre v-else-if="journal.length" ref="logEl" class="out">{{ journal.join('\n') }}</pre>
-            <p v-else class="empty-inline" style="margin:0">暂无日志输出</p>
+            <!-- 空列表有两种原因：服务真没输出 / 读取被砍断，措辞必须分开 -->
+            <p v-else class="empty-inline" style="margin:0">{{ jTimedOut ? '读取超时，未取到日志' : '暂无日志输出' }}</p>
           </div>
 
           <!-- 配置 -->

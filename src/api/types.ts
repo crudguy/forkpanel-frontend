@@ -595,6 +595,8 @@ export interface ServiceRef {
 export interface ServiceJournal {
   name: string
   lines: string[]
+  /** 底层读取撞上时间上限，`lines` 只是部分结果——与「该服务确实没有日志」是两回事 */
+  timed_out?: boolean
 }
 /** 服务配置（GET/PUT /api/v1/services/{unit}/config） */
 export interface ServiceConfig {

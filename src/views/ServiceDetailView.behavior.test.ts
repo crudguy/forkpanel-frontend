@@ -223,3 +223,42 @@ describe('配置防呆：默认 drop-in + 新 drop-in 预填模板 + 非可写�
     expect(m!.fake.count(API.services.config(''), 'PUT'), '确认后才会写').toBeGreaterThanOrEqual(1)
   })
 })
+
+/**
+ * 日志「读超时」与「真的没有日志」必须能分辨。
+ *
+ * 后端非 follow 读取有 5s 上限，大 journal 冷缓存时会被砍断、可能一行都没有。
+ * 旧实现在这种情况下和「该服务确实没输出」渲染得一模一样——用户只会以为面板坏了，
+ * 而换台机器/等一会儿又自己好了，最难自查。故钉死：`timed_out=true` 时必须同时
+ * 出现徽标与不同措辞；`timed_out=false` 时不得出现任何告警（否则变成恒亮噪音）。
+ */
+describe('日志读超时：不冒充「没有日志」', () => {
+  async function mountJournal(payload: Record<string, unknown>) {
+    m = await mountView({
+      component: ServiceDetailView,
+      routes: {
+        [API.services.show('')]: { service: { name: 'nginx.service', state: 'active', managed: true, enabled: true, description: null } },
+        [API.services.journal('nginx.service')]: payload,
+        [API.packages.list()]: { catalog: [] },
+      },
+      perms: PERMS,
+    })
+    // 等 journal 请求落地并重渲染
+    await m!.flush()
+    await m!.flush()
+    return m!
+  }
+
+  it('timed_out=true + 空行 → 显示超时徽标，且空态文案不是「暂无日志输出」', async () => {
+    const v = await mountJournal({ lines: [], timed_out: true })
+    expect(v.host.textContent).toContain('读取超时 · 结果不完整')
+    expect(v.host.textContent).toContain('读取超时，未取到日志')
+    expect(v.host.textContent).not.toContain('暂无日志输出')
+  })
+
+  it('timed_out=false + 空行 → 不显示任何超时痕迹，仍是「暂无日志输出」', async () => {
+    const v = await mountJournal({ lines: [], timed_out: false })
+    expect(v.host.textContent).toContain('暂无日志输出')
+    expect(v.host.textContent).not.toContain('读取超时')
+  })
+})
