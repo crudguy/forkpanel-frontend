@@ -1152,6 +1152,27 @@ export function fmtDateTime(ts: number | null | undefined): string {
   return `${y}-${p(mo)}-${p(da)} ${p(h)}:${p(mi)}`
 }
 
+/** 日期时间（**含秒**），如 `2026-10-03 14:05:09`。入参 Unix 秒。
+ *  日志排查需要秒级——`fmtDateTime` 只到分钟，两个相邻事件看不出先后。 */
+export function fmtDateTimeSec(ts: number | null | undefined): string {
+  if (!ts) return '—'
+  const d = new Date(ts * 1000)
+  if (Number.isNaN(d.getTime())) return '—'
+  const { y, mo, da, h, mi } = ymdhmi(d)
+  const sec = timeMode.value === 'utc' ? d.getUTCSeconds() : d.getSeconds()
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${y}-${p(mo)}-${p(da)} ${p(h)}:${p(mi)}:${p(sec)}`
+}
+
+/** 日志行前缀：`MM-DD HH:MM:SS`。
+ *  日志行密集、再写一遍年份会让每一行都多 5 个字符，而「跨天看不出是哪天」
+ *  正是这里要修的——保留月日就够了，完整值（含年）挂 title。 */
+export function fmtLogStamp(ts: number | null | undefined): string {
+  const full = fmtDateTimeSec(ts)
+  // 无时间戳（文件源）返回 '—'，不能拿去切片
+  return full.includes('-') ? full.slice(5) : full
+}
+
 /** 仅日期，如 `2026-10-03`。入参 Unix 秒。 */
 export function fmtDate(ts: number | null | undefined): string {
   if (!ts) return '—'

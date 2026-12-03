@@ -9,13 +9,17 @@
  *    断开即关连接；前端只保留最近 2000 行，避免长时间跟随把内存吃光。
  * 4. 级别 / 时间筛选与「聚合统计」**同口径**：筛选条件（level/since）会一并传给
  *    stats 端点，统计的 level 分布、直方图、高频模式都反映当前筛选结果。
+ * 5. **「加载更早」用 until 游标往前翻**，不是把行数上限改大：服务端 2000 行的
+ *    上限是内存保护，放宽它只会让低配机器先 OOM。向前翻一批 = 以当前最早一条
+ *    （ts-1）为 until 再取 2000 行，直到该源没有更早记录（或 journald 保留期起点）。
+ *    日志行时间带月日与秒：只显示 HH:MM 时，跨天的两段日志根本分不清先后。
  */
 import { ref, onMounted, onUnmounted, watch, computed, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, errorText } from '@/api/client'
 import { API } from '@/api/endpoints'
 import { useAuthStore } from '@/stores/auth'
-import { CAP, fmtDateTime, fmtTime as fmtClock } from '@/api/types'
+import { CAP, fmtDateTime, fmtDateTimeSec, fmtLogStamp } from '@/api/types'
 import EmptyState from '@/components/EmptyState.vue'
 import Icon from '@/components/Icon.vue'
 import RefreshBtn from '@/components/RefreshBtn.vue'
@@ -28,6 +32,19 @@ let lineSeq = 0
 function withUid(l: Line): LogLine { return { ...l, uid: ++lineSeq } }
 
 const MAX_KEEP = 2000
+/** 单次读取上限（与后端 MAX_LINES 一致）：翻页也按这个批量取 */
+const READ_MAX = 2000
+/** 列表总量上限：向前翻页会让行数持续增长（2000 行/批），而每行都是一个独立
+ *  `<code>` 元素。2 万行是「DOM 仍流畅」与「能翻得够远」的折中；超出时从**底部**
+ *  （较新）裁剪——用户正在看历史，先保证手上的这段不断档，刷新即恢复最新视图。 */
+const OLDER_KEEP_MAX = 20000
+
+/** 「加载更早」游标：正在浏览的历史窗口的 until（Unix 秒，0 = 看最新）。
+ *  与 `?at=` 的历史定位互斥——at 是"尖峰前后 5 分钟"的精确窗口，不该往前翻出窗口。 */
+const olderUntil = ref(0)
+const loadingOlder = ref(false)
+/** 该源已经没有更早记录（或到了 journald 保留期起点） */
+const noMoreOlder = ref(false)
 
 /** 级别筛选选项（值与后端归一桶名一致：error/warn/info/debug） */
 const LEVELS = [
@@ -131,6 +148,7 @@ async function loadSources() {
 // 请求序号：快速切换日志源/改过滤条件时，旧请求可能后到并覆盖新结果——
 // 表现为"切到了 B 源，显示的却是 A 的内容"，且不会有任何报错提示。
 let loadSeq = 0
+/** 重新拉取「最新」一批日志（换源 / 改筛选 / 手动刷新都走这里，翻页游标随之归零）。 */
 async function load() {
   if (!cur.value) return
   // 同上：直接读日志内容也受同一能力位守卫
@@ -138,14 +156,17 @@ async function load() {
   const seq = ++loadSeq
   error.value = ''
   expandedGroups.value = new Set()
+  olderUntil.value = 0
+  noMoreOlder.value = false
   try {
     const r = await api.get<{ lines: Line[]; capped: boolean }>(API.logs.read(cur.value), {
       params: {
         lines: count.value,
         grep: grep.value || undefined,
         level: level.value || undefined,
-        since: readSince.value,
-        until: atUntil.value,
+        // 看历史窗口时不能再叠相对时间窗：那会把翻页钉死在"最近 N 小时"里
+        since: olderUntil.value ? undefined : readSince.value,
+        until: atUntil.value ?? (olderUntil.value || undefined),
       },
     })
     if (seq !== loadSeq) return   // 已有更新的请求在途，丢弃本次结果
@@ -153,6 +174,52 @@ async function load() {
   } catch (e) {
     if (seq !== loadSeq) return
     error.value = errorText(e); lines.value = []
+  }
+}
+
+/**
+ * 向前翻一页：以当前**最早一条**的前 1 秒为 until，再取一批。
+ *
+ * 为什么不放宽行数上限：后端的 2000 行是内存保护（一行最长 4KB，再多会打爆低配
+ * 机器的响应），靠调大上限来"看更早"是把风险转嫁给服务器。游标翻页在同样的
+ * 内存占用下能看到任意早。
+ */
+async function loadOlder() {
+  if (!cur.value || follow.value || atUnix.value != null) return
+  const earliest = lines.value[0]
+  if (!earliest?.ts) { noMoreOlder.value = true; return }
+  const el = viewEl.value
+  // 记录"距底部的距离"：prepend 会让内容变高，用它在插入后把视口放回原处；
+  // 否则用户刚翻到的位置会被顶走（看起来像"点了没反应"）。
+  const distFromBottom = el ? el.scrollHeight - el.scrollTop : 0
+  loadingOlder.value = true
+  error.value = ''
+  try {
+    // until 取**含**边界的那一秒：日志密度高时同一秒会有几十上百行，
+    // 写成 `earliest - 1` 会把这一秒里没被上一批取到的行整段丢掉（丢数据比重复更难发现）。
+    // 重叠部分在前端按 (ts, text) 去重。
+    const r = await api.get<{ lines: Line[]; capped: boolean }>(API.logs.read(cur.value), {
+      params: {
+        lines: READ_MAX,
+        grep: grep.value || undefined,
+        level: level.value || undefined,
+        until: earliest.ts,
+      },
+    })
+    const got = (r.lines ?? []).map(withUid)
+    // 去重键用 (ts, text)：同一秒内不同内容不会被误合；完全相同的重复行会合并——
+    // 这是日志查看器的常见取舍（宁可少一行重复，也不能把整秒弄丢）。
+    const seen = new Set(lines.value.map(l => `${l.ts ?? ''}\u0000${l.text}`))
+    const fresh = got.filter(l => !seen.has(`${l.ts ?? ''}\u0000${l.text}`))
+    if (!fresh.length) { noMoreOlder.value = true; return }
+    lines.value = [...fresh, ...lines.value].slice(0, OLDER_KEEP_MAX)
+    olderUntil.value = earliest.ts
+    await nextTick()
+    if (viewEl.value && el) viewEl.value.scrollTop = viewEl.value.scrollHeight - distFromBottom
+  } catch (e) {
+    error.value = errorText(e)
+  } finally {
+    loadingOlder.value = false
   }
 }
 
@@ -176,10 +243,14 @@ function scrollBottom() {
   }, 100)
 }
 
-/** 下载当前日志源（沿用当前 grep/level/since 过滤——所见即所得；attachment 响应头触发保存，不离开页面） */
+/**
+ * 下载当前日志源：沿用 grep / level / since 过滤，但**行数取后端上限 1 万**——
+ * 下载是拿去做离线分析的，"只给我屏幕上这 2000 行"没有意义（此前传 count，
+ * 而按钮提示写着上限 1 万，两者不一致）。
+ */
 function downloadLog() {
   if (!cur.value) return
-  const p = new URLSearchParams({ lines: String(count.value) })
+  const p = new URLSearchParams({ lines: String(10000) })
   if (grep.value) p.set('grep', grep.value)
   if (level.value) p.set('level', level.value)
   if (sinceUnix.value) p.set('since', String(sinceUnix.value))
@@ -190,7 +261,7 @@ function downloadLog() {
 async function copyView() {
   if (!display.value.length) return
   // 格式与界面渲染一致：时钟前缀 + 空格 + 文本（文件源无时间戳时前缀为空）
-  const text = display.value.map(d => `${fmtClock(d.line.ts)} ${d.line.text}`).join('\n')
+  const text = display.value.map(d => `${fmtDateTimeSec(d.line.ts)} ${d.line.text}`).join('\n')
   try {
     await navigator.clipboard.writeText(text)
     copyDone.value = true
@@ -204,7 +275,9 @@ async function copyView() {
 function applyAutoRefresh() {
   if (autoTimer) { clearInterval(autoTimer); autoTimer = undefined }
   if (autoRefresh.value > 0 && !follow.value && cur.value) {
-    autoTimer = window.setInterval(() => { load() }, autoRefresh.value * 1000)
+    // 已向前翻页时**不刷新**：历史不会变，而按最新视图重取会把翻出来的内容
+    // 替换回单窗口（用户看到"翻的页白翻了"）。想看最新就点「刷新」。
+    autoTimer = window.setInterval(() => { if (!olderUntil.value) void load() }, autoRefresh.value * 1000)
   }
 }
 
@@ -366,7 +439,7 @@ const canView = computed(() => auth.enabled(CAP.LOGS_READ, 'log.view'))
         <option v-for="o in SINCE_PRESETS" :key="o.k" :value="o.k">{{ o.label }}</option>
       </select>
       <input v-model="grep" class="ctl grep" placeholder="过滤（普通文本，非正则）" @keyup.enter="follow ? openStream() : load()" />
-      <select v-model.number="count" class="ctl" :disabled="follow" @change="load">
+      <select v-model.number="count" class="ctl" :disabled="follow" @change="load()">
         <option :value="100">100 行</option>
         <option :value="500">500 行</option>
         <option :value="2000">2000 行（上限）</option>
@@ -389,11 +462,22 @@ const canView = computed(() => auth.enabled(CAP.LOGS_READ, 'log.view'))
           <Icon name="bolt" :size="15" /> {{ follow ? '停止跟随' : '实时跟随' }}
         </button>
         <RefreshBtn :disabled="!canView || follow"
-          :title="!canView ? '无 log.view 权限' : (follow ? '实时跟随中无需手动刷新' : '')" @click="load" />
+          :title="!canView ? '无 log.view 权限' : (follow ? '实时跟随中无需手动刷新' : '')" @click="load()" />
+        <!-- 向前翻：以当前最早一条为界再取一批（见 loadOlder 注释）。上限不放大是因为
+             2000 行是服务端的内存保护——靠游标翻页在同样内存下能看到任意早。 -->
+        <button class="btn-ghost" :disabled="!canView || follow || !cur || atUnix != null ||
+          !lines.length || loadingOlder || noMoreOlder"
+          :title="atUnix != null ? '已定位到历史时间点，请先清除定位'
+            : follow ? '实时跟随中不支持向前翻'
+            : noMoreOlder ? '已到该日志源的最早记录（或 journald 保留期起点）'
+            : '向前再取最多 2000 行（以当前最早一条为界）'"
+          @click="loadOlder">
+          <Icon name="chevron" :size="15" /> {{ loadingOlder ? '加载中…' : '加载更早' }}
+        </button>
         <button class="btn-ghost" :class="{ active: showStats }" :disabled="!canView || follow || !cur || atUnix != null" :title="atUnix != null ? '历史时间点下不提供统计' : '聚合统计：level 分布 + 时间直方图 + 高频模式（最多扫 2000 行，随当前筛选）'" @click="toggleStats">
           <Icon name="chart" :size="15" /> 统计
         </button>
-        <button class="btn-ghost" :disabled="!canView || follow || !cur || atUnix != null" :title="atUnix != null ? '历史时间点下不提供下载' : '按当前过滤条件下载（上限 10000 行 / 8MB）'" @click="downloadLog">
+        <button class="btn-ghost" :disabled="!canView || follow || !cur || atUnix != null" :title="atUnix != null ? '历史时间点下不提供下载' : '按当前过滤条件下载（最多 10000 行 / 8MB，与视图行数无关）'" @click="downloadLog">
           <Icon name="download" :size="15" /> 下载
         </button>
         <button class="btn-ghost" :disabled="!canView || follow || !cur" :title="copyDone ? '已复制当前可见文本' : '复制当前过滤后的可见文本'" @click="copyView">
@@ -407,12 +491,21 @@ const canView = computed(() => auth.enabled(CAP.LOGS_READ, 'log.view'))
       :reason="auth.capabilities[CAP.LOGS_READ]?.reason ?? undefined" />
 
     <template v-else>
-      <p v-if="error" class="err" role="alert">{{ error }}<button class="btn-ghost btn-sm err-retry" type="button" @click="load">重试</button></p>
+      <p v-if="error" class="err" role="alert">{{ error }}<button class="btn-ghost btn-sm err-retry" type="button" @click="load()">重试</button></p>
       <p v-if="atUnix" class="note" role="status">
         已定位到 {{ fmtDateTime(atUnix) }} 前后 5 分钟的日志（来自主机监控曲线）。
         <button class="link-btn" type="button" @click="clearAt">返回全部时间</button>
       </p>
-      <p v-if="capped" class="warn">已达服务端上限（单次最多 2000 行）</p>
+      <p v-if="capped" class="warn">
+        已达单次读取上限（2000 行）——日志早于第一条的仍在服务器上，点上方「加载更早」继续往前翻。
+      </p>
+      <p v-if="olderUntil && lines.length" class="note">
+        已向前翻页 · 当前最早一条 {{ fmtDateTimeSec(lines[0].ts) }}
+        <span v-if="lines.length >= OLDER_KEEP_MAX" class="dim">
+          （列表已保留 {{ OLDER_KEEP_MAX }} 行上限，继续向前翻会丢弃较新部分；刷新即回到最新视图）
+        </span>
+      </p>
+      <p v-if="noMoreOlder" class="note">已到该日志源的最早记录（或 journald 保留期起点），没有更早的内容了。</p>
       <p v-if="follow" class="live"><span class="dot live-dot" /> 实时跟随中…（新行自动追加）</p>
 
       <section v-if="showStats" class="stats">
@@ -449,7 +542,7 @@ const canView = computed(() => auth.enabled(CAP.LOGS_READ, 'log.view'))
       </section>
 
       <pre ref="viewEl" class="view" :class="{ wrap: wrapLines }"><code v-for="d in display" :key="d.uid" :class="d.line.level?.toLowerCase()">
-<span class="ts">{{ fmtClock(d.line.ts) }}</span> {{ d.line.text }}<button v-if="d.repeat > 1 && d.collapsed" class="fold-badge" type="button" @click="toggleGroup(d.uid)" :title="`展开重复的 ${d.repeat} 行`">×{{ d.repeat }} 展开</button></code></pre>
+<span class="ts" :title="fmtDateTimeSec(d.line.ts)">{{ fmtLogStamp(d.line.ts) }}</span> {{ d.line.text }}<button v-if="d.repeat > 1 && d.collapsed" class="fold-badge" type="button" @click="toggleGroup(d.uid)" :title="`展开重复的 ${d.repeat} 行`">×{{ d.repeat }} 展开</button></code></pre>
       <EmptyState v-if="!lines.length && !error" :title="follow ? '等待新日志…' : '无匹配日志'" />
     </template>
   </div>
@@ -472,6 +565,9 @@ const canView = computed(() => auth.enabled(CAP.LOGS_READ, 'log.view'))
   font-size: var(--fs-12);
   line-height: 1.55;
 }
+/* 时间戳：月日 + 秒（MM-DD HH:MM:SS）——等宽数字避免每行抖动；
+   退到次要色，正文才是读日志时要看的。完整年份走 title。 */
+.ts { color: var(--c-text-dim); font-variant-numeric: tabular-nums; }
 /* 重复行折叠徽标：行内小按钮，点击铺开该段 */
 .fold-badge {
   margin-left: 8px;

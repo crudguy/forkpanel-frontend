@@ -112,7 +112,7 @@ const SUBTITLES: Record<string, string> = {
   apps: 'systemd 托管进程 · 自动反代站点',
   databases: '连接管理 · SQL 浏览 · 备份 / 恢复',
   files: '目录浏览 / 上传 / 整理',
-  logs: '字面量过滤 · 上限 2000 行 · 实时跟随',
+  logs: '字面量过滤 · 单次 2000 行 · 可向前翻页',
   'logs-audit': '关键操作审计 · 可筛选 / 导出 / 校验',
   firewall: '端口规则与 fail2ban 入侵防御',
   'firewall-baseline': '安全基线 · SSH 端口 · 会话与两步验证',
