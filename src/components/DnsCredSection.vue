@@ -205,14 +205,17 @@ defineExpose({ reload: load })
             :placeholder="isNew ? '粘贴 Cloudflare API Token' : '留空 = 保持原有 Token 不变'" />
           <span v-if="fieldErr" class="field-err" role="alert">{{ fieldErr }}</span>
         </label>
-        <label class="blk">
-          备注名（可选）
-          <input v-model="formLabel" type="text" placeholder="例如：主账号" />
-        </label>
-        <label class="blk">
-          默认 zone（可选）
-          <input v-model="formZone" type="text" placeholder="留空 = 按域名自动探测；填了 = 固定用该 zone" />
-        </label>
+        <!-- 两个短字段并成一行；Token 仍整行（它是唯一要粘长串的字段） -->
+        <div class="dc-row">
+          <label class="blk">
+            备注名（可选）
+            <input v-model="formLabel" type="text" placeholder="例如：主账号" />
+          </label>
+          <label class="blk">
+            默认 zone（可选）
+            <input v-model="formZone" type="text" placeholder="留空 = 按域名自动探测；填了 = 固定用该 zone" />
+          </label>
+        </div>
         <div class="modal-actions">
           <button class="btn-ghost" :disabled="!!busyProv" @click="cancelEdit">取消</button>
           <button class="btn-primary" :disabled="!canManage || !!busyProv" @click="save">保存</button>
@@ -248,5 +251,25 @@ defineExpose({ reload: load })
 .dc-mask code { font-size: var(--fs-12); color: var(--c-text-dim); }
 .dc-form { margin-top: 10px; padding: 12px; border: 1px solid var(--c-border); border-radius: var(--radius-xs); }
 .dc-form h4 { margin: 0 0 10px; font-size: var(--fs-13); }
+/* 字段块：字段名在上、控件满宽。本区块在**页面里**（不是弹窗），main.css 的
+   `.modal .blk` 打不到它——此前满宽只是 inline 排版碰巧的结果（input 是
+   width:100% 的行内块，放不下就换行）。显式定义后间距才可控。
+   与 `.row > label` / ManagementMode 的 .blk 同口径：flex 竖排 + 6px。 */
+.dc-form .blk {
+  display: flex; flex-direction: column; gap: 6px;
+  margin: 0 0 12px; font-size: var(--fs-13); color: var(--c-text-dim);
+}
+/* flex 的 gap 已给 6px，字段错误不再叠一个 margin-top（会变成 10px） */
+.dc-form .blk > .field-err { margin-top: 0; }
+/* 备注名 / 默认 zone 都是短文本，各占一整行会拉出整行空框：并成一行两列。
+   Token 不并——它是最长的一项，也是唯一需要粘长串的字段。 */
+.dc-form .dc-row {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 14px; margin: 0 0 12px;
+}
+.dc-form .dc-row > .blk { margin-bottom: 0; }
+@media (max-width: 720px) {
+  .dc-form .dc-row { grid-template-columns: minmax(0, 1fr); }
+}
 .dc-foot { padding-top: 4px; }
 </style>
