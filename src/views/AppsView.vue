@@ -747,12 +747,19 @@ onMounted(() => { void load(); void loadCatalog(); void loadSystemUsers() })
           <div ref="modalBody" class="modal-body" @scroll="onBodyScroll">
             <!-- ① 基础：这是什么应用、跑在哪个端口。关键三项集中在首屏。 -->
             <section class="sector" id="sec-basic">
-              <h4 class="sector-h">基础<small>名称 · 运行时 · 端口</small></h4>
+              <h4 class="sector-h">基础<small>名称 · 端口 · 运行时</small></h4>
               <label class="blk" :class="{ 'has-err': fieldErrs.name }" data-f="name">
                 <span class="blk-lb">名称<HintTip :text="nameHintText" label="名称说明" /></span>
                 <input v-model="form.name" :disabled="!!editing" placeholder="my-blog"
                   :aria-invalid="!!fieldErrs.name" @input="clearFieldErr('name')" />
                 <span v-if="fieldErrs.name" class="field-err">{{ fieldErrs.name }}</span>
+              </label>
+
+              <label class="blk" :class="{ 'has-err': fieldErrs.port }" data-f="port">
+                <span class="blk-lb">监听端口<HintTip :text="fieldHintMap[FIELD_LABELS.port]" label="监听端口说明" /></span>
+                <input v-model.number="form.port" type="number" min="1" max="65535" placeholder="3000"
+                  :aria-invalid="!!fieldErrs.port" @input="onPortInput" />
+                <span v-if="fieldErrs.port" class="field-err">{{ fieldErrs.port }}</span>
               </label>
 
               <label class="blk" :class="{ 'has-err': fieldErrs.runtime }" data-f="runtime">
@@ -769,20 +776,13 @@ onMounted(() => { void load(); void loadCatalog(); void loadSystemUsers() })
                 </span>
                 <span v-if="fieldErrs.runtime" class="field-err">{{ fieldErrs.runtime }}</span>
               </label>
-
-              <label class="blk" :class="{ 'has-err': fieldErrs.port }" data-f="port">
-                <span class="blk-lb">监听端口<HintTip :text="fieldHintMap[FIELD_LABELS.port]" label="监听端口说明" /></span>
-                <input v-model.number="form.port" type="number" min="1" max="65535" placeholder="3000"
-                  :aria-invalid="!!fieldErrs.port" @input="onPortInput" />
-                <span v-if="fieldErrs.port" class="field-err">{{ fieldErrs.port }}</span>
-              </label>
             </section>
 
             <!-- ② 进程配置：进程怎么起、以什么身份起、崩了要不要拉起来。 -->
             <section class="sector" id="sec-process">
-              <h4 class="sector-h">进程配置<small>工作目录 · 运行用户 · 启动命令</small></h4>
+              <h4 class="sector-h">进程配置<small>工作目录 · 启动命令 · 运行用户</small></h4>
 
-              <label class="blk" :class="{ 'has-err': fieldErrs.workdir }" data-f="workdir">
+              <label class="blk full" :class="{ 'has-err': fieldErrs.workdir }" data-f="workdir">
                 <span class="blk-lb">工作目录<HintTip :text="workdirHintText" label="工作目录说明" /></span>
                 <div class="dir-row">
                   <input v-model="form.workdir" placeholder="/opt/blog（绝对路径，须已存在）"
@@ -792,22 +792,6 @@ onMounted(() => { void load(); void loadCatalog(); void loadSystemUsers() })
                   </button>
                 </div>
                 <span v-if="fieldErrs.workdir" class="field-err">{{ fieldErrs.workdir }}</span>
-              </label>
-
-              <label class="blk" :class="{ 'has-err': fieldErrs.run_user }" data-f="run_user">
-                <span class="blk-lb">运行用户<HintTip :text="runUserHintText" label="运行用户说明" /></span>
-                <input v-model="form.runUser" placeholder="留空则自动分配 site-&lt;应用名&gt;" list="app-run-user-suggest"
-                  :aria-invalid="!!fieldErrs.run_user" @input="clearFieldErr('run_user')" />
-                <datalist id="app-run-user-suggest">
-                  <option v-for="u in systemUsers" :key="u.name" :value="u.name"
-                    :label="`${u.name} (uid ${u.uid})${u.login_allowed ? '' : ' · 禁止登录'}`" />
-                </datalist>
-                <span v-if="fieldErrs.run_user" class="field-err">{{ fieldErrs.run_user }}</span>
-              </label>
-
-              <label class="chk-row chk-inline">
-                <input id="app-restart" v-model="form.autoRestart" type="checkbox" />
-                <span>崩溃自动重启<HintTip text="systemd Restart=always：进程异常退出后由 systemd 自动拉起。" label="崩溃自动重启说明" /></span>
               </label>
 
               <label class="blk full" :class="{ 'has-err': fieldErrs.exec_start }" data-f="exec_start">
@@ -827,6 +811,22 @@ onMounted(() => { void load(); void loadCatalog(); void loadSystemUsers() })
                   已保留原有启动命令，请确认它与当前运行时匹配。
                 </span>
                 <span v-if="fieldErrs.exec_start" class="field-err">{{ fieldErrs.exec_start }}</span>
+              </label>
+
+              <label class="blk" :class="{ 'has-err': fieldErrs.run_user }" data-f="run_user">
+                <span class="blk-lb">运行用户<HintTip :text="runUserHintText" label="运行用户说明" /></span>
+                <input v-model="form.runUser" placeholder="留空则自动分配 site-&lt;应用名&gt;" list="app-run-user-suggest"
+                  :aria-invalid="!!fieldErrs.run_user" @input="clearFieldErr('run_user')" />
+                <datalist id="app-run-user-suggest">
+                  <option v-for="u in systemUsers" :key="u.name" :value="u.name"
+                    :label="`${u.name} (uid ${u.uid})${u.login_allowed ? '' : ' · 禁止登录'}`" />
+                </datalist>
+                <span v-if="fieldErrs.run_user" class="field-err">{{ fieldErrs.run_user }}</span>
+              </label>
+
+              <label class="chk-row chk-inline">
+                <input id="app-restart" v-model="form.autoRestart" type="checkbox" />
+                <span>崩溃自动重启<HintTip text="systemd Restart=always：进程异常退出后由 systemd 自动拉起。" label="崩溃自动重启说明" /></span>
               </label>
             </section>
 
@@ -1010,10 +1010,14 @@ onMounted(() => { void load(); void loadCatalog(); void loadSystemUsers() })
 .app-modal .modal-body .sector { max-width: 900px; margin: 0 auto 22px;
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
   column-gap: 18px; row-gap: 14px; align-items: start; }
-/* 基础段三列：名称 / 运行时按内容自适应（运行时略宽，容得下「系统包未装」
-   这条警告不折行），监听端口列 = 88px 标签 + 约 100px 数字框。 */
+/* 基础段两列：名称（自适应）/ 监听端口（88px 标签 + 约 100px 数字框）；
+   运行时另起一行（跨两列但限宽 420，不用把 select 拉成整行）。 */
 .app-modal .modal-body .sector#sec-basic {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) 200px;
+  grid-template-columns: minmax(0, 1fr) 200px;
+}
+.app-modal .modal-body .sector#sec-basic > [data-f="runtime"] {
+  grid-column: 1 / -1;
+  max-width: 420px;
 }
 /* 短字段旁的勾选行占同行右列：运行用户只有 site-xxx 这么长，
    让它独占一行、右边留白 430px 是纯浪费。底对齐后再留 9px，
@@ -1021,10 +1025,10 @@ onMounted(() => { void load(); void loadCatalog(); void loadSystemUsers() })
 .app-modal .modal-body .sector > .chk-row.chk-inline {
   grid-column: auto; align-self: end; margin: 0 0 9px; white-space: nowrap;
 }
-/* 进程配置：工作目录（带浏览按钮，吃掉剩余宽）/ 运行用户（240px = 88px 标签
-   + 约 140px 账号框）/ 崩溃自动重启（按内容宽）。启动命令仍 .full 跨整行。 */
+/* 进程配置：工作目录与启动命令各占整行（.full）；运行用户 340px 与它右侧的
+   「崩溃自动重启」同处最后一行，第 3 列留空吸收剩余宽度。 */
 .app-modal .modal-body .sector#sec-process {
-  grid-template-columns: minmax(0, 1fr) 240px max-content;
+  grid-template-columns: 340px max-content 1fr;
 }
 /* 网站托管：域名（可能多个，吃剩余宽）+ 托管勾选（按内容宽） */
 .app-modal .modal-body .sector#sec-hosting {
@@ -1070,20 +1074,6 @@ onMounted(() => { void load(); void loadCatalog(); void loadSystemUsers() })
   font-size: var(--fs-14); font-weight: 700; }
 .app-modal .modal-body .sector-h small { margin-left: 8px; font-size: var(--fs-12);
   font-weight: 400; color: var(--c-text-dim); }
-/* 中等宽度（笔记本 900~1000）：标签左置后三列会把名称/运行用户压到 100px 级，
-   这两段各退一档——基础段端口换行、进程段勾选换行，工作目录保住 200px+ 路径宽。 */
-@media (max-width: 1000px) {
-  .app-modal .modal-body .sector#sec-basic {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  }
-  .app-modal .modal-body .sector#sec-basic > [data-f="port"] { max-width: 240px; }
-  .app-modal .modal-body .sector#sec-process {
-    grid-template-columns: minmax(0, 1fr) 240px;
-  }
-  .app-modal .modal-body .sector#sec-process > .chk-inline {
-    grid-column: 1 / -1; align-self: start; margin: 0;
-  }
-}
 /* 窄窗（横向空间被 rail 吃掉）与矮窗（纵向双层滚动路径太长）：rail 转顶部横向页签 */
 @media (max-width: 720px), (max-height: 600px) {
   .modal.wide.app-modal > .modal-mid { flex-direction: column; }
