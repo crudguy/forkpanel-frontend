@@ -563,50 +563,60 @@ async function deleteTemplate() {
         </p>
 
         <div class="cron-fields">
-          <label :class="{ 'has-err': !!createErrs.name || !!nameWarn }">名称<input ref="nameInput" v-model="form.name" placeholder="backup-db"
-            :aria-invalid="!!createErrs.name || !!nameWarn" aria-describedby="cron-name-hint"
-            @input="delete createErrs.name" />
-            <span v-if="nameWarn" id="cron-name-hint" class="field-err">{{ nameWarn }}</span>
-            <span v-else-if="createErrs.name" class="field-err" role="alert">{{ createErrs.name }}</span>
-          </label>
-          <label :class="{ 'has-err': !!createErrs.command }">命令<input v-model="form.command" placeholder="/usr/local/bin/backup.sh"
-            :aria-invalid="!!createErrs.command" @input="delete createErrs.command" />
-            <span v-if="createErrs.command" class="field-err" role="alert">{{ createErrs.command }}</span>
-          </label>
-          <label>执行用户<input v-model="form.user" placeholder="root" /></label>
-          <label :class="{ 'has-err': !!createErrs.timeout }">超时(秒)<input v-model.number="form.timeout_sec" type="number" min="1" max="604800"
-            :aria-invalid="!!createErrs.timeout" @input="delete createErrs.timeout" />
-            <span v-if="createErrs.timeout" class="field-err" role="alert">{{ createErrs.timeout }}</span>
-          </label>
-          <label>Webhook URL
-            <span class="webhook-url-field">
-              <input v-model="form.webhook_url" placeholder="留空 = 不回调" :disabled="webhookBusy" />
-              <button class="btn-ghost webhook-test-btn" type="button" title="测试连通性"
-                :disabled="!canManage || !form.webhook_url.trim() || webhookBusy"
-                @click.stop="testWebhook">
-                {{ webhookBusy ? '测试中…' : '测试' }}
-              </button>
-            </span>
-          </label>
-          <label class="enable-field">
-            <span>启用</span>
-            <span class="switch-wrap"><span class="switch"><input type="checkbox" v-model="form.enabled" /><i /></span></span>
-          </label>
-          <label>并发上限
-            <select v-model.number="form.max_overlap" aria-label="并发上限">
-              <option :value="1">1 · 互斥（防重入）</option>
-              <option :value="0">0 · 不限制</option>
-            </select>
-          </label>
-          <fieldset class="webhook-events">
-            <legend>Webhook 事件</legend>
-            <label v-for="e in WEBHOOK_EVENTS" :key="e">
-              <input type="checkbox" :checked="form.webhook_events.includes(e)"
-                :disabled="!form.webhook_url.trim()" @change="form.webhook_events = toggleEvent(form.webhook_events, e)" />
-              {{ e }}
+          <!-- 两行：第一行基础信息、第二行回调与频率。九列挤一行的老布局在 1440 档
+               总和 1138px > 容器 1114px（页面横向溢出 79px），且 Webhook 事件列只剩
+               160px，failure 被挤到第二行。 -->
+          <div class="cron-row r1">
+            <label :class="{ 'has-err': !!createErrs.name || !!nameWarn }">名称
+              <input ref="nameInput" v-model="form.name" placeholder="backup-db"
+              :aria-invalid="!!createErrs.name || !!nameWarn" aria-describedby="cron-name-hint"
+              @input="delete createErrs.name" />
+              <span v-if="nameWarn" id="cron-name-hint" class="field-err">{{ nameWarn }}</span>
+              <span v-else-if="createErrs.name" class="field-err" role="alert">{{ createErrs.name }}</span>
             </label>
-          </fieldset>
-          <CronScheduleBar v-model="form.expr" :disabled="createBusy" />
+            <label :class="{ 'has-err': !!createErrs.command }">命令
+              <input v-model="form.command" placeholder="/usr/local/bin/backup.sh"
+              :aria-invalid="!!createErrs.command" @input="delete createErrs.command" />
+              <span v-if="createErrs.command" class="field-err" role="alert">{{ createErrs.command }}</span>
+            </label>
+            <label>执行用户<input v-model="form.user" placeholder="root" /></label>
+            <label :class="{ 'has-err': !!createErrs.timeout }">超时(秒)
+              <input v-model.number="form.timeout_sec" type="number" min="1" max="604800"
+              :aria-invalid="!!createErrs.timeout" @input="delete createErrs.timeout" />
+              <span v-if="createErrs.timeout" class="field-err" role="alert">{{ createErrs.timeout }}</span>
+            </label>
+            <label>并发上限
+              <select v-model.number="form.max_overlap" aria-label="并发上限">
+                <option :value="1">1 · 互斥（防重入）</option>
+                <option :value="0">0 · 不限制</option>
+              </select>
+            </label>
+          </div>
+          <div class="cron-row r2">
+            <label>Webhook URL
+              <span class="webhook-url-field">
+                <input v-model="form.webhook_url" placeholder="留空 = 不回调" :disabled="webhookBusy" />
+                <button class="btn-ghost webhook-test-btn" type="button" title="测试连通性"
+                  :disabled="!canManage || !form.webhook_url.trim() || webhookBusy"
+                  @click.stop="testWebhook">
+                  {{ webhookBusy ? '测试中…' : '测试' }}
+                </button>
+              </span>
+            </label>
+            <label class="enable-field">
+              <span>启用</span>
+              <span class="switch-wrap"><span class="switch"><input type="checkbox" v-model="form.enabled" /><i /></span></span>
+            </label>
+            <fieldset class="webhook-events">
+              <legend>Webhook 事件</legend>
+              <label v-for="e in WEBHOOK_EVENTS" :key="e">
+                <input type="checkbox" :checked="form.webhook_events.includes(e)"
+                  :disabled="!form.webhook_url.trim()" @change="form.webhook_events = toggleEvent(form.webhook_events, e)" />
+                {{ e }}
+              </label>
+            </fieldset>
+            <CronScheduleBar v-model="form.expr" :disabled="createBusy" />
+          </div>
           <!-- 表达式输入由子组件承载，错误挂在它正下方 -->
           <span v-if="createErrs.expr" class="field-err" role="alert" style="margin-top: -6px">{{ createErrs.expr }}</span>
           <div class="cron-actions">
@@ -937,10 +947,15 @@ async function deleteTemplate() {
    此前卡片实测 792px，把列表推到 y=934（首屏完全看不到任务）；目标压到 450px 内。 */
 .cron-create { margin-bottom: 12px; }
 .cron-create .sec-head { margin-bottom: 12px; }
-/* 九列铺满卡片整行：启用/并发占固定窄列，执行频率末列权重最高（保证 1440 档下拉+时间单行）。 */
-.cron-fields { display: grid;
-  grid-template-columns: minmax(110px, 0.9fr) minmax(180px, 1.9fr) 70px 80px minmax(160px, 1.3fr) 68px 120px 160px minmax(190px, 2.05fr);
-  gap: 10px 12px; }
+/* 字段分两行（基础信息 / 回调与频率）。老版把 9 个字段挤成一行网格：
+   固定列总和 1138px 已超 1440 档容器 1114px（实测页面横溢 79px），且 Webhook 事件
+   只有 160px，三个勾选框（实测 46+66+56 + 间距 ≈ 176px）放不下一行，failure 掉第二行。 */
+.cron-fields { display: flex; flex-direction: column; gap: 10px; }
+.cron-row { display: grid; gap: 10px 12px; }
+/* 基础行：命令是唯一弹性列（长串命令要能读全），其余按控件实宽给固定值 */
+.cron-row.r1 { grid-template-columns: minmax(120px, 0.8fr) minmax(220px, 3fr) 76px 88px 172px; }
+/* 回调行：URL 与执行频率弹性；事件列 200px 保证 start/success/failure 同一行 */
+.cron-row.r2 { grid-template-columns: minmax(240px, 2.4fr) 76px 200px minmax(196px, 1.8fr); }
 .cron-fields label { display: flex; flex-direction: column; gap: 4px; min-width: 0;
   font-size: var(--fs-12); color: var(--c-text-dim); }
 /* 开关是 checkbox，不能套用普通输入框的 100% 宽 / 42px 高。 */
@@ -951,10 +966,10 @@ async function deleteTemplate() {
    横排会少一行字段名，且开关中心比同行输入框中心高约 11px。 */
 .cron-fields .enable-field .switch-wrap { height: 42px; display: inline-flex; align-items: center; }
 /* 执行频率作为末列与其余字段同排；组件自带 margin 由网格 gap 取代。 */
-.cron-fields > .cron-sched { margin-bottom: 0; }
+.cron-fields .cron-sched { margin-bottom: 0; }
 /* 创建/预览按钮固定落到字段下一行并左对齐。 */
 .cron-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
-  grid-column: 1 / -1; justify-self: start; margin-top: 0; }
+  align-self: flex-start; margin-top: 0; }
 .preview-tip { margin-top: 8px; }
 /* Webhook 测试按钮直接附着在上方 Webhook URL 输入框右侧，测的就是本任务要回调的地址；
    不再单独占一行、也不再让用户填第二遍地址。输入框吃掉剩余宽度，按钮与输入框同高。 */
@@ -967,7 +982,7 @@ async function deleteTemplate() {
   font-size: var(--fs-12); color: var(--c-text-dim); }
 .webhook-events legend { padding: 0 0 4px; }
 .webhook-events label { display: inline-flex; flex-direction: row; align-items: center; gap: 3px;
-  height: 42px; margin-right: 8px; white-space: nowrap; cursor: pointer; }
+  height: 42px; margin-right: 4px; white-space: nowrap; cursor: pointer; }
 .webhook-events input[type='checkbox'] { width: auto; height: auto; flex: none; }
 .edit-events { margin-top: 10px; }
 .edit-events label { height: 38px; margin-right: 16px; }
@@ -991,19 +1006,22 @@ col.w-cjacts { width: 252px; }
   text-overflow: ellipsis; white-space: nowrap; vertical-align: middle; }
 /* 窄屏依次收掉次要列，把宽度让给命令（比把每列都压到读不出强）。 */
 @media (max-width: 1360px) {
-  /* 中等宽度：九列继续铺满整行，短字段再收紧一档 */
-  .cron-fields { grid-template-columns: minmax(100px, 0.9fr) minmax(160px, 1.9fr) 64px 74px minmax(140px, 1.3fr) 62px 112px 148px minmax(170px, 2.05fr); }
+  /* 中等宽度：两行都仍放得下（r1 ≈ 632px / r2 ≈ 732px），固定列再收一档 */
+  .cron-row.r1 { grid-template-columns: minmax(110px, 0.8fr) minmax(200px, 3fr) 72px 84px 166px; }
+  .cron-row.r2 { grid-template-columns: minmax(220px, 2.4fr) 72px 200px minmax(180px, 1.8fr); }
 }
 @media (max-width: 1280px) {
   /* col 必须真正移除；只设 width:0 仍占一列，会让后面的 th/td 整体错位一列 */
   col.w-cjuser, th.col-opt, td.col-opt { display: none; }
 }
 @media (max-width: 1240px) {
-  .cron-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  /* ⚠ 必须带 .r1/.r2：基础与 1360 档写的是 .cron-row.r1/.r2（0,2,0），
+     只写 .cron-row（0,1,0）会被压掉，窄屏仍按 5/4 列排（实测 1024 下事件列仍折行）。 */
+  .cron-row.r1, .cron-row.r2 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (max-width: 1100px) {
   col.w-cjnext, th.col-next, td.col-next { display: none; }
-  .cron-fields { grid-template-columns: minmax(0, 480px); }
+  .cron-row.r1, .cron-row.r2 { grid-template-columns: minmax(0, 480px); }
 }
 /* 提交执行后的「去任务中心」链接：与提示文案同基线、主色可点 */
 .note-link { margin-left: 10px; color: var(--c-primary); font-weight: 600; text-decoration: none; }
