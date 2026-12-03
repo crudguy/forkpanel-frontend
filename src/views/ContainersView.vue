@@ -151,6 +151,14 @@ const supported = computed(() => auth.supported(CAP.CONTAINER_MANAGE))
 const canManage = computed(() => auth.enabled(CAP.CONTAINER_MANAGE, 'container.manage'))
 /** 日志是读操作：有 container.view 即可查看，不需要 container.manage。 */
 const canViewLogs = computed(() => auth.can('container.view'))
+/** 进容器（docker exec）：终端能力 + daemon 可达 + **system.manage**。
+ *  ⚠ 刻意不用 container.manage：容器内是 root，而 docker socket 本身等价宿主 root，
+ *  后端就是按 SYSTEM_MANAGE 放行的（见 routes/containers.rs 的 exec_ws 文档），
+ *  前端若按 container.manage 置灰，会把 operator 引到一个必然 403 的按钮上。 */
+const canExec = computed(() =>
+  auth.supported(CAP.TERMINAL_MANAGE)
+  && auth.supported(CAP.CONTAINER_MANAGE)
+  && auth.can('system.manage'))
 /** 不可用原因机器码（来自能力位 reason）。菜单常亮，进入后据此分流展示。 */
 const unavailableReason = computed(() => auth.capabilities[CAP.CONTAINER_MANAGE]?.reason ?? undefined)
 /** 修复动作需要的权限点（启动/重启服务用 service.manage，加组用 container.manage）。 */
@@ -341,7 +349,8 @@ watch(() => route.query.tab, (v) => {
            独立于下面的 v-if 链：它们不以各自的数组长度为条件，0 数据时也要能看到
            「常用镜像」入口与空态说明。 -->
       <ContainersTab v-if="tab === 'containers'" :active="tab === 'containers'"
-        :can-manage="canManage" :can-view-logs="canViewLogs" :supported="supported" />
+        :can-manage="canManage" :can-view-logs="canViewLogs" :supported="supported"
+        :can-exec="canExec" />
       <ImagesTab v-if="tab === 'images'" :active="tab === 'images'" :can-manage="canManage" />
       <StatsTab v-if="tab === 'stats'" :active="tab === 'stats'" />
       <NetworksTab v-if="tab === 'networks'" :active="tab === 'networks'" />

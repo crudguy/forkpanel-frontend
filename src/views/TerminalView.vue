@@ -32,6 +32,7 @@ import {
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import '@xterm/xterm/css/xterm.css'
+import { XTERM_FONT_FAMILY, termTheme, wsUrlFor } from '@/composables/terminalTheme'
 import { useAuthStore } from '@/stores/auth'
 import { CAP } from '@/api/types'
 import EmptyState from '@/components/EmptyState.vue'
@@ -119,22 +120,9 @@ function bindPane(id: string, el: Element | ComponentPublicInstance | null | und
   } else panes.delete(id)
 }
 
-/** 按当前页面地址构造同源 WS URL（dev 经 Vite /api 代理；prod 同主机）。 */
+/** 内置终端的 WS 地址（同源，dev 经 Vite /api 代理）。配色与字体见 terminalTheme.ts。 */
 function wsUrl(): string {
-  const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
-  return `${proto}//${window.location.host}/api/v1/terminal`
-}
-
-/** xterm 的配色取自 main.css 的 --term-* token（终端恒深色，不随明暗主题切换）。
-    读不到 token 时退回同一组值，保证「容器底色」与「终端画布色」不会错位。 */
-function termTheme() {
-  const cs = getComputedStyle(document.documentElement)
-  const pick = (name: string, fallback: string) => cs.getPropertyValue(name).trim() || fallback
-  return {
-    background: pick('--term-bg', '#0d1117'),
-    foreground: pick('--term-fg', '#e6edf3'),
-    cursor: pick('--term-fg', '#e6edf3'),
-  }
+  return wsUrlFor('/api/v1/terminal')
 }
 
 /** 为该标签建好 xterm 实例并挂进它自己的容器（幂等）。容器必须在 DOM 里——故新标签须先 nextTick。 */
@@ -144,7 +132,7 @@ function ensureTerm(id: string): TermSession | null {
   const el = panes.get(id)
   if (!el) return null
   const term = new Terminal({
-    fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
+    fontFamily: XTERM_FONT_FAMILY,
     fontSize: 13,
     cursorBlink: true,
     theme: termTheme(),

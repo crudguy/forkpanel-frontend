@@ -285,6 +285,10 @@ export const API = {
     start: (id: string) => `/api/v1/containers/${id}/start`,
     stop: (id: string) => `/api/v1/containers/${id}/stop`,
     restart: (id: string) => `/api/v1/containers/${id}/restart`,
+    /** 进入容器（`docker exec -i -t`，WebSocket 升级 101）。帧协议同 `/api/v1/terminal`。
+     *  权限口径是 **system.manage + 二次提权**（docker socket 等价宿主 root），
+     *  不是 container.manage —— 见 openapi 该端点的 description。 */
+    exec: (id: string) => `/api/v1/containers/${id}/exec`,
     remove: (id: string, force = false) => `/api/v1/containers/${id}${force ? '?force=true' : ''}`,
     /** 读取容器当前资源限制（`docker inspect` 的 HostConfig 子集），供编辑弹窗预填。
      *  GET 读，需 container.view；`null` 表示未设上限（不是 0）。 */

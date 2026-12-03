@@ -15,6 +15,7 @@ import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import CreateContainerDialog from '@/components/CreateContainerDialog.vue'
 import EditContainerDialog from '@/components/EditContainerDialog.vue'
 import ContainerLogsDialog from '@/components/ContainerLogsDialog.vue'
+import ContainerExecDialog from '@/components/containers/ContainerExecDialog.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import RiskBanner from '@/components/RiskBanner.vue'
 import Icon from '@/components/Icon.vue'
@@ -53,6 +54,9 @@ const props = defineProps<{
   canViewLogs: boolean
   /** 能力位（daemon 是否可用），刷新按钮的可用性 */
   supported: boolean
+  /** 可进容器（docker exec）：system.manage + terminal.manage 能力位。
+   *  真正的准入（二次提权/只读/同源）在后端，这里只决定按钮是否可点与提示文案。 */
+  canExec: boolean
 }>()
 
 const containers = ref<Container[]>([])
@@ -116,6 +120,9 @@ const delDetail = computed(() => {
 // ── 日志 ──
 const logsTarget = ref<Container | null>(null)
 const logsOpen = ref(false)
+/** 容器终端（docker exec）：与日志弹窗同一套 target/open 模式 */
+const execTarget = ref<Container | null>(null)
+const execOpen = ref(false)
 
 // ── 创建 ──
 const createOpen = ref(false)
@@ -216,8 +223,11 @@ async function saveRemark(c: Container, v: string) {
       {{ error }}<button class="btn-ghost btn-sm err-retry" type="button" @click="load()">重试</button>
     </p>
 
-    <RiskBanner level="info"
-      text="进入容器执行命令（docker exec）未接入面板，请到「终端」页用 docker CLI 操作。" />
+    <!-- 进容器已接入（行内「终端」按钮）——这条只在**当前账号不可用**时出现，
+         解释原因与获得方式；有权限且有终端能力时不再占用首屏。 -->
+    <RiskBanner v-if="!canExec" level="info"
+      :text="'进入容器执行命令（docker exec）需要 system.manage 权限与顶栏「管理模式」二次验证；' +
+        '当前账号可在「终端」页用 docker CLI 执行。'" />
 
     <div v-if="loading && !containers.length" class="skeleton shimmer box" />
     <div v-else-if="containers.length" class="card flush toolbar-card">
@@ -299,6 +309,14 @@ async function saveRemark(c: Container, v: string) {
                   @click="logsTarget = c; logsOpen = true">
                   <Icon name="file" :size="13" /><span class="btn-label">日志</span>
                 </button>
+                <button class="btn-ghost btn-sm" aria-label="终端"
+                  :disabled="!canExec || isActing(c.id) || c.state !== 'running'"
+                  :title="!canExec
+                    ? '需要 system.manage 权限与「管理模式」提权'
+                    : (c.state !== 'running' ? '容器未运行，先启动再进入' : '进入容器执行命令（docker exec）')"
+                  @click="execTarget = c; execOpen = true">
+                  <Icon name="terminal" :size="13" /><span class="btn-label">终端</span>
+                </button>
                 <button class="btn-ghost btn-sm danger" aria-label="删除" :disabled="!canManage || isActing(c.id) || !removable(c)"
                   :title="removable(c) ? '' : '正在重启中'" @click="delTarget = c; delForce = false">
                   <Icon name="trash" :size="13" /><span class="btn-label">删除</span>
@@ -334,6 +352,9 @@ async function saveRemark(c: Container, v: string) {
 
     <ContainerLogsDialog :open="logsOpen" :container-id="logsTarget?.id ?? ''" :container-name="logsTarget?.name ?? ''"
       @close="logsOpen = false" />
+
+    <ContainerExecDialog :open="execOpen" :container-id="execTarget?.id ?? ''"
+      :container-name="execTarget?.name ?? ''" @close="execOpen = false" />
   </div>
 </template>
 
@@ -373,7 +394,7 @@ td.state-cell > .badge { flex: 0 0 auto; }
    ⚠ 可访问名称靠 aria-label（模板里恒给）：按钮 title 是「可操作时为空」的条件
      表达式，图标化后只靠 title 会出现无名按钮。
    ⚠ 超宽屏（≥1767）才恢复文字，那里镜像列还有 ≥148px。 */
-col.w-acts { width: 230px; }
+col.w-acts { width: 262px; }
 .acts .btn-label { display: none; }
 .acts .btn-sm { padding: 4px 7px; }
 /* 图标化后按钮之间没有任何间距（实测相邻按钮 gap 全为 0）：模板里按钮间的换行空白
@@ -381,7 +402,7 @@ col.w-acts { width: 230px; }
    靠相邻兄弟选择器补 6px，不加在 td 上（td 改 flex 会脱离表格布局）。 */
 .acts .btn-sm + .btn-sm { margin-left: 6px; }
 @media (min-width: 1767px) {
-  col.w-acts { width: 470px; }
+  col.w-acts { width: 500px; }
   .acts .btn-label { display: inline; }
   .acts .btn-sm { padding: 4px 10px; }
 }
@@ -400,7 +421,7 @@ col.w-acts { width: 230px; }
   col.w-state { width: 12%; }
   col.w-ports { width: 10%; }
   col.w-id { width: 7%; }
-  col.w-acts { width: 216px; }
+  col.w-acts { width: 250px; }
   .acts { padding-left: 8px; padding-right: 8px; }
   .acts .btn-sm + .btn-sm { margin-left: 4px; }
 }

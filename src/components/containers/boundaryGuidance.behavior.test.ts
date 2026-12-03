@@ -32,8 +32,10 @@ const ROUTES = {
 
 const cases = [
   {
+    // 进容器已接入（行内「终端」按钮）：这条 banner 现在只在**当前账号不可用**时出现，
+    // 解释需要什么权限、以及没有权限时还能怎么干。canExec=false 即"只读账号"场景。
     name: 'ContainersTab', component: ContainersTab,
-    props: { active: true, canManage: true, canViewLogs: true, supported: true },
+    props: { active: true, canManage: true, canViewLogs: true, supported: true, canExec: false },
     keyword: 'docker exec',
   },
   { name: 'NetworksTab', component: NetworksTab, props: { active: true }, keyword: '创建 / 删除网络' },
@@ -54,8 +56,21 @@ describe('容器 Tab：空环境里也必须看得到边界引导', () => {
         .toBeGreaterThan(0)
       const text = banners.map((b) => b.textContent ?? '').join('\n')
       expect(text, `banner 文案须点明「${c.keyword}」`).toContain(c.keyword)
-      expect(text, '只说"不行"没用，须给出可执行下一步').toMatch(/docker CLI|终端/)
+      expect(text, '只说"不行"没用，须给出可执行下一步').toMatch(/docker CLI|终端|管理模式/)
       m.fake.assertClean()
     })
   }
+
+  // 反向：有权限时不该再挂着这条"未接入/不可用"的说明——否则功能明明有了，
+  // 首屏还在告诉用户"你不能用"（本项目典型的信息与实现漂移）。
+  it('ContainersTab 在 canExec=true 时不再渲染该 banner', async () => {
+    m = await mountView({
+      component: ContainersTab,
+      props: { active: true, canManage: true, canViewLogs: true, supported: true, canExec: true },
+      routes: ROUTES,
+    })
+    const texts = [...m.host.querySelectorAll('.risk')].map((b) => b.textContent ?? '').join('\n')
+    expect(texts).not.toContain('docker exec')
+    m.fake.assertClean()
+  })
 })
