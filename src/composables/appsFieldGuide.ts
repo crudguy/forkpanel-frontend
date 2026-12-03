@@ -105,7 +105,7 @@ export function runtimeFieldHints(key: string): FieldHint[] {
 export const COMMON_FIELD_HINTS: FieldHint[] = [
   { field: FIELD_LABELS.name, what: '小写字母、数字、连字符，如 my-blog；同时用作服务名和默认运行用户' },
   { field: FIELD_LABELS.runUser, what: '留空则由面板建名为 site-my-blog 的账号（禁止登录）；手填须是本机已有账号' },
-  { field: FIELD_LABELS.domains, what: '留空 = 不建站，仅 127.0.0.1:<端口> 本机访问；填了才自动建反代站点，如 blog.example.com（须已解析到本机并放行 80/443）' },
+  { field: FIELD_LABELS.domains, what: '只写主机名（不要带 :端口 或 http://）；留空 = 不建站，仅 127.0.0.1:<端口> 本机访问；填了才自动建反代站点，如 blog.example.com（须已解析到本机并放行 80/443）' },
 ]
 
 /** 把两组指引拼起来，供模板一次渲染。空运行时返回空数组。 */

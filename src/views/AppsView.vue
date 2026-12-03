@@ -473,6 +473,12 @@ async function save() {
     if (!form.value.runtime) errs.runtime = '请选择运行时'
     if (!form.value.workdir.trim()) errs.workdir = '工作目录不能为空'
     else if (!form.value.workdir.trim().startsWith('/')) errs.workdir = '工作目录须为绝对路径'
+    // 域名只接受主机名：带 :端口 / http:// 的写法会被后端 400（server_name 接不住），
+    // 且用户真实意图往往是「改反代端口」——那由「监听端口」字段决定，这里就近说清。
+    const badDomain = domains.find(d => d.includes(':') || d.includes('/'))
+    if (badDomain) {
+      errs.domains = `只填主机名：「${badDomain}」不要带端口或 http://（对外端口由上面的「监听端口」决定）`
+    }
     const exec = form.value.execStart.trim()
     if (!exec) errs.exec_start = '启动命令不能为空'
     else if (exec.split(/\s+/)[0].includes('/') && !exec.startsWith('/')) {

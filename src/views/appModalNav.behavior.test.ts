@@ -124,6 +124,29 @@ describe('新建应用弹窗的分区导航', () => {
     expect(items[1].classList.contains('has-err')).toBe(true)
   })
 
+  it('域名带端口 / 协议时本地就拦下，不发请求', async () => {
+    m = await mountView({ component: AppsView, routes: ROUTES, perms: PERMS })
+    const modal = await openModal()
+    const set = (f: string, v: string) => {
+      const el = modal.querySelector<HTMLInputElement>(`[data-f="${f}"] input`)
+      if (!el) throw new Error(`找不到字段 ${f}`)
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set
+      if (!setter) throw new Error('jsdom 缺少 value setter')
+      setter.call(el, v)
+      el.dispatchEvent(new Event('input', { bubbles: true }))
+    }
+    set('name', 'my-app')
+    set('workdir', '/srv/app')
+    set('exec_start', 'node app.js')
+    set('domains', '127.0.0.1:3001')
+    findBtn('创建并托管').click()
+    await m.flush()
+
+    const err = modal.querySelector<HTMLElement>('[data-f="domains"] .field-err')
+    expect(err?.textContent ?? '').toContain('不要带端口')
+    // 校验在请求之前：ROUTES 里没有 create，若真发出去会因未声明路由而报错
+  })
+
   it('编辑态沿用同一套分区，且应用名仍不可改', async () => {
     m = await mountView({ component: AppsView, routes: ROUTES, perms: PERMS })
     // 行内编辑按钮（第一个 title=编辑）
