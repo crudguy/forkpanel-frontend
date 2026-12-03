@@ -12,10 +12,12 @@
  * 2. **Esc 不关闭弹窗**：Esc 是终端里最常用的按键（vim / less / less 翻页都要它），
  *    绑成"关闭"会让用户按一下退不出编辑器。关闭走右上角 ✕ / 点遮罩 / 「断开」三条；
  * 3. xterm 动态 `import()`——终端库 312KB，不该随容器页首屏加载；
- * 4. 打开前先判提权：后端 WS 升级失败时浏览器**拿不到响应体**（只有 1006），
- *    前端预判才能给出「请先进入管理模式」这种可执行提示。
+ * 4. 打开前先判 `system.manage` 权限：后端 WS 升级失败时浏览器**拿不到响应体**
+ *    （只有 1006），前端预判才能给出可执行提示。
+ *    ⚠ **不判二次提权**（2026-12-03 拍板）：终端只按 system.manage 放行，
+ *      未绑 MFA 的账号也能进——否则运维入口会被锁死在一台手机后面。
  *
- * 安全：真正的准入在后端（SYSTEM_MANAGE + 二次提权 + 只读拒绝 + 同源 + 并发上限），
+ * 安全：真正的准入在后端（SYSTEM_MANAGE + 只读拒绝 + 同源 + 并发上限），
  * 这里的判断只是 UX，绕过它也不会拿到会话。
  */
 import { ref, computed, watch, nextTick, onBeforeUnmount } from 'vue'
@@ -80,12 +82,6 @@ async function boot() {
   // 与 TerminalView 同口径的前置判断（后端仍会独立校验，这里只为给出好文案）
   if (!auth.can('system.manage')) {
     errMsg.value = '进入容器需要 system.manage 权限（容器内是 root，等同宿主级操作）'
-    return
-  }
-  if ((auth.me?.elevated_until ?? 0) <= Math.floor(Date.now() / 1000)) {
-    errMsg.value = auth.me?.mfa_enabled
-      ? '请先点击顶栏「管理模式」输入动态口令，再打开容器终端'
-      : '需先绑定两步验证：点顶栏「管理模式」按提示绑定（或到「安全 → 账号安全」），再打开容器终端'
     return
   }
 

@@ -156,17 +156,9 @@ function ensureTerm(id: string): TermSession | null {
 function connect(id: string = activeId.value) {
   const tab = tabById(id)
   if (!enabled.value || !tab) return
-  // 后端在 WS 升级时会验二次提权（10013）；前端提前拦一次，否则用户只看到
-  // 「连接失败」，不知道要去顶栏进管理模式。
-  if ((auth.me?.elevated_until ?? 0) <= Math.floor(Date.now() / 1000)) {
-    // 未绑 MFA 的账号点了顶栏入口只会被引导去绑定——提示里直接说清，
-    // 免得用户"点了管理模式却只弹出一句去绑定"。
-    tab.errorMsg = auth.me?.mfa_enabled
-      ? '请先点击顶栏「管理模式」输入动态口令'
-      : '需先绑定两步验证：点顶栏「管理模式」按提示绑定（或到「安全 → 账号安全」）'
-    toast(auth.me?.mfa_enabled ? '请先进入管理模式' : '请先绑定两步验证', 'warn')
-    return
-  }
+  // 终端**不再要求二次提权**（2026-12-03 拍板）：只按 system.manage 权限放行。
+  // 之前这里会拦一下并提示去顶栏「管理模式」，而未绑 MFA 的账号根本无法提权，
+  // 等于把最常用的运维入口锁死在一台手机后面。
   const s = ensureTerm(id)
   if (!s || s.ws) return          // 已有连接则不重复建（WS 一条 = 一个 PTY = 一个并发名额）
   // 首进 / 新标签在 connect 前先按容器实际尺寸 fit：否则 PTY 以 xterm 默认 80×24
