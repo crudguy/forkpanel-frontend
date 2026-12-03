@@ -236,6 +236,19 @@ describe('DashboardView「需要关注」接线守卫', () => {
     expect(prod).toContain('void loadIgnores()')
   })
 
+  it('行尾用文字「忽略」，不再显示跳转箭头', () => {
+    expect(prod).not.toContain('todo-go')
+    expect(prod).toContain('>忽略</button>')
+    expect(prod).toContain('@click="openIgnoreMenu(t, $event)"')
+  })
+
+  it('「N 项待处理」后提供「全部忽略」，批量含危险级时也先确认', () => {
+    expect(prod).toContain('@click="ignoreAll"')
+    expect(prod).toContain('function commitIgnoreAll()')
+    expect(prod).toContain('confirmIgnoreAll')
+    expect(prod).toContain('title="全部忽略当前提示"')
+  })
+
   it('已忽略区常驻入口且逐条可恢复（忽略 ≠ 删除）', () => {
     expect(prod).toContain('ignoredTodos.length')
     expect(prod).toContain('@click="restoreTodo(t)"')

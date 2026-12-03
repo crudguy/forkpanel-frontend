@@ -628,6 +628,26 @@ function doIgnoreForever() {
   confirmIgnore.value = null
   if (t) commitIgnore(t, 0)
 }
+/** 全部忽略：只收起当前可见项（已忽略的不动）；含危险级时先确认。 */
+const confirmIgnoreAll = ref(false)
+function ignoreAll() {
+  const list = visibleTodos.value
+  if (!list.length) return
+  if (list.some(t => t.level === 'danger')) { confirmIgnoreAll.value = true; return }
+  commitIgnoreAll()
+}
+function commitIgnoreAll() {
+  const list = visibleTodos.value
+  if (!list.length) return
+  const ids = new Set(list.map(t => t.id))
+  const next = [...todoSplit.value.kept.filter(i => !ids.has(i.key)), ...list.map(t => makeIgnore(t, 0))]
+  void saveIgnores(next)
+  toast(`已忽略 ${list.length} 项提示`)
+}
+function doIgnoreAll() {
+  confirmIgnoreAll.value = false
+  commitIgnoreAll()
+}
 function restoreTodo(t: TodoItem) {
   const next = todoSplit.value.kept.filter(i => i.key !== t.id)
   void saveIgnores(next)
@@ -825,6 +845,7 @@ onUnmounted(() => { es?.close() })
         <div class="sec-head">
           <Icon name="alert" :size="16" /><span>需要关注</span>
           <span v-if="visibleTodos.length" class="todo-count">{{ visibleTodos.length }} 项待处理</span>
+          <button v-if="visibleTodos.length" class="todo-ignore-all" type="button" @click="ignoreAll">全部忽略</button>
           <button v-if="ignoredTodos.length" class="todo-ignored-btn" type="button"
             :aria-expanded="ignoredOpen" @click="ignoredOpen = !ignoredOpen">
             已忽略 {{ ignoredTodos.length }} 项
@@ -837,12 +858,9 @@ onUnmounted(() => { es?.close() })
                 {{ t.level === 'danger' ? '严重' : '注意' }}
               </span>
               <span class="todo-msg">{{ t.message }}</span>
-              <span class="todo-go" aria-hidden="true">→</span>
             </RouterLink>
             <button class="todo-ignore" type="button" title="忽略 / 稍后提醒"
-              :aria-label="`忽略：${t.message}`" @click="openIgnoreMenu(t, $event)">
-              <Icon name="close" :size="12" />
-            </button>
+              :aria-label="`忽略：${t.message}`" @click="openIgnoreMenu(t, $event)">忽略</button>
           </li>
         </ul>
         <div v-else-if="!ignoredTodos.length" class="todo-ok"><span class="badge badge-ok">正常</span> 暂无需要关注的事项</div>
@@ -1043,6 +1061,9 @@ onUnmounted(() => { es?.close() })
         ? `将隐藏「${confirmIgnore.message}」。情况恶化（数量增加或等级升级）时它会自动重新出现。`
         : ''"
       @confirm="doIgnoreForever" @cancel="confirmIgnore = null" />
+    <ConfirmDialog :open="confirmIgnoreAll" danger title="全部忽略当前提示"
+      :detail="`将隐藏当前 ${visibleTodos.length} 项提示。情况恶化（数量增加或等级升级）时会自动重新出现。`"
+      @confirm="doIgnoreAll" @cancel="confirmIgnoreAll = false" />
   </div>
 </template>
 
@@ -1087,27 +1108,31 @@ onUnmounted(() => { es?.close() })
   transition: background .12s ease; }
 .todo-link:hover { background: var(--c-hover); }
 .todo-msg { flex: 1; min-width: 0; }
-.todo-go { flex: none; color: var(--c-text-dim); font-size: var(--fs-14); }
 .todo-ok { display: flex; align-items: center; gap: 10px; color: var(--c-text-dim); font-size: var(--fs-13-5); }
 /* 行内「忽略」：整行仍是跳转链接，按钮独立在右侧，避免 button 嵌 a 的非法结构 */
 .todo-row { display: flex; align-items: center; gap: 2px; }
 .todo-row .todo-link { flex: 1; min-width: 0; }
-.todo-ignore { flex: none; display: inline-flex; align-items: center; justify-content: center;
-  width: 26px; height: 26px; border: 1px solid transparent; border-radius: var(--radius-chip);
-  background: none; color: var(--c-text-mute); cursor: pointer; opacity: 0;
+.todo-ignore { flex: none; padding: 2px 8px; border: 1px solid transparent; border-radius: var(--radius-chip);
+  background: none; color: var(--c-text-mute); font-size: var(--fs-12); font-weight: 400;
+  cursor: pointer; opacity: 0;
   transition: opacity .12s ease, color .12s ease, background .12s ease; }
 .todo-row:hover .todo-ignore, .todo-ignore:focus-visible { opacity: 1; }
 .todo-ignore:hover { color: var(--c-danger); background: var(--c-danger-soft); }
 /* 触屏没有 hover：直接常显，否则功能不可达 */
 @media (hover: none) { .todo-ignore { opacity: 1; } }
 
-.todo-ignored-btn { margin-left: 10px; display: inline-flex; align-items: center; gap: 4px;
+.todo-ignore-all { display: inline-flex; align-items: center;
+  padding: 2px 8px; border: 1px solid var(--c-border); border-radius: 999px;
+  background: none; color: var(--c-text-dim); font-size: var(--fs-12); font-weight: 400; cursor: pointer; }
+.todo-ignore-all:hover { color: var(--c-danger); border-color: var(--c-danger); background: var(--c-danger-soft); }
+.todo-ignored-btn { display: inline-flex; align-items: center; gap: 4px;
   padding: 2px 8px; border: 1px solid var(--c-border); border-radius: 999px;
   background: none; color: var(--c-text-dim); font-size: var(--fs-12); font-weight: 400; cursor: pointer; }
 .todo-ignored-btn:hover { color: var(--c-text); border-color: var(--c-border-strong); background: var(--c-hover); }
 /* 没有「N 项待处理」时，这个按钮自己靠右 */
+.todo-ignore-all, .todos .todo-count + .todo-ignored-btn { margin-left: 8px; }
+/* 没有「N 项待处理 / 全部忽略」时（只剩已忽略入口），这个按钮自己靠右 */
 .sec-head > .todo-ignored-btn:first-of-type { margin-left: auto; }
-.todos .todo-count + .todo-ignored-btn { margin-left: 10px; }
 
 .todo-ignored-list { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--c-border);
   display: flex; flex-direction: column; gap: 4px; }
