@@ -29,6 +29,9 @@ import { toast, toastError } from '@/composables/useToast'
 import { useAsync } from '@/composables/useAsync'
 import { useTableControls, type SortColumn } from '@/composables/useTableControls'
 import { allFieldHints, FIELD_LABELS } from '@/composables/appsFieldGuide'
+import {
+  defaultExecFor, initialExecStart, isPristineDefault, nextExecOnRuntimeChange,
+} from '@/composables/appsRuntimeDefaults'
 import { matchFields } from '@/composables/listSearch'
 // dirnameOf 此前是本文件私有的第三份父目录实现（尾斜杠输入下会取到自身而非上级），
 // 统一走 composables/filePath 的 parentPath。
@@ -61,7 +64,7 @@ function openWorkdirPicker() { pickerTarget.value = 'workdir'; pickerMode.value 
 function openExecPicker() { pickerTarget.value = 'exec'; pickerMode.value = 'file'; pickerOpen.value = true }
 function onPick(p: string) {
   if (pickerTarget.value === 'workdir') { form.value.workdir = p; clearFieldErr('workdir') }
-  else { form.value.execStart = p; clearFieldErr('exec_start') }
+  else { form.value.execStart = p; onExecInput() }
   pickerOpen.value = false
 }
 
@@ -164,6 +167,11 @@ function emptyForm() {
   }
 }
 const form = ref(emptyForm())
+/**
+ * 启动命令当前是否仍是自动预填值：切运行时据此判断「换默认」还是「保留用户内容」。
+ * 非响应式——只参与事件处理，不进模板；用户一编辑就作废。
+ */
+let execBaseline = ''
 const editing = ref<AppInfo | null>(null)
 const modalBox = ref<HTMLElement | null>(null)
 // 弹窗统一行为：Esc 关闭 + 焦点陷阱 + 关闭后焦点返还。
@@ -265,7 +273,19 @@ async function loadCatalog() {
   try {
     const r = await api.get<{ runtimes: AppRuntimeInfo[] }>(API.apps.catalog())
     runtimes.value = r?.runtimes ?? []
-  } catch { runtimes.value = [] }
+    // 弹窗先于目录返回打开时（首次进页面点得快），默认值要补上；
+    // 新建态还没选中运行时就补选一个，编辑态保留库里的运行时（哪怕已不在目录里）。
+    // 只填空值，已在输入框里的自定义命令不受影响。
+    if (modalOpen.value) {
+      if (!editing.value && !form.value.runtime) {
+        form.value.runtime = runtimes.value.find(r => r.key !== 'custom')?.key ?? ''
+      }
+      syncRuntimeDefaults()
+    }
+  } catch {
+    // 已有目录时保留上次成功的结果：一次刷新失败不该把运行时下拉和默认命令一起清空。
+    if (!runtimes.value.length) runtimes.value = []
+  }
   // 包状态是锦上添花：探测失败就静默不显示，不该拖累主流程
   pkgDetectable.value = auth.enabled(CAP.PACKAGE_INSTALL, 'package.manage')
   if (!pkgDetectable.value) return
@@ -277,6 +297,7 @@ async function loadCatalog() {
 
 function openCreate() {
   editing.value = null
+  execBaseline = ''
   form.value = emptyForm()
   // 默认选第一个非 custom 的运行时，省一次点击
   form.value.runtime = runtimes.value.find(r => r.key !== 'custom')?.key ?? ''
@@ -290,6 +311,7 @@ function openCreate() {
 
 function openEdit(a: AppInfo) {
   editing.value = a
+  execBaseline = ''
   form.value = {
     name: a.name,
     runtime: a.runtime,
@@ -302,6 +324,9 @@ function openEdit(a: AppInfo) {
     domains: a.domains.join(', '),
     env: a.env.map(([k, v]) => ({ k, v })),
   }
+  // 编辑同样要走预填：库里 exec_start 为空时（旧数据 / 外部写入）按运行时补默认值；
+  // 有已保存命令则原样展示，绝不用默认值盖掉用户此前保存的内容。
+  syncRuntimeDefaults()
   fieldErrs.value = {}
   formError.value = ''
   open()
@@ -310,22 +335,38 @@ function openEdit(a: AppInfo) {
 }
 
 /**
- * 切运行时时预填端口与启动命令。
- *
- * **只填空值**——用户手改过的内容不覆盖（与 SitesView 的应用模板同一纪律：
- * 静默吞掉用户输入比不给默认值更难发现）。
+ * 只补启动命令的空值；默认命令取自后端 catalog（单一事实源），
+ * 已保存 / 已手填的命令一律保留，未知运行时保持空交给校验。
  */
+function syncExecDefault() {
+  if (!curRuntime.value) return
+  const filled = initialExecStart(form.value.execStart, runtimes.value, form.value.runtime)
+  if (filled !== form.value.execStart) form.value.execStart = filled
+  const d = defaultExecFor(runtimes.value, form.value.runtime)
+  execBaseline = isPristineDefault(filled, d) ? d : ''
+}
+
+/** 打开弹窗时预填端口与启动命令——只填空值，不覆盖已有内容。 */
 function syncRuntimeDefaults() {
   const r = curRuntime.value
   if (!r) return
   if (form.value.port === null || form.value.port === 0) form.value.port = r.default_port || null
-  if (!form.value.execStart.trim()) form.value.execStart = r.default_exec
+  syncExecDefault()
+}
+
+/** 用户改了启动命令：从「自动预填」变成「自定义」，之后切运行时也不许覆盖。 */
+function onExecInput() {
+  execBaseline = ''
+  clearFieldErr('exec_start')
 }
 
 function onRuntimeChange() {
-  // 显式重置：换语言等于换一套默认值，保留上一个端口只会误导
+  // 端口是显式重置：换语言等于换一套默认值，保留上一个端口只会误导。
   form.value.port = curRuntime.value?.default_port || null
-  form.value.execStart = curRuntime.value?.default_exec ?? ''
+  // 启动命令不同：仍是自动预填值才换新默认值，用户改过的自定义命令原样保留。
+  const d = defaultExecFor(runtimes.value, form.value.runtime)
+  form.value.execStart = nextExecOnRuntimeChange(form.value.execStart, execBaseline, d)
+  execBaseline = isPristineDefault(form.value.execStart, d) ? d : ''
   clearFieldErr('runtime'); clearFieldErr('port'); clearFieldErr('exec_start')
 }
 
@@ -671,7 +712,7 @@ onMounted(() => { void load(); void loadCatalog(); void loadSystemUsers() })
                 启动命令（systemd ExecStart）
                 <div class="dir-row">
                   <input v-model="form.execStart" placeholder="app 或 /opt/blog/app"
-                    :aria-invalid="!!fieldErrs.exec_start" @input="clearFieldErr('exec_start')" />
+                    :aria-invalid="!!fieldErrs.exec_start" @input="onExecInput" />
                   <button type="button" class="btn-ghost btn-sm" @click="openExecPicker">
                     <Icon name="file" :size="13" /> 浏览…
                   </button>
