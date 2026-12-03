@@ -13,6 +13,7 @@
 import { ref, watch } from 'vue'
 import { useModal } from '@/composables/useModal'
 import Icon from '@/components/Icon.vue'
+import HintTip from '@/components/HintTip.vue'
 import ExpandableTextarea from '@/components/ExpandableTextarea.vue'
 import {
   draftError,
@@ -151,7 +152,9 @@ const { close: modalClose } = useModal(() => props.open, box, cancel)
 
           <div class="fields two">
             <label>
-              <span>卷<small>（逗号分隔；具名卷或非敏感宿主路径）</small></span>
+              <span>卷<small>（逗号分隔；具名卷或非敏感宿主路径）</small><HintTip
+                :text="'具名卷会带项目名前缀：这里写 data:/data，实际卷名是 <项目名>_data（compose 的默认行为）。'"
+                label="卷说明" /></span>
               <input v-model="d.volumesText" type="text" placeholder="data:/data" autocomplete="off" />
             </label>
             <label>
@@ -166,12 +169,6 @@ const { close: modalClose } = useModal(() => props.open, box, cancel)
 
       <p v-if="localErr" class="err" role="alert">{{ localErr }}</p>
 
-      <!-- ⚠️ .hint-note 是 flex 容器：整段文字必须包进**一个** span，
-           否则 <b>/裸文本/<code> 各自成为 flex item，被 gap 拆成多列并逐字折行。 -->
-      <p class="hint-note">
-        <Icon name="info" :size="14" class="ic" />
-        <span><b>具名卷会带项目名前缀</b>：这里写 <code>data:/data</code>，实际卷名是 <code>&lt;项目名&gt;_data</code>（compose 的默认行为）。</span>
-      </p>
 
       <!-- 服务数量可增，内容必然超过 88vh：操作条必须包进 .modal-foot 才会吸底
            （公共 .modal-foot 是 sticky，见 main.css）。直接写 .modal-actions 时

@@ -768,7 +768,6 @@ async function deleteTemplate() {
               {{ e }}
             </label>
           </fieldset>
-          <p class="tip">按当前平台的 cron 格式填写；格式有误会在下方原样提示。</p>
           <p v-if="previewExpr === editForm.expr" class="tip">
             下次执行（{{ tzLabel }}）：<span class="mono">{{ previewNext.length ? previewNext.map(fmtDateTime).join('　') : '一年内无命中（检查日期字段）' }}</span>
           </p>

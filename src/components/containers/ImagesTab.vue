@@ -21,6 +21,7 @@ import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import CreateContainerDialog from '@/components/CreateContainerDialog.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import Icon from '@/components/Icon.vue'
+import HintTip from '@/components/HintTip.vue'
 import PullImageDialog from '@/components/PullImageDialog.vue'
 import RiskBanner from '@/components/RiskBanner.vue'
 import SortTh from '@/components/SortTh.vue'
@@ -199,7 +200,9 @@ function shortId(id: string) {
          恰恰是最需要这份清单的时候 ── -->
     <div class="card flush popular-card">
       <div class="card-toolbar">
-        <span class="count">常用镜像 · {{ POPULAR_IMAGES.length }} 个</span>
+        <span class="count">常用镜像 · {{ POPULAR_IMAGES.length }} 个<HintTip
+          :text="'清单内置在面板里、不联网校验：只给镜像名，不预置版本号（写死的 tag 会过时，点下去拉不到反而像面板坏了）。点「拉取」后在弹窗里确认或改写 tag，默认 latest。'"
+          label="常用镜像说明" /></span>
         <span class="spacer" />
         <input class="filter" v-model="popularQ" type="search" autocomplete="off"
           placeholder="搜索名称 / 用途" aria-label="搜索常用镜像" />
@@ -227,12 +230,6 @@ function shortId(id: string) {
         <p v-if="!popularGroups.length" class="pop-empty">没有匹配的常用镜像</p>
       </div>
 
-      <!-- ⚠️ .hint-note 是 flex 容器：整段文字必须包进**一个** span，
-           否则 <b>/裸文本/<code> 各自成为 flex item，被 gap 拆成多列并逐字折行。 -->
-      <p class="hint-note">
-        <Icon name="info" :size="14" class="ic" />
-        <span><b>清单内置在面板里、不联网校验</b>：只给镜像名，不预置版本号（写死的 tag 会过时，点下去拉不到反而像面板坏了）。点「拉取」后在弹窗里确认或改写 tag，默认 <code>latest</code>。</span>
-      </p>
     </div>
 
     <!-- ── 已拉取的镜像 ── -->

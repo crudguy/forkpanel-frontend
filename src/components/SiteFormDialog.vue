@@ -39,6 +39,7 @@ import {
   type Cert, type RenewSweep, type Site,
 } from '@/api/types'
 import Icon from '@/components/Icon.vue'
+import HintTip from '@/components/HintTip.vue'
 import InlineRemark from '@/components/InlineRemark.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import DirectoryPickerDialog from '@/components/DirectoryPickerDialog.vue'
@@ -766,14 +767,10 @@ function confSpecChanged(): boolean {
       <label v-if="form.kind === 'static'" class="chk-row"
         title="history 模式单页应用（Vue/React Router）才需要；hash 模式（#/xxx）用不到">
         <input type="checkbox" v-model="form.spa" :disabled="!webSupported" />
-        <span>SPA 回退（history 路由兜底到 index.html）</span>
+        <span>SPA 回退（history 路由兜底到 index.html）<HintTip
+          :text="'未命中的路径交给 /index.html（200），深链与刷新才不会 404。\nhash 路由（#/xxx）用不到；多页站点别开——拼错的 URL 也会变 200。\n根目录须有 index.html。'"
+          label="SPA 回退说明" /></span>
       </label>
-      <p v-if="form.kind === 'static'" class="hint-note">
-        <Icon name="info" :size="14" class="ic" />
-        <span>未命中的路径交给 <code class="mono">/index.html</code>（200），深链与刷新才不会 404。
-          <b>hash 路由（<code class="mono">#/xxx</code>）用不到</b>；多页站点别开——拼错的 URL 也会变 200。
-          根目录须有 <code class="mono">index.html</code>。</span>
-      </p>
       <!-- 整站重定向：仅 redirect 类型有意义。目标须 http(s):// 开头（后端校验），
            状态码限 301/302/307/308；$request_uri 自动追加，无需手填路径。 -->
       <template v-if="form.kind === 'redirect'">
@@ -800,7 +797,9 @@ function confSpecChanged(): boolean {
            前缀」与「deny/WAF 的正则规则」的优先级变得确定，不取决于书写顺序。 -->
       <div v-if="form.kind === 'routed'" class="routes" data-f="routes" :class="{ 'has-err': fieldErrs.routes }">
         <div class="routes-head">
-          <span class="routes-title">路由表<em>按前缀长度降序匹配；必须有一条 / 兜底</em></span>
+          <span class="routes-title">路由表<em>按前缀长度降序匹配；必须有一条 / 兜底</em><HintTip
+            :text="'典型用法：/ 静态（SPA）+ /api 反代到后端。\n静态路由可单独指定根目录；PHP 路由填入口脚本（如 /public/index.php），整个前缀交给框架自己路由。'"
+            label="路由表说明" /></span>
           <button type="button" class="btn-ghost btn-sm" @click="addRoute()">
             <Icon name="plus" :size="13" /> 添加路由
           </button>
@@ -839,10 +838,6 @@ function confSpecChanged(): boolean {
           </button>
         </div>
         <p class="field-err" v-if="fieldErrs.routes">{{ fieldErrs.routes }}</p>
-        <p class="hint-note routes-note">
-          <Icon name="info" :size="14" class="ic" />
-          <span>典型用法：<b>/</b> 静态（SPA）+ <b>/api</b> 反代到后端。静态路由可单独指定根目录；PHP 路由填<b>入口脚本</b>（如 <code>/public/index.php</code>），整个前缀交给框架自己路由。</span>
-        </p>
       </div>
 
       <!-- WAF：站点配置的一部分，与其它字段**同一次下发**，故同处一个表单 -->
@@ -928,7 +923,9 @@ function confSpecChanged(): boolean {
            仅 owner 可改（写坏≈root 级事故，后端 403 / 64KiB 双护栏），其他人只读。 -->
       <div class="cc">
         <div class="cc-head">
-          <span class="cc-title"><Icon name="edit" :size="14" /> 自定义配置片段</span>
+          <span class="cc-title"><Icon name="edit" :size="14" /> 自定义配置片段<HintTip
+            text="插入在配置尾部，随「保存并应用」重新渲染下发；下发前经配置校验——写错不会上线。留空 = 不使用。"
+            label="自定义配置片段说明" /></span>
           <span v-if="!isOwner" class="dim tiny">仅 owner 可编辑</span>
         </div>
         <textarea v-model="form.customConf" class="mono cc-text" rows="5" spellcheck="false"
@@ -936,10 +933,6 @@ function confSpecChanged(): boolean {
           :aria-invalid="!!fieldErrs.customConf" data-f="customConf"
           :placeholder="isCaddy ? '例如：header X-Foo bar' : '例如：location /static/ { expires 7d; }'"></textarea>
         <span v-if="fieldErrs.customConf" :key="'cc' + errSeq" class="field-err">{{ fieldErrs.customConf }}</span>
-        <p class="hint-note cc-note">
-          <Icon name="info" :size="14" class="ic" />
-          <span>插入在配置<b>尾部</b>，随「保存并应用」重新渲染下发；下发前经配置校验——写错不会上线。留空 = 不使用。</span>
-        </p>
         <p v-if="isCaddy" class="hint-note cc-note is-warn">
           <Icon name="info" :size="14" class="ic" />
           <span>当前 Web 服务器为 Caddy：请填 <b>Caddyfile 原生语法</b>（如 header / @matcher / handle），不是 nginx 语法；写错会被校验拦下、不会上线。</span>
@@ -952,7 +945,9 @@ function confSpecChanged(): boolean {
            由渲染器产出。TLS 项仅在站点已有证书时才会写进配置（前端如实说明）。 -->
       <div class="adv">
         <div class="adv-head">
-          <span class="adv-title"><Icon name="shield" :size="14" /> 高级配置</span>
+          <span class="adv-title"><Icon name="shield" :size="14" /> 高级配置<HintTip
+            text="TLS 与 HSTS 仅在站点已有证书时才会写进配置；www 跳转与伪静态随「保存并应用」重新渲染。"
+            label="高级配置说明" /></span>
         </div>
         <label class="blk adv-row" title="只对主域名生效：子域不会被一起改写">
           www 跳转
@@ -1026,10 +1021,6 @@ function confSpecChanged(): boolean {
             <span>标准 Caddy 不支持自定义 nginx rewrite 片段；请选一个预置模板。</span>
           </p>
         </template>
-        <p class="hint-note adv-note">
-          <Icon name="info" :size="14" class="ic" />
-          <span>TLS 与 HSTS 仅在站点<b>已有证书</b>时才会写进配置；www 跳转与伪静态随「保存并应用」重新渲染。</span>
-        </p>
       </div>
 
       <!-- 访问控制 / 反代增强（021）：三类「字段固定、极易写错、后果严重」——
@@ -1268,8 +1259,6 @@ function confSpecChanged(): boolean {
 .route-row .rt-dir { flex: none; }
 .route-row .rt-del { flex: none; }
 .routes.has-err .rt-prefix, .routes.has-err .rt-kind { border-color: var(--c-danger); }
-.routes-note { margin: 2px 0 0; }
-.routes-note code { font-size: var(--fs-12); }
 /* 反向代理的「应用模板」选择条。Node/Java/Python/.NET 的接入方式相同（都是
    proxy_pass 到本机端口），差异只在运行时与启动命令——故做成预填模板而非新类型。 */
 .tpl-row { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px;

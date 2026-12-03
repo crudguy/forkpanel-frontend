@@ -7,6 +7,7 @@
  * 手写的复杂表达式原样回显，不改写、不吞掉。
  */
 import { ref, watch } from 'vue'
+import HintTip from '@/components/HintTip.vue'
 import {
   parseCronSchedule, cronScheduleToCron, type CronScheduleView, type CronMode,
 } from '@/composables/cronSchedule'
@@ -69,7 +70,9 @@ const timed = () => view.value.mode === 'daily' || view.value.mode === 'weekly' 
         <option value="custom">自定义</option>
       </select>
 
-      <label v-show="view.mode === 'custom'" class="cron-expr-label">表达式
+      <label v-show="view.mode === 'custom'" class="cron-expr-label">表达式<HintTip
+        text="按当前平台的 cron 格式填写（分 时 日 月 周）。格式有误会在下方原样提示。"
+        label="表达式说明" />
         <input class="cron-expr-input" :value="view.custom || modelValue" :disabled="disabled"
           aria-label="表达式" placeholder="0 3 * * *" @input="setCustom" />
       </label>

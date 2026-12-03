@@ -16,6 +16,7 @@
 import { ref, watch } from 'vue'
 import { useModal } from '@/composables/useModal'
 import Icon from '@/components/Icon.vue'
+import HintTip from '@/components/HintTip.vue'
 
 const props = defineProps<{
   open: boolean
@@ -70,9 +71,8 @@ const { close: modalClose } = useModal(() => props.open, box, cancel)
 
       <div class="fields">
         <label class="req">
-          <span>镜像引用</span>
+          <span>镜像引用<HintTip text="支持「仓库:标签」、仅仓库名（默认 latest）或带域名的完整地址。不得含空格或特殊字符。" label="镜像引用说明" /></span>
           <input v-model="image" type="text" placeholder="如 nginx:1.27-alpine 或 library/alpine:latest" autocomplete="off" @keyup.enter="confirm" />
-          <p class="hint">支持「仓库:标签」、仅仓库名（默认 latest）或带域名的完整地址。不得含空格或特殊字符。</p>
         </label>
       </div>
 

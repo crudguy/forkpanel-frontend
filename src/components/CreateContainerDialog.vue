@@ -17,6 +17,7 @@
 import { ref, watch, computed } from 'vue'
 import { useModal } from '@/composables/useModal'
 import Icon from '@/components/Icon.vue'
+import HintTip from '@/components/HintTip.vue'
 
 /** 提交给父组件的载荷（已解析成后端期望的数组/可选字段；未填的可选项省略）。 */
 export interface CreateContainerPayload {
@@ -161,11 +162,10 @@ const { close: modalClose } = useModal(() => props.open, box, cancel)
         </label>
 
         <label>
-          <span>端口映射<small>（每行一条 [IP:]host:container[/proto]）</small></span>
+          <span>端口映射<small>（每行一条 [IP:]host:container[/proto]）</small><HintTip
+            :text="'省略 IP 时监听所有地址；只想本机访问（再由反代转发）就写 127.0.0.1:8080:80。'"
+            label="端口映射说明" /></span>
           <textarea v-model="portsText" rows="2" placeholder="8080:80&#10;127.0.0.1:8000:80" spellcheck="false" />
-          <p class="hint-note">
-            <span>省略 IP 时监听所有地址；只想本机访问（再由反代转发）就写 <code>127.0.0.1:8080:80</code>。</span>
-          </p>
         </label>
 
         <label>
@@ -193,23 +193,21 @@ const { close: modalClose } = useModal(() => props.open, box, cancel)
         <div class="row2-wrap">
           <div class="row2">
             <label>
-              <span>CPU 配额</span>
+              <span>CPU 配额<HintTip text="核数，可带小数（1.5 = 一个半核）。留空 = 不限制。" label="CPU 配额说明" /></span>
               <input v-model="cpuQuota" type="number" min="0" step="0.1" placeholder="如 1.5" :class="{ invalid: cpuInvalid }" />
               <p v-if="cpuInvalid" class="hint err-tip">CPU 配额须大于 0，留空则不限。</p>
             </label>
             <label>
-              <span>内存上限</span>
+              <span>内存上限<HintTip text="支持 k / m / g 后缀（如 512m）。留空 = 不限制。" label="内存上限说明" /></span>
               <input v-model="memLimit" type="text" placeholder="如 512m" autocomplete="off" />
             </label>
           </div>
-          <p class="hint">CPU 为核数，可带小数（1.5 = 一个半核）；内存支持 k / m / g 后缀。留空 = 不限制。</p>
         </div>
 
         <label class="req confirm">
-          <span>确认词</span>
+          <span>确认词<HintTip text="手输「创建容器」以确认你了解这是在宿主机创建进程。" label="确认词说明" /></span>
           <input v-model="confirmToken" type="text" placeholder="请输入：创建容器" autocomplete="off" :class="{ ok: confirmOk }" />
           <p v-if="confirmToken && !confirmOk" class="hint err-tip">确认词须精确为「创建容器」（不含多余空格）。</p>
-          <p v-else class="hint">手输「创建容器」以确认你了解这是在宿主机创建进程。</p>
         </label>
       </div>
 

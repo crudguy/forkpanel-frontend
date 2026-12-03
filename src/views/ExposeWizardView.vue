@@ -38,6 +38,7 @@ import { CAP, unsupportedReason, type ExposeStatus, type ExposeApplyReq,
 import EmptyState from '@/components/EmptyState.vue'
 import RiskBanner from '@/components/RiskBanner.vue'
 import Icon from '@/components/Icon.vue'
+import HintTip from '@/components/HintTip.vue'
 import RefreshBtn from '@/components/RefreshBtn.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import { toast } from '@/composables/useToast'
@@ -242,10 +243,11 @@ onMounted(load)
 
         <div class="form">
           <label class="field" :class="{ 'has-err': !!fieldErrors.domain }">
-            <span class="lbl">对外域名 <em>必填</em></span>
+            <span class="lbl">对外域名 <em>必填</em><HintTip
+              text="至少两级，且顶级域不能是数字（防止把 IP 填进来）。需已解析到本机。"
+              label="对外域名说明" /></span>
             <input v-model="domain" placeholder="panel.example.com" autocomplete="off" />
             <span v-if="fieldErrors.domain" class="field-err" role="alert">{{ fieldErrors.domain }}</span>
-            <span class="hint">至少两级，且顶级域不能是数字（防止把 IP 填进来）。需已解析到本机。</span>
           </label>
 
           <label class="field" :class="{ 'has-err': !!fieldErrors.allow }">
@@ -276,17 +278,19 @@ onMounted(load)
               <input v-model="fullchain" placeholder="/etc/ssl/certs/panel.fullchain.pem" class="mono" />
             </label>
             <label class="field" :class="{ 'has-err': !!fieldErrors.cert }">
-              <span class="lbl">私钥路径</span>
+              <span class="lbl">私钥路径<HintTip
+                text="证书链与私钥两个都给才算数；只给一个后端会拒绝（避免静默回退成自签）。"
+                label="私钥路径说明" /></span>
               <input v-model="key" placeholder="/etc/ssl/private/panel.key" class="mono" />
               <span v-if="fieldErrors.cert" class="field-err" role="alert">{{ fieldErrors.cert }}</span>
-              <span class="hint">两个都给才算数；只给一个后端会拒绝（避免静默回退成自签）。</span>
             </label>
           </template>
 
           <label class="check">
             <input v-model="noFirewall" type="checkbox" />
-            不自动放行防火墙端口
-            <span class="hint">勾选后由你自己放行 80/443；面板不碰防火墙规则。</span>
+            不自动放行防火墙端口<HintTip
+              text="勾选后由你自己放行 80/443；面板不碰防火墙规则。"
+              label="不自动放行防火墙端口说明" />
           </label>
         </div>
 

@@ -19,6 +19,7 @@ import { CAP, fmtDateTime, type AppInfo, type AppRuntimeInfo } from '@/api/types
 import EmptyState from '@/components/EmptyState.vue'
 import Icon from '@/components/Icon.vue'
 import HelpBtn from '@/components/HelpBtn.vue'
+import HintTip from '@/components/HintTip.vue'
 import RefreshBtn from '@/components/RefreshBtn.vue'
 import DirectoryPickerDialog from '@/components/DirectoryPickerDialog.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
@@ -139,6 +140,40 @@ const fieldHints = computed(() => allFieldHints(form.value.runtime))
 const fieldHintMap = computed<Record<string, string>>(
   () => Object.fromEntries(fieldHints.value.map(h => [h.field, h.what])),
 )
+
+/**
+ * 字段说明气泡的正文。原来每个输入框下面都压着 1~3 行解释，十个字段就把
+ * 弹窗撑到要滚两屏；现在这些「怎么填」的补充说明统一收进字段名后的 ⓘ，
+ * 版面上只保留**错误**（.field-err）和**后果警告**（.fg-hint.is-warn）。
+ */
+const nameHintText = computed(() => [
+  editing.value
+    ? '应用名不支持修改——它同时是 systemd 单元名片段与反代站点名，改名等于换单元 + 换站点。'
+    : '',
+  fieldHintMap.value[FIELD_LABELS.name] ?? '',
+].filter(Boolean).join('\n'))
+
+/** 运行时说明：它是什么 + 什么时候该选它（后端 catalog 的原话）。 */
+const runtimeHintText = computed(() => {
+  const r = curRuntime.value
+  return r ? `${r.purpose}\n${r.choose_when}` : ''
+})
+
+const workdirHintText = computed(() => fieldHintMap.value[FIELD_LABELS.workdir] ?? '')
+
+/** 启动命令：书写规则 + 运行时建议 + 该运行时的构建方式，合成一条。 */
+const execHintText = computed(() => [
+  '支持「程序名」（如 node）或绝对路径（如 /opt/blog/app）；带参数时写 node server.js --port 3000，浏览只选程序本体。',
+  fieldHintMap.value[FIELD_LABELS.execStart] ?? '',
+  curRuntime.value?.build_hint ? `构建：${curRuntime.value.build_hint}` : '',
+].filter(Boolean).join('\n'))
+
+const runUserHintText = computed(() => [
+  fieldHintMap.value[FIELD_LABELS.runUser] ?? '',
+  '下拉列出本机真实系统账户，也可手填任意已存在账号；填错名字会报错而不会凭空建号。',
+].filter(Boolean).join('\n'))
+
+const domainsHintText = computed(() => fieldHintMap.value[FIELD_LABELS.domains] ?? '')
 
 /** 运行时系统包缺失。只在能探测（有 package.manage）时给结论：
  *  没装 nodejs 时选了 Node 也起不来，这条必须醒目且紧贴运行时选择。 */
@@ -713,30 +748,22 @@ onMounted(() => { void load(); void loadCatalog(); void loadSystemUsers() })
             <!-- ① 基础：这是什么应用、跑在哪个端口。关键三项集中在首屏。 -->
             <section class="sector" id="sec-basic">
               <h4 class="sector-h">基础<small>名称 · 运行时 · 端口</small></h4>
-              <p v-if="editing" class="hint-note">
-                <Icon name="info" :size="14" class="ic" />
-                <span>应用名<b>不支持修改</b>——它同时是 systemd 单元名片段与反代站点名，改名等于换单元 + 换站点。</span>
-              </p>
-
               <label class="blk" :class="{ 'has-err': fieldErrs.name }" data-f="name">
-                名称
+                名称<HintTip :text="nameHintText" label="名称说明" />
                 <input v-model="form.name" :disabled="!!editing" placeholder="my-blog"
                   :aria-invalid="!!fieldErrs.name" @input="clearFieldErr('name')" />
-                <span v-if="fieldHintMap[FIELD_LABELS.name]" class="fg-hint">{{ fieldHintMap[FIELD_LABELS.name] }}</span>
                 <span v-if="fieldErrs.name" class="field-err">{{ fieldErrs.name }}</span>
               </label>
 
               <label class="blk" :class="{ 'has-err': fieldErrs.runtime }" data-f="runtime">
-                运行时
+                运行时<HintTip :text="runtimeHintText" label="运行时说明" />
                 <select v-model="form.runtime" :aria-invalid="!!fieldErrs.runtime" @change="onRuntimeChange">
                   <option value="" disabled>请选择…</option>
                   <option v-for="r in runtimes" :key="r.key" :value="r.key">{{ r.label }}</option>
                 </select>
-                <!-- 选运行时真正要读的只有两句：它是什么、什么时候该选它。
-                     `typical` 与 choose_when 举的是同一批框架（Node 两边都写 Next/Nest），不再重复；
-                     `default_exec` 在切换运行时时已自动填进「启动命令」输入框，也不在这里再写一遍；
-                     `build_hint` 下移到启动命令字段——那里才是它该出现的位置。 -->
-                <span v-if="curRuntime" class="fg-hint">{{ curRuntime.purpose }}<br>{{ curRuntime.choose_when }}</span>
+                <!-- 说明（它是什么 / 何时选 / 构建方式）已收进字段名后的 ⓘ：
+                     常驻两三行解释在十个字段的表单里会把输入框挤出首屏。
+                     只有「系统包未装」这类不装就起不来的结论必须留在版面上。 -->
                 <span v-if="runtimePkgMissing" class="fg-hint is-warn">
                   系统包 {{ curRuntime?.runtime_pkg }} 未装，可到「软件」页安装
                 </span>
@@ -744,10 +771,9 @@ onMounted(() => { void load(); void loadCatalog(); void loadSystemUsers() })
               </label>
 
               <label class="blk" :class="{ 'has-err': fieldErrs.port }" data-f="port">
-                监听端口
+                监听端口<HintTip :text="fieldHintMap[FIELD_LABELS.port]" label="监听端口说明" />
                 <input v-model.number="form.port" type="number" min="1" max="65535" placeholder="3000"
                   :aria-invalid="!!fieldErrs.port" @input="onPortInput" />
-                <span v-if="fieldHintMap[FIELD_LABELS.port]" class="fg-hint">{{ fieldHintMap[FIELD_LABELS.port] }}</span>
                 <span v-if="fieldErrs.port" class="field-err">{{ fieldErrs.port }}</span>
               </label>
             </section>
@@ -757,29 +783,26 @@ onMounted(() => { void load(); void loadCatalog(); void loadSystemUsers() })
               <h4 class="sector-h">进程配置<small>工作目录 · 启动命令 · 运行用户</small></h4>
 
               <label class="blk full" :class="{ 'has-err': fieldErrs.workdir }" data-f="workdir">
-                工作目录（绝对路径，须已存在）
+                工作目录<HintTip :text="workdirHintText" label="工作目录说明" />
                 <div class="dir-row">
-                  <input v-model="form.workdir" placeholder="/opt/blog" :aria-invalid="!!fieldErrs.workdir"
-                    @input="clearFieldErr('workdir')" />
+                  <input v-model="form.workdir" placeholder="/opt/blog（绝对路径，须已存在）"
+                    :aria-invalid="!!fieldErrs.workdir" @input="clearFieldErr('workdir')" />
                   <button type="button" class="btn-ghost btn-sm" @click="openWorkdirPicker">
                     <Icon name="folder" :size="13" /> 浏览…
                   </button>
                 </div>
-                <span v-if="fieldHintMap[FIELD_LABELS.workdir]" class="fg-hint">{{ fieldHintMap[FIELD_LABELS.workdir] }}</span>
                 <span v-if="fieldErrs.workdir" class="field-err">{{ fieldErrs.workdir }}</span>
               </label>
 
               <label class="blk full" :class="{ 'has-err': fieldErrs.exec_start }" data-f="exec_start">
-                启动命令（systemd ExecStart）
+                启动命令<HintTip :text="execHintText" label="启动命令说明" />
                 <div class="dir-row">
-                  <input v-model="form.execStart" placeholder="app 或 /opt/blog/app"
+                  <input v-model="form.execStart" placeholder="app 或 /opt/blog/app（systemd ExecStart）"
                     :aria-invalid="!!fieldErrs.exec_start" @input="onExecInput" />
                   <button type="button" class="btn-ghost btn-sm" @click="openExecPicker">
                     <Icon name="file" :size="13" /> 浏览…
                   </button>
                 </div>
-                <span class="hint-inline">支持「程序名」（如 <code>node</code>）或绝对路径（如 <code>/opt/blog/app</code>）；
-                  带参数时写 <code>node server.js --port 3000</code>，浏览只选程序本体。</span>
                 <div v-if="scriptHints.length" class="script-hints">
                   <button v-for="h in scriptHints" :key="h.name" type="button" class="btn-ghost btn-sm"
                     :title="h.command" @click="form.execStart = h.command; onExecInput()">{{ h.name }}</button>
@@ -787,28 +810,23 @@ onMounted(() => { void load(); void loadCatalog(); void loadSystemUsers() })
                 <span v-if="customKeptOnRuntimeChange" class="fg-hint is-warn">
                   已保留原有启动命令，请确认它与当前运行时匹配。
                 </span>
-                <span v-if="fieldHintMap[FIELD_LABELS.execStart]" class="fg-hint">{{ fieldHintMap[FIELD_LABELS.execStart] }}</span>
-                <span v-if="curRuntime?.build_hint" class="fg-hint">构建：{{ curRuntime.build_hint }}</span>
                 <span v-if="fieldErrs.exec_start" class="field-err">{{ fieldErrs.exec_start }}</span>
               </label>
 
               <label class="blk full" :class="{ 'has-err': fieldErrs.run_user }" data-f="run_user">
-                运行用户
+                运行用户<HintTip :text="runUserHintText" label="运行用户说明" />
                 <input v-model="form.runUser" placeholder="留空则自动分配 site-&lt;应用名&gt;" list="app-run-user-suggest"
                   :aria-invalid="!!fieldErrs.run_user" @input="clearFieldErr('run_user')" />
                 <datalist id="app-run-user-suggest">
                   <option v-for="u in systemUsers" :key="u.name" :value="u.name"
                     :label="`${u.name} (uid ${u.uid})${u.login_allowed ? '' : ' · 禁止登录'}`" />
                 </datalist>
-                <span class="hint-inline">留空由面板创建 <b>系统用户</b> <code>site-&lt;应用名&gt;</code>
-                  （禁止登录），应用不再以 root 运行；下拉列出本机真实系统账户，也可手填任意已存在账号，
-                  填错名字会报错而不会凭空建号。</span>
                 <span v-if="fieldErrs.run_user" class="field-err">{{ fieldErrs.run_user }}</span>
               </label>
 
               <label class="chk-row">
                 <input id="app-restart" v-model="form.autoRestart" type="checkbox" />
-                <span>崩溃自动重启（systemd Restart=always）</span>
+                <span>崩溃自动重启<HintTip text="systemd Restart=always：进程异常退出后由 systemd 自动拉起。" label="崩溃自动重启说明" /></span>
               </label>
             </section>
 
@@ -817,16 +835,15 @@ onMounted(() => { void load(); void loadCatalog(); void loadSystemUsers() })
               <h4 class="sector-h">网站托管<small>域名 · 反代站点</small></h4>
 
               <label class="blk full" :class="{ 'has-err': fieldErrs.domains }" data-f="domains">
-                域名（逗号分隔，面板据此自动建反代站点）
-                <input v-model="form.domains" placeholder="blog.example.com, www.blog.example.com"
+                域名<HintTip :text="domainsHintText" label="域名说明" />
+                <input v-model="form.domains" placeholder="blog.example.com, www.blog.example.com（逗号分隔）"
                   :aria-invalid="!!fieldErrs.domains" @input="clearFieldErr('domains')" />
-                <span v-if="fieldHintMap[FIELD_LABELS.domains]" class="fg-hint">{{ fieldHintMap[FIELD_LABELS.domains] }}</span>
                 <span v-if="fieldErrs.domains" class="field-err">{{ fieldErrs.domains }}</span>
               </label>
 
               <label class="chk-row">
                 <input id="app-env-toggle" v-model="form.enabled" type="checkbox" />
-                <span>托管（勾选 = 装 systemd 单元 + 下发反代站点；取消 = 撤站点并删单元）</span>
+                <span>托管<HintTip text="勾选 = 装 systemd 单元 + 下发反代站点；取消 = 撤站点并删单元（不会删除项目代码与构建产物）。" label="托管说明" /></span>
               </label>
             </section>
 
@@ -908,14 +925,7 @@ onMounted(() => { void load(); void loadCatalog(); void loadSystemUsers() })
 .app-unit { width: 200px; }
 .app-en   { width: 70px; }
 .app-acts { width: 200px; }
-/* 字段下的补充说明（非错误）。与 .hint-note 不同：没有底色/图标，
-   只是把「这个字段留空会发生什么」讲清楚，避免用户误以为留空 = root。
-   上边距与 .fg-hint 统一 6px（此前 4 / 5 两档，同屏看就是没对齐）。 */
-.hint-inline { display: block; margin-top: 6px; font-size: var(--fs-12); line-height: 1.6;
-  color: var(--c-text-dim); }
-.hint-inline b { font-weight: 500; color: var(--c-text); }
-.hint-inline code { font-size: var(--fs-12); padding: 0 3px; border-radius: var(--radius-chip);
-  background: var(--c-surface-2); border: 1px solid var(--c-border); }
+/* 字段说明已统一收进 HintTip（悬停展开）：此处不再有常驻的 .hint-inline。 */
 /* package.json scripts 快捷填充按钮：只做填入，不替代手填 */
 .script-hints { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 /* 5 个操作按钮必须**单行**：已抽到公共 .col-actions（main.css），此处不再私有重抄 */

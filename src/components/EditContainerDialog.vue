@@ -25,6 +25,7 @@ import { api, errorText } from '@/api/client'
 import { API } from '@/api/endpoints'
 import { useModal } from '@/composables/useModal'
 import Icon from '@/components/Icon.vue'
+import HintTip from '@/components/HintTip.vue'
 import {
   buildPayload,
   canSubmit as canSubmitOf,
@@ -119,6 +120,7 @@ const { close: modalClose } = useModal(() => props.open, box, cancel)
       <p class="modal-lead">
         等价于 <code>docker update</code>：<b>不会重启容器</b>。CPU / 内存是热改
         cgroup，重启策略只影响它下次退出时的行为。
+        <HintTip text="镜像、端口映射、环境变量、卷挂载、启动命令创建后不可修改——Docker 没有对应命令。要改这些请删除容器后用新参数重建。" label="可修改范围说明" />
       </p>
 
       <p v-if="containerName" class="target">
@@ -143,18 +145,17 @@ const { close: modalClose } = useModal(() => props.open, box, cancel)
           <div class="row2-wrap">
             <div class="row2">
               <label>
-                <span>CPU 配额</span>
+                <span>CPU 配额<HintTip text="核数，可带小数。留空 = 这项保持不变。" label="CPU 配额说明" /></span>
                 <input v-model="form.cpuQuota" type="number" min="0" step="0.1"
                   placeholder="如 1.5" :class="{ bad: !!cpuMsg }" />
               </label>
               <label>
-                <span>内存上限</span>
+                <span>内存上限<HintTip text="支持 k / m / g 后缀（如 512m）。留空 = 这项保持不变。" label="内存上限说明" /></span>
                 <input v-model="form.memLimit" type="text" placeholder="如 512m"
                   autocomplete="off" :class="{ bad: !!memMsg }" />
               </label>
             </div>
             <p v-if="cpuMsg || memMsg" class="hint err-tip">{{ cpuMsg || memMsg }}</p>
-            <p v-else class="hint">CPU 为核数，可带小数；内存支持 k / m / g 后缀。<b>留空 = 这项保持不变</b>。</p>
           </div>
 
           <label>
@@ -175,13 +176,6 @@ const { close: modalClose } = useModal(() => props.open, box, cancel)
             </span>
           </p>
 
-          <p class="hint-note">
-            <Icon name="info" :size="14" class="ic" />
-            <span>
-              <b>镜像、端口映射、环境变量、卷挂载、启动命令创建后不可修改</b>，
-              Docker 没有对应命令。要改这些请删除容器后用新参数重建。
-            </span>
-          </p>
         </div>
       </template>
 

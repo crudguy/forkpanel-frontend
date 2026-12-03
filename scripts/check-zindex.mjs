@@ -14,11 +14,11 @@ import { fileURLToPath } from 'node:url'
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 
 // main.css 层级总表：30 topbar / 40·41 菜单 / 50 一级弹窗 / 59 抽屉遮罩 /
-// 60 二级浮层 / 70 全屏帮助层 / 80 命令面板 / 100 toast。
+// 60 二级浮层 / 70 全屏帮助层 / 80 命令面板 / 90 字段说明气泡 / 100 toast。
 // 1000 已于 2026-11-05 收编（DashboardView 的指标卡悬浮详情原本用它，会把 toast 压住）。
 // <30 是容器内局部层叠（表头 sticky、编辑器行号），不参与全局弹层竞争；
 // 30 以上才是跨组件层级，必须语义明确。
-const ALLOWED = new Set([0, 1, 2, 3, 20, 30, 40, 41, 50, 59, 60, 70, 80, 100])
+const ALLOWED = new Set([0, 1, 2, 3, 20, 30, 40, 41, 50, 59, 60, 70, 80, 90, 100])
 
 function walk(dir, out = []) {
   for (const name of readdirSync(dir)) {
