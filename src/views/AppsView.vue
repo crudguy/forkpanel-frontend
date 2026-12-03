@@ -813,7 +813,7 @@ onMounted(() => { void load(); void loadCatalog(); void loadSystemUsers() })
                 <span v-if="fieldErrs.exec_start" class="field-err">{{ fieldErrs.exec_start }}</span>
               </label>
 
-              <label class="blk full" :class="{ 'has-err': fieldErrs.run_user }" data-f="run_user">
+              <label class="blk" :class="{ 'has-err': fieldErrs.run_user }" data-f="run_user">
                 运行用户<HintTip :text="runUserHintText" label="运行用户说明" />
                 <input v-model="form.runUser" placeholder="留空则自动分配 site-&lt;应用名&gt;" list="app-run-user-suggest"
                   :aria-invalid="!!fieldErrs.run_user" @input="clearFieldErr('run_user')" />
@@ -824,7 +824,7 @@ onMounted(() => { void load(); void loadCatalog(); void loadSystemUsers() })
                 <span v-if="fieldErrs.run_user" class="field-err">{{ fieldErrs.run_user }}</span>
               </label>
 
-              <label class="chk-row">
+              <label class="chk-row chk-inline">
                 <input id="app-restart" v-model="form.autoRestart" type="checkbox" />
                 <span>崩溃自动重启<HintTip text="systemd Restart=always：进程异常退出后由 systemd 自动拉起。" label="崩溃自动重启说明" /></span>
               </label>
@@ -1010,6 +1010,17 @@ onMounted(() => { void load(); void loadCatalog(); void loadSystemUsers() })
 .app-modal .modal-body .sector { max-width: 900px; margin: 0 auto 22px;
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
   column-gap: 18px; row-gap: 14px; align-items: start; }
+/* 基础段三列：名称 / 运行时按内容自适应，监听端口只放 4~5 位数字——
+   原先三项各占半列，端口右侧整片空白，还多占一整行高度。 */
+.app-modal .modal-body .sector#sec-basic {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 120px;
+}
+/* 短字段旁的勾选行占同行右列：运行用户只有 site-xxx 这么长，
+   让它独占一行、右边留白 430px 是纯浪费。底对齐后再留 9px，
+   使 20px 的勾选行落在 38px 输入框的垂直中线上。 */
+.app-modal .modal-body .sector > .chk-row.chk-inline {
+  grid-column: auto; align-self: end; margin: 0 0 9px;
+}
 .app-modal .modal-body .sector + .sector { border-top: 1px solid var(--c-border); padding-top: 20px; }
 /* main.css 的 `.modal .blk { margin: 12px 0 }` 是简写：只覆盖 bottom 会让 top
    与 row-gap 叠加成 26px（设计值 14），故整条 margin 归零。 */
@@ -1035,5 +1046,9 @@ onMounted(() => { void load(); void loadCatalog(); void loadSystemUsers() })
     border-right: 0; border-bottom: 1px solid var(--c-border); padding: 8px 10px; }
   .app-modal .nav-item { width: auto; white-space: nowrap; padding: 6px 12px; }
   .app-modal .modal-body .sector { grid-template-columns: 1fr; }
+  /* 基础段的三列规则带 id，特异性更高：必须单独覆盖，否则窄屏仍是三列 */
+  .app-modal .modal-body .sector#sec-basic { grid-template-columns: 1fr; }
+  /* 单列时端口不必拉满整行：4~5 位数字给 160px 就够 */
+  .app-modal .modal-body .sector#sec-basic > [data-f="port"] { max-width: 160px; }
 }
 </style>
