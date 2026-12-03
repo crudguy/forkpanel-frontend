@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
-import { deriveTodos, CERT_DANGER_DAYS, CERT_WARN_DAYS, BACKUP_STALE_HOURS, type TodosInput } from './dashboardTodos'
+import {
+  deriveTodos, splitTodos, makeIgnore,
+  CERT_DANGER_DAYS, CERT_WARN_DAYS, BACKUP_STALE_HOURS,
+  type TodosInput, type TodoItem, type TodoKind,
+} from './dashboardTodos'
 
 const NOW = 1_700_000_000
 
@@ -211,10 +215,36 @@ describe('DashboardView「需要关注」接线守卫', () => {
   })
 
   it('模板渲染 todos 且每条一键跳转 + 级别徽标；全健康有正向态', () => {
-    expect(prod).toContain('v-for="t in todos"')
+    expect(prod).toContain('v-for="t in visibleTodos"')
     expect(prod).toContain(':to="t.to"')
     expect(prod).toContain('t.level')
-    expect(prod).toContain('v-else class="todo-ok"')
+    expect(prod).toContain('class="todo-ok"')
+  })
+
+  // 043 接线：忽略逻辑再正确，视图不接 `splitTodos` 就仍是「待办永远挂着」。
+  // 判据分开钉：①拆分只接一次；②忽略记录真的读写服务端；③已忽略区可恢复；
+  // ④危险级永久忽略走二次确认（不是点一下就消失）。
+  it('忽略：splitTodos 接线一次，可见列表不再直接渲染 todos', () => {
+    expect(prod.split('splitTodos(').length - 1).toBe(1)
+    expect(prod).toContain('const visibleTodos = computed')
+    expect(prod).not.toContain('v-for="t in todos"')
+  })
+
+  it('忽略记录读写 /user/preferences，字段名为 todo_ignores', () => {
+    expect(prod.split('todo_ignores').length - 1).toBeGreaterThanOrEqual(3)
+    expect(prod).toContain('API.preferences.self()')
+    expect(prod).toContain('void loadIgnores()')
+  })
+
+  it('已忽略区常驻入口且逐条可恢复（忽略 ≠ 删除）', () => {
+    expect(prod).toContain('ignoredTodos.length')
+    expect(prod).toContain('@click="restoreTodo(t)"')
+  })
+
+  it('危险级永久忽略需二次确认；延后/永久两条路径都写记录', () => {
+    expect(prod).toContain("t.level === 'danger'")
+    expect(prod).toContain('confirmIgnore')
+    expect(prod).toContain('makeIgnore(t, until)')
   })
 
   it('证书单独加载且并入 30s 轮询，不是只在挂载拉一次', () => {
@@ -223,3 +253,106 @@ describe('DashboardView「需要关注」接线守卫', () => {
     expect(prod).toContain('fn: loadStatusAndTodos')
   })
 })
+
+// ── 043：忽略 / 延后 ──
+// 判据全部指向 splitTodos 的行为，而不是"存了字段"：真正的风险是「忽略把恶化藏了」
+// 或「加载失败一次就把忽略记录清光」，两者都必须在真跑里转红。
+
+const ALL_READY: ReadonlySet<TodoKind> = new Set(['cert', 'backup', 'service', 'waf', 'mfa'] as TodoKind[])
+
+function oneTodo(over: Partial<TodoItem> = {}): TodoItem {
+  return {
+    id: 'waf-off', kind: 'waf', level: 'warn',
+    message: '2 个已部署站点未开启 WAF', to: '/waf', fingerprint: 'warn|2',
+    ...over,
+  }
+}
+
+describe('splitTodos · 可见与已忽略', () => {
+  it('延后未到期 → 收进 ignored，不出现在 visible', () => {
+    const t = oneTodo()
+    const ig = makeIgnore(t, NOW + 3600)
+    const r = splitTodos([t], [ig], ALL_READY, NOW)
+    expect(r.visible).toEqual([])
+    expect(r.ignored.map(x => x.id)).toEqual(['waf-off'])
+    // 记录仍有效 → 应保留，别回写成空
+    expect(r.kept).toEqual([ig])
+    expect(r.stale).toEqual([])
+  })
+
+  it('「不再提示」（until=0）永久隐藏，不会因为时间流逝而恢复', () => {
+    const t = oneTodo()
+    const r = splitTodos([t], [makeIgnore(t, 0)], ALL_READY, NOW + 10 * 365 * 86400)
+    expect(r.ignored).toHaveLength(1)
+    expect(r.stale).toEqual([])
+  })
+
+  it('延后到期 → 重回列表，同时把过期记录标为 stale（调用方回写清掉）', () => {
+    const t = oneTodo()
+    const ig = makeIgnore(t, NOW)
+    const r = splitTodos([t], [ig], ALL_READY, NOW)
+    expect(r.visible.map(x => x.id)).toEqual(['waf-off'])
+    expect(r.ignored).toEqual([])
+    expect(r.stale).toEqual([ig])
+    expect(r.kept).toEqual([])
+  })
+
+  it('内容恶化（指纹变化）→ 忽略失效、重新提示；这是"不能永久藏风险"的核心判据', () => {
+    // 忽略时是「1 个站点未开」，现在是「3 个」→ 必须重新出现
+    const t = oneTodo({ fingerprint: 'warn|3' })
+    const ig = makeIgnore(oneTodo({ fingerprint: 'warn|1' }), 0)
+    const r = splitTodos([t], [ig], ALL_READY, NOW)
+    expect(r.visible.map(x => x.id)).toEqual(['waf-off'])
+    expect(r.stale).toEqual([ig])
+  })
+
+  it('证书从「30 天内到期」升级为「仅剩 3 天」→ 永久忽略也挡不住', () => {
+    const warn = deriveTodos({ ...base(), certs: [{ id: 7, domain: 'a.com', days_left: 20 }] })[0]
+    const danger = deriveTodos({ ...base(), certs: [{ id: 7, domain: 'a.com', days_left: 3 }] })[0]
+    expect(warn.fingerprint).not.toBe(danger.fingerprint)
+    const r = splitTodos([danger], [makeIgnore(warn, 0)], ALL_READY, NOW)
+    expect(r.visible.map(x => x.id)).toEqual(['cert-7'])
+    expect(r.ignored).toEqual([])
+  })
+
+  it('同等级内数量变化也会穿透：服务从 1 个异常变 2 个', () => {
+    const t1 = deriveTodos({ ...base(), failedServices: 1 })[0]
+    const t2 = deriveTodos({ ...base(), failedServices: 2 })[0]
+    expect(t1.fingerprint).not.toBe(t2.fingerprint)
+    const r = splitTodos([t2], [makeIgnore(t1, 0)], ALL_READY, NOW)
+    expect(r.visible).toHaveLength(1)
+  })
+})
+
+describe('splitTodos · 失效记录清理', () => {
+  it('问题消失且该类别已就绪 → 记录清理', () => {
+    const ig = { key: 'waf-off', kind: 'waf' as const, until: 0, fp: 'warn|2' }
+    const r = splitTodos([], [ig], ALL_READY, NOW)
+    expect(r.stale).toEqual([ig])
+    expect(r.kept).toEqual([])
+  })
+
+  it('该类别数据**未就绪**时保留记录：不能把「没抓到」当成「问题解决了」', () => {
+    const ig = { key: 'waf-off', kind: 'waf' as const, until: 0, fp: 'warn|2' }
+    const r = splitTodos([], [ig], new Set<TodoKind>(['cert']), NOW)
+    expect(r.stale).toEqual([])
+    expect(r.kept).toEqual([ig])
+  })
+
+  it('一条记录只影响自己：其余待办照常展示', () => {
+    const waf = oneTodo()
+    const mfa = oneTodo({ id: 'mfa-off', kind: 'mfa', message: 'MFA 未启用', to: '/firewall/baseline', fingerprint: 'warn' })
+    const r = splitTodos([waf, mfa], [makeIgnore(waf, 0)], ALL_READY, NOW)
+    expect(r.visible.map(x => x.id)).toEqual(['mfa-off'])
+    expect(r.ignored.map(x => x.id)).toEqual(['waf-off'])
+  })
+
+  it('坏记录不吞掉待办：key 对不上任何现存条目且类别未就绪时，绝不误隐藏', () => {
+    const t = oneTodo()
+    const stale = { key: 'cert-999', kind: 'cert' as const, until: 0, fp: 'warn' }
+    const r = splitTodos([t], [stale], new Set<TodoKind>(['waf']), NOW)
+    expect(r.visible.map(x => x.id)).toEqual(['waf-off'])
+    expect(r.ignored).toEqual([])
+  })
+})
+

@@ -5,7 +5,7 @@
  * 设计：能力缺失时不渲染假数据（沿用原有纪律）；实时数据经 SSE，nano 档位退化为轮询。
  * 指标来源 /api/v1/system/overview，实时增量由 /api/v1/events/metrics 推送（字段同 overview 子集）。
  */
-import { onMounted, onUnmounted, ref, computed } from 'vue'
+import { onMounted, onUnmounted, ref, computed, watch } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import { usePolling } from '@/composables/usePolling'
 import { api, errorText, isUnsupported } from '@/api/client'
@@ -16,7 +16,7 @@ import SkeletonCard from '@/components/SkeletonCard.vue'
 import { type MetricItem } from '@/components/MetricHeader.vue'
 import { cpuTone, usageTone, TONE_DANGER_PCT, TONE_HOT_PCT, type MetricTone } from '@/composables/metricTone'
 import { bkTile, ctTile, siteTile, svcTile } from '@/composables/dashboardStatus'
-import { deriveTodos, type TodoItem } from '@/composables/dashboardTodos'
+import { deriveTodos, splitTodos, makeIgnore, type TodoItem, type TodoIgnore, type TodoKind } from '@/composables/dashboardTodos'
 import { type Cert } from '@/api/types'
 import { systemLabel } from '@/composables/systemLabel'
 import Icon from '@/components/Icon.vue'
@@ -524,6 +524,116 @@ const todos = computed<TodoItem[]>(() => deriveTodos({
   now: Math.floor(Date.now() / 1000),
 }))
 
+// ── 043：忽略 / 延后 ──
+// 记录按登录用户存服务端（/user/preferences），跨设备同步且互不干扰。
+// 语义见 dashboardTodos.ts：到期恢复；指纹（等级 + 数量档）变化也恢复，
+// 所以「忽略一次」不会把后续恶化永久藏起来。
+const ignores = ref<TodoIgnore[]>([])
+const ignoresLoaded = ref(false)
+/** 已忽略区的展开态：默认收起，卡片头保留入口，永远不会「看不见被藏了什么」。 */
+const ignoredOpen = ref(false)
+
+async function loadIgnores() {
+  try {
+    const r = await api.get<{ todo_ignores?: TodoIgnore[] }>(API.preferences.self())
+    ignores.value = Array.isArray(r?.todo_ignores) ? r.todo_ignores : []
+  } catch {
+    // 读失败退化为「没有任何忽略」：宁可多提示几条，也不能因为偏好读不到就把待办藏掉
+    ignores.value = []
+  } finally {
+    ignoresLoaded.value = true
+  }
+}
+
+/** 整体替换忽略列表（服务端语义同 PATCH）；失败回滚，避免界面与服务端长期分叉。 */
+async function saveIgnores(next: TodoIgnore[], silent = false) {
+  const prev = ignores.value
+  ignores.value = next
+  try {
+    const r = await api.patch<{ todo_ignores?: TodoIgnore[] }>(API.preferences.self(), { todo_ignores: next })
+    if (Array.isArray(r?.todo_ignores)) ignores.value = r.todo_ignores
+  } catch (e) {
+    ignores.value = prev
+    if (!silent) toastError(e, 'warn')
+  }
+}
+
+/** 五路数据源各自的就绪态：清理失效记录时必须知道「该类别是不是真的没数据」。 */
+const readyKinds = computed<ReadonlySet<TodoKind>>(() => {
+  const s = new Set<TodoKind>()
+  if (certsReady.value) s.add('cert')
+  if (bk.value.ok) s.add('backup')
+  if (svc.value.ok) s.add('service')
+  if (site.value.ok) s.add('waf')
+  if (auth.me?.mfa_enabled !== undefined) s.add('mfa')
+  return s
+})
+
+const todoSplit = computed(() => splitTodos(
+  todos.value, ignores.value, readyKinds.value, Math.floor(Date.now() / 1000)))
+const visibleTodos = computed(() => todoSplit.value.visible)
+const ignoredTodos = computed(() => todoSplit.value.ignored)
+
+// 失效记录（到期 / 指纹变化 / 问题消失）静默清理。节流 60s：保存失败时不至于
+// 每 30s 轮询都重试一次、把控制台刷满；下一次用户操作也会基于 kept 顺带清掉。
+let lastPruneAt = 0
+watch(todoSplit, (r) => {
+  if (!r.stale.length || !ignoresLoaded.value) return
+  const now = Date.now()
+  if (now - lastPruneAt < 60_000) return
+  lastPruneAt = now
+  const drop = new Set(r.stale.map(i => `${i.key}|${i.kind}|${i.fp}|${i.until}`))
+  const next = ignores.value.filter(i => !drop.has(`${i.key}|${i.kind}|${i.fp}|${i.until}`))
+  if (next.length !== ignores.value.length) void saveIgnores(next, true)
+})
+
+// ── 忽略动作菜单（单例，Teleport 到 body） ──
+const ignoreMenu = ref<{ todo: TodoItem; style: Record<string, string> } | null>(null)
+/** 危险级永久忽略的二次确认目标 */
+const confirmIgnore = ref<TodoItem | null>(null)
+const IGNORE_MENU_W = 208
+
+function openIgnoreMenu(t: TodoItem, e: Event) {
+  const rect = (e.currentTarget as HTMLElement).getBoundingClientRect()
+  let left = rect.right - IGNORE_MENU_W
+  left = Math.max(8, Math.min(left, window.innerWidth - IGNORE_MENU_W - 8))
+  // 默认贴按钮下方；下方放不下（距底 < 200px）就翻到上方
+  const below = rect.bottom + 210 < window.innerHeight
+  const top = below ? rect.bottom + 4 : rect.top
+  ignoreMenu.value = {
+    todo: t,
+    style: { left: left + 'px', top: top + 'px', transform: below ? 'none' : 'translateY(-100%) translateY(-4px)' },
+  }
+}
+function closeIgnoreMenu() { ignoreMenu.value = null }
+
+/** 记录一条忽略：days = 0 表示不再提示；否则 until = now + days。 */
+function applyIgnore(days: number) {
+  const m = ignoreMenu.value
+  if (!m) return
+  const t = m.todo
+  ignoreMenu.value = null
+  if (days === 0 && t.level === 'danger') { confirmIgnore.value = t; return }
+  commitIgnore(t, days)
+}
+function commitIgnore(t: TodoItem, days: number) {
+  const until = days === 0 ? 0 : Math.floor(Date.now() / 1000) + days * 86_400
+  // 底稿用 kept：顺带清掉已失效的旧记录，避免用户每次操作都要等一次 prune
+  const next = [...todoSplit.value.kept.filter(i => i.key !== t.id), makeIgnore(t, until)]
+  void saveIgnores(next)
+  toast(days === 0 ? '已忽略该项提示' : `已延后 ${days} 天提醒`)
+}
+function doIgnoreForever() {
+  const t = confirmIgnore.value
+  confirmIgnore.value = null
+  if (t) commitIgnore(t, 0)
+}
+function restoreTodo(t: TodoItem) {
+  const next = todoSplit.value.kept.filter(i => i.key !== t.id)
+  void saveIgnores(next)
+  toast('已恢复该提示')
+}
+
 /**
  * 告警条目。**此前是从 `ov.alerts` 取的，但后端 OverviewResp 从不返回该字段**
  * （已核对 routes/system.rs），所以这个卡片永远显示"无活跃告警"——一个
@@ -620,6 +730,7 @@ onMounted(async () => {
   await auth.loadMe()
   void loadNotes()
   void loadLayout()
+  void loadIgnores()
   if (!auth.supported(CAP.METRICS_READ)) return
   await poll()
   await loadStatusAndTodos()
@@ -713,10 +824,14 @@ onUnmounted(() => { es?.close() })
       <section class="card todos">
         <div class="sec-head">
           <Icon name="alert" :size="16" /><span>需要关注</span>
-          <span v-if="todos.length" class="todo-count">{{ todos.length }} 项待处理</span>
+          <span v-if="visibleTodos.length" class="todo-count">{{ visibleTodos.length }} 项待处理</span>
+          <button v-if="ignoredTodos.length" class="todo-ignored-btn" type="button"
+            :aria-expanded="ignoredOpen" @click="ignoredOpen = !ignoredOpen">
+            已忽略 {{ ignoredTodos.length }} 项
+          </button>
         </div>
-        <ul v-if="todos.length" class="todo-list">
-          <li v-for="t in todos" :key="t.id">
+        <ul v-if="visibleTodos.length" class="todo-list">
+          <li v-for="t in visibleTodos" :key="t.id" class="todo-row">
             <RouterLink :to="t.to" class="todo-link">
               <span class="badge" :class="t.level === 'danger' ? 'badge-danger' : 'badge-warn'">
                 {{ t.level === 'danger' ? '严重' : '注意' }}
@@ -724,9 +839,25 @@ onUnmounted(() => { es?.close() })
               <span class="todo-msg">{{ t.message }}</span>
               <span class="todo-go" aria-hidden="true">→</span>
             </RouterLink>
+            <button class="todo-ignore" type="button" title="忽略 / 稍后提醒"
+              :aria-label="`忽略：${t.message}`" @click="openIgnoreMenu(t, $event)">
+              <Icon name="close" :size="12" />
+            </button>
           </li>
         </ul>
-        <div v-else class="todo-ok"><span class="badge badge-ok">正常</span> 暂无需要关注的事项</div>
+        <div v-else-if="!ignoredTodos.length" class="todo-ok"><span class="badge badge-ok">正常</span> 暂无需要关注的事项</div>
+        <div v-else class="todo-ok"><span class="badge badge-ok">正常</span> 待处理项已全部忽略，可在上方展开恢复</div>
+
+        <!-- 已忽略区：忽略不是删除——始终留入口，逐条可恢复 -->
+        <div v-if="ignoredOpen && ignoredTodos.length" class="todo-ignored-list">
+          <div v-for="t in ignoredTodos" :key="t.id" class="todo-ignored-row">
+            <span class="badge" :class="t.level === 'danger' ? 'badge-danger' : 'badge-warn'">
+              {{ t.level === 'danger' ? '严重' : '注意' }}
+            </span>
+            <span class="todo-msg">{{ t.message }}</span>
+            <button class="btn-ghost btn-sm" type="button" @click="restoreTodo(t)">恢复</button>
+          </div>
+        </div>
       </section>
 
 <!-- 运行状态总览（侧边栏已承担导航职能，这里只呈现真实状态） -->
@@ -890,6 +1021,28 @@ onUnmounted(() => { es?.close() })
       </div>
     </div>
     </Teleport>
+
+    <!-- 忽略菜单：单例浮层，Teleport 到 body（祖先有 backdrop-filter 时 fixed 会被裁）。
+         mask 透明全屏，点击任意处关闭。 -->
+    <Teleport to="body">
+      <div v-if="ignoreMenu" class="todo-menu-mask" @click="closeIgnoreMenu" />
+      <div v-if="ignoreMenu" class="todo-menu" :style="ignoreMenu.style" role="menu" aria-label="忽略提示">
+        <button role="menuitem" type="button" @click="applyIgnore(1)">1 天内不再提示</button>
+        <button role="menuitem" type="button" @click="applyIgnore(7)">7 天内不再提示</button>
+        <button role="menuitem" type="button" @click="applyIgnore(30)">30 天内不再提示</button>
+        <button role="menuitem" type="button" class="todo-menu-forever" @click="applyIgnore(0)">
+          不再提示
+        </button>
+        <p class="todo-menu-hint">情况变化（数量增加、等级升级）会自动恢复</p>
+      </div>
+    </Teleport>
+
+    <!-- 危险级永久忽略二次确认：写清「只隐藏当前状态」，不是把风险删掉 -->
+    <ConfirmDialog :open="!!confirmIgnore" danger title="不再提示这条严重项"
+      :detail="confirmIgnore
+        ? `将隐藏「${confirmIgnore.message}」。情况恶化（数量增加或等级升级）时它会自动重新出现。`
+        : ''"
+      @confirm="doIgnoreForever" @cancel="confirmIgnore = null" />
   </div>
 </template>
 
@@ -936,6 +1089,43 @@ onUnmounted(() => { es?.close() })
 .todo-msg { flex: 1; min-width: 0; }
 .todo-go { flex: none; color: var(--c-text-dim); font-size: var(--fs-14); }
 .todo-ok { display: flex; align-items: center; gap: 10px; color: var(--c-text-dim); font-size: var(--fs-13-5); }
+/* 行内「忽略」：整行仍是跳转链接，按钮独立在右侧，避免 button 嵌 a 的非法结构 */
+.todo-row { display: flex; align-items: center; gap: 2px; }
+.todo-row .todo-link { flex: 1; min-width: 0; }
+.todo-ignore { flex: none; display: inline-flex; align-items: center; justify-content: center;
+  width: 26px; height: 26px; border: 1px solid transparent; border-radius: var(--radius-chip);
+  background: none; color: var(--c-text-mute); cursor: pointer; opacity: 0;
+  transition: opacity .12s ease, color .12s ease, background .12s ease; }
+.todo-row:hover .todo-ignore, .todo-ignore:focus-visible { opacity: 1; }
+.todo-ignore:hover { color: var(--c-danger); background: var(--c-danger-soft); }
+/* 触屏没有 hover：直接常显，否则功能不可达 */
+@media (hover: none) { .todo-ignore { opacity: 1; } }
+
+.todo-ignored-btn { margin-left: 10px; display: inline-flex; align-items: center; gap: 4px;
+  padding: 2px 8px; border: 1px solid var(--c-border); border-radius: 999px;
+  background: none; color: var(--c-text-dim); font-size: var(--fs-12); font-weight: 400; cursor: pointer; }
+.todo-ignored-btn:hover { color: var(--c-text); border-color: var(--c-border-strong); background: var(--c-hover); }
+/* 没有「N 项待处理」时，这个按钮自己靠右 */
+.sec-head > .todo-ignored-btn:first-of-type { margin-left: auto; }
+.todos .todo-count + .todo-ignored-btn { margin-left: 10px; }
+
+.todo-ignored-list { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--c-border);
+  display: flex; flex-direction: column; gap: 4px; }
+.todo-ignored-row { display: flex; align-items: center; gap: 11px; padding: 6px 10px; margin: 0 -10px;
+  border-radius: var(--radius-xs); color: var(--c-text-dim); font-size: var(--fs-13-5); }
+.todo-ignored-row .todo-msg { flex: 1; min-width: 0; }
+
+/* 忽略菜单 */
+.todo-menu-mask { position: fixed; inset: 0; z-index: 59; }
+.todo-menu { position: fixed; z-index: 60; width: 208px; box-sizing: border-box;
+  padding: 5px; border-radius: var(--radius-sm); background: var(--c-surface-2);
+  border: 1px solid var(--c-border-strong); box-shadow: var(--shadow-lg); }
+.todo-menu button { display: block; width: 100%; padding: 8px 10px; border: none; border-radius: var(--radius-xs);
+  background: none; color: var(--c-text); font-size: var(--fs-13); text-align: left; cursor: pointer; }
+.todo-menu button:hover { background: var(--c-hover); }
+.todo-menu .todo-menu-forever:hover { color: var(--c-danger); background: var(--c-danger-soft); }
+.todo-menu-hint { margin: 6px 10px 4px; padding-top: 6px; border-top: 1px solid var(--c-border);
+  font-size: var(--fs-12); color: var(--c-text-mute); }
 
 /* S2 概览「运行状态」磁贴曾用 auto-fill：宽屏下第 5 条隐式轨道为空却仍占 200px，
    右侧留出约 180px 空白、视觉重心偏左。改为 auto-fit：空轨道塌缩为 0，4 个磁贴始终拉满整行。 */
