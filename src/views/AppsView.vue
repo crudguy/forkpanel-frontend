@@ -841,14 +841,14 @@ onMounted(() => { void load(); void loadCatalog(); void loadSystemUsers() })
 
               <label class="blk" :class="{ 'has-err': fieldErrs.domains }" data-f="domains">
                 <span class="blk-lb">域名<HintTip :text="domainsHintText" label="域名说明" /></span>
-                <input v-model="form.domains" placeholder="留空 = 仅内网访问；填写如 blog.example.com（逗号分隔）"
+                <input v-model="form.domains" placeholder="留空 = 不建站（直连应用端口）；填写如 blog.example.com"
                   :aria-invalid="!!fieldErrs.domains" @input="clearFieldErr('domains')" />
                 <span v-if="fieldErrs.domains" class="field-err">{{ fieldErrs.domains }}</span>
               </label>
 
               <label class="chk-row chk-inline">
                 <input id="app-env-toggle" v-model="form.enabled" type="checkbox" />
-                <span>托管<HintTip text="勾选 = 装 systemd 单元并让应用运行；域名留空则不建站，只有本机 127.0.0.1:&lt;端口&gt; 可访问。取消 = 撤站点并删单元（不会删除项目代码与构建产物）。" label="托管说明" /></span>
+                <span>托管<HintTip text="勾选 = 装 systemd 单元并让应用运行；域名留空则不建站，只能直连应用自己的 &lt;端口&gt;（它若绑 0.0.0.0，外网仍可达该端口，面板不会替它收回）。取消 = 撤站点并删单元（不会删除项目代码与构建产物）。" label="托管说明" /></span>
               </label>
             </section>
 
@@ -902,8 +902,9 @@ onMounted(() => { void load(); void loadCatalog(); void loadSystemUsers() })
     <HelpDrawer :open="helpOpen" title="应用说明" @close="helpOpen = false">
       <p>一个应用包含面板托管的应用进程，以及一个自动配置的访问站点。<b>代码构建和依赖安装需你自己在项目目录完成</b>，面板只负责启动进程。</p>
       <h4>与「网站」页的关系</h4>
-      <p>勾选「托管」会装单元并让应用运行；<b>填写域名才自动生成同名反代站点</b>，留空则只监听本机
-        <code>127.0.0.1:&lt;端口&gt;</code>，不产生站点。域名、防护等站点设置仍可在「网站」页修改。</p>
+      <p>勾选「托管」会装单元并让应用运行；<b>填写域名才自动生成同名反代站点</b>，留空则不建站、
+        只能直连应用自己的端口。<b>留空不改变应用自身的监听地址</b>：它若绑 <code>0.0.0.0</code>，
+        面板不会替它收回外网端口。域名、防护等站点设置仍可在「网站」页修改。</p>
       <h4>托管开关</h4>
       <p>开启即创建运行服务并建站，关闭则撤掉站点和服务。<b>不会删除你的项目代码与构建产物。</b></p>
       <h4>运行用户</h4>
