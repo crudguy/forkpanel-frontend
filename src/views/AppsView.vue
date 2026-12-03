@@ -490,7 +490,6 @@ async function save() {
         errs.exec_start = `命令里的监听端口 ${declared} 与监听端口字段 ${effectivePort} 不一致，反代会指向 ${effectivePort}；请改成一致`
       }
     }
-    if (form.value.enabled && !domains.length) errs.domains = '启用态至少需要一个域名（面板据此自动建反代站点）'
     for (const [i, row] of form.value.env.entries()) {
       if (!row.k && !row.v) continue
       if (!row.k) { errs[`env${i}`] = '环境变量名不能为空'; continue }
@@ -830,20 +829,20 @@ onMounted(() => { void load(); void loadCatalog(); void loadSystemUsers() })
               </label>
             </section>
 
-            <!-- ③ 网站托管：域名与托管开关是一对——「托管」开着就必须有域名，放同段才讲得通。 -->
+            <!-- ③ 网站托管：托管决定是否装单元运行；域名决定是否建反代站（留空 = 仅内网）。 -->
             <section class="sector" id="sec-hosting">
               <h4 class="sector-h">网站托管<small>域名 · 反代站点</small></h4>
 
               <label class="blk" :class="{ 'has-err': fieldErrs.domains }" data-f="domains">
                 <span class="blk-lb">域名<HintTip :text="domainsHintText" label="域名说明" /></span>
-                <input v-model="form.domains" placeholder="blog.example.com, www.blog.example.com（逗号分隔）"
+                <input v-model="form.domains" placeholder="留空 = 仅内网访问；填写如 blog.example.com（逗号分隔）"
                   :aria-invalid="!!fieldErrs.domains" @input="clearFieldErr('domains')" />
                 <span v-if="fieldErrs.domains" class="field-err">{{ fieldErrs.domains }}</span>
               </label>
 
               <label class="chk-row chk-inline">
                 <input id="app-env-toggle" v-model="form.enabled" type="checkbox" />
-                <span>托管<HintTip text="勾选 = 装 systemd 单元 + 下发反代站点；取消 = 撤站点并删单元（不会删除项目代码与构建产物）。" label="托管说明" /></span>
+                <span>托管<HintTip text="勾选 = 装 systemd 单元并让应用运行；域名留空则不建站，只有本机 127.0.0.1:&lt;端口&gt; 可访问。取消 = 撤站点并删单元（不会删除项目代码与构建产物）。" label="托管说明" /></span>
               </label>
             </section>
 
@@ -897,7 +896,8 @@ onMounted(() => { void load(); void loadCatalog(); void loadSystemUsers() })
     <HelpDrawer :open="helpOpen" title="应用说明" @close="helpOpen = false">
       <p>一个应用包含面板托管的应用进程，以及一个自动配置的访问站点。<b>代码构建和依赖安装需你自己在项目目录完成</b>，面板只负责启动进程。</p>
       <h4>与「网站」页的关系</h4>
-      <p>启用应用时会自动生成一个同名站点；域名、防护等站点设置仍可在「网站」页修改。应用页只管<b>进程如何启动</b>。</p>
+      <p>勾选「托管」会装单元并让应用运行；<b>填写域名才自动生成同名反代站点</b>，留空则只监听本机
+        <code>127.0.0.1:&lt;端口&gt;</code>，不产生站点。域名、防护等站点设置仍可在「网站」页修改。</p>
       <h4>托管开关</h4>
       <p>开启即创建运行服务并建站，关闭则撤掉站点和服务。<b>不会删除你的项目代码与构建产物。</b></p>
       <h4>运行用户</h4>

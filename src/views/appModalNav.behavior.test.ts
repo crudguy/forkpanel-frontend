@@ -104,12 +104,13 @@ describe('新建应用弹窗的分区导航', () => {
     findBtn('创建并托管').click()
     await m.flush()
 
-    // 空表单：名称/运行时在工作目录与域名之前就报错，三个段都应亮红点
+    // 空表单：名称/运行时/工作目录/启动命令都在前两段；域名已允许留空（= 只跑进程、
+    // 不建站），托管段不再有必填错误，故只有前两段亮红点。
     expect(items[0].classList.contains('has-err')).toBe(true)
     expect(items[1].classList.contains('has-err')).toBe(true)
-    expect(items[2].classList.contains('has-err')).toBe(true)
+    expect(items[2].classList.contains('has-err')).toBe(false)
     expect(items[3].classList.contains('has-err')).toBe(false)
-    expect(modal.querySelectorAll('.nav-dot')).toHaveLength(3)
+    expect(modal.querySelectorAll('.nav-dot')).toHaveLength(2)
     expect(modal.querySelector('.modal-head .form-msg')).toBeTruthy()
 
     // 把名称补上：name 的错误撤掉，但其它段仍有错，基础段红点应熄灭
