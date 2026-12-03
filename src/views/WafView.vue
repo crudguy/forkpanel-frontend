@@ -607,7 +607,8 @@ onMounted(() => { void load(); void loadEvents(); void loadAlert() })
               <SortTh class="col-opt" label="类型" :active="isSiteSorted('kind')" :dir="siteSortDir" @sort="toggleSiteSort('kind')" />
               <SortTh label="WAF" :active="isSiteSorted('on')" :dir="siteSortDir" @sort="toggleSiteSort('on')" />
               <SortTh label="档位" :active="isSiteSorted('profile')" :dir="siteSortDir" @sort="toggleSiteSort('profile')" />
-              <SortTh label="CC 限速" :active="isSiteSorted('rate')" :dir="siteSortDir" @sort="toggleSiteSort('rate')" />
+              <SortTh label="CC 限速" hint="每 IP 每秒请求数上限；0 = 不限速。超限请求返回 429。与突发桶配合：突发桶允许短时瞬时超出该速率。"
+                :active="isSiteSorted('rate')" :dir="siteSortDir" @sort="toggleSiteSort('rate')" />
               <SortTh class="col-opt" label="突发桶" :active="isSiteSorted('burst')" :dir="siteSortDir" @sort="toggleSiteSort('burst')" />
               <SortTh class="col-opt" label="连接数" :active="isSiteSorted('conn')" :dir="siteSortDir" @sort="toggleSiteSort('conn')" />
               <SortTh class="col-opt" label="访问控制" :active="isSiteSorted('ip')" :dir="siteSortDir" @sort="toggleSiteSort('ip')" />
@@ -623,7 +624,7 @@ onMounted(() => { void load(); void loadEvents(); void loadAlert() })
                 <input type="checkbox" v-model="drafts[s.id].on" :aria-label="`${s.name} 启用 WAF`"
                   :disabled="!canApply" :title="applyHint(s)" />
               </td>
-              <td class="prof-cell">
+              <td class="prof-cell" :class="{ 'is-observe': drafts[s.id].on && drafts[s.id].observe }">
                 <select v-if="drafts[s.id].on" v-model="drafts[s.id].profile" :aria-label="`${s.name} 防护档位`"
                   :disabled="!canApply">
                   <option value="basic">基础</option>
@@ -638,6 +639,7 @@ onMounted(() => { void load(); void loadEvents(); void loadAlert() })
               <td>
                 <input v-if="drafts[s.id].on && !isCaddy" v-model.number="drafts[s.id].rate"
                   type="number" min="0" max="1000" class="num" :aria-label="`${s.name} CC 限速（每秒请求数）`"
+                  :title="`每 IP 每秒请求上限；0 = 不限速。超限返回 429`"
                   :disabled="!canApply" />
                 <span v-else-if="drafts[s.id].on && isCaddy" class="dim tiny" title="标准 caddy 无 rate_limit 指令，限速在 caddy 后端被忽略">不支持</span>
                 <span v-else class="dim">—</span>
@@ -845,6 +847,8 @@ onMounted(() => { void load(); void loadEvents(); void loadAlert() })
         <li><b>基础档</b>：拦截 SQL 注入、XSS、路径穿越、敏感文件探测、恶意 UA。</li>
         <li><b>严格档</b>：在基础档之上拦截空 UA 和非白名单方法，<b>误杀率更高</b>，不建议作为默认。</li>
       </ul>
+      <h4>观察模式</h4>
+      <p>档位旁的<b>观察</b>标记表示该站处于观察模式：命中 WAF 规则时<b>只记入威胁日志、不拦截</b>（不返回 403 / 405），用于上线新档位前先观察几天、确认不误杀正常访问。观察期间 <b>CC 限速与并发连接上限仍然生效</b>，敏感文件（<code>.env</code> / <code>*.sql</code> / <code>.git</code> 等）也照旧拒绝。开关在「网站 → 编辑站点」的 WAF 段。</p>
       <h4>访问频率限制</h4>
       <p>每秒请求数填 0 表示不限速；只有限速时突发量才有意义。超限请求返回 429。<code>/.well-known</code> 路径始终放行，避免影响证书自动续期。<b>部分站点暂不支持限速</b>，这类站点的限速项会置灰。</p>
       <h4>访问控制（IP 白名单 / 黑名单）</h4>
@@ -967,7 +971,13 @@ onMounted(() => { void load(); void loadEvents(); void loadAlert() })
 
 <style scoped>
 /* 仅保留布局级宽度；容器 / 按钮 / 文字色 / 区块标题 / 错误条 / 操作列一律复用 main.css 公共类 */
-.num { width: 92px; }
+/* 数字输入随列宽伸缩：写死 92px 在收窄后的列（88px 含 26px 内边距）里会溢出被裁，
+   而「列多窄框多宽」才是唯一自洽的口径。
+   ⚠ 必须同时去掉原生微调箭头：Chromium 的 spinner 约占 17px，62px 的框里只剩
+   21px 文本区——实测 1000 被显示成 100（末位静默丢失，看起来像填错了）。键盘 ↑↓ 仍可调。 */
+input.num { width: 100%; }
+input.num::-webkit-inner-spin-button,
+input.num::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 /* 站点表：访问控制列两个 IP 输入并排。列宽在宽屏档会等比放大（见下），故两个输入
    按单元格内容宽对半分，而非写死 84px：宽屏不留一大截空白，中小屏也不会被裁。 */
 .ip { width: calc((100% - 6px) / 2); }
@@ -976,7 +986,10 @@ onMounted(() => { void load(); void loadEvents(); void loadAlert() })
 /* 档位格：select + 观察标记并排。**不能用 flex**——td 失去 table-cell 身份后
    行高与弹性列会一起塌（同 main.css 里那条 td 禁 flex 的纪律），用 nowrap + margin。 */
 .prof-cell { white-space: nowrap; }
-.prof-cell > select { width: calc(100% - 34px); }
+/* 无观察标记时 select 用满整格；有标记才让出 badge 的宽（否则最常见的「无标记」
+   形态反被恒定预留 34px 压成只显示一个「基」字）。 */
+.prof-cell > select { width: 100%; }
+.prof-cell.is-observe > select { width: calc(100% - 34px); }
 /* 观察标记复用全局 badge-warn 药丸：不另造一套配色，跨页观感才一致。
    字号用 --fs-12（全站最小字号档，没有 --fs-11）。 */
 .prof-cell > .badge { margin-left: 6px; vertical-align: middle; font-size: var(--fs-12); padding: 0 5px; }
@@ -995,16 +1008,20 @@ onMounted(() => { void load(); void loadEvents(); void loadAlert() })
 col.w-wfname { width: auto; }
 /* 固定列总和按「控件实宽 + 单元格内边距 26px」定，务必留够余量给唯一的
    弹性列（站点名）：此前总和 1044px > 1280 视口容器 1000px，弹性列被压成 0，
-   站点名整列不可见。现总和 842px（含档位列的观察标记位），1280 下站点名可拿 ~158px。
+   站点名整列不可见。现总和 892px，1280 下站点名可拿 ~108px。
+   宽度分配口径（2026-12 调宽）：访问控制列是两个 IP 输入并排，全表唯一「要往里
+   打字」的列，故优先给它 226px（每个输入 ~97px，够显示 192.168.100.200/24）；
+   域名 / 限速 / 突发 / 连接数相应收窄——它们是只读文本或 1~5 位数字。
+   ⚠ 类型列 56px 不能再压：实测 46px 时「反代 / 静态」折成两行，整行行高 41→64。
    ⚠ 再加列/加宽前先按此口径重算：1280 视口容器 1000px 是硬上限。 */
-col.w-wfdom { width: 150px; }
-col.w-wfkind { width: 46px; }
+col.w-wfdom { width: 100px; }
+col.w-wfkind { width: 56px; }
 col.w-wfon { width: 52px; }
-col.w-wfprof { width: 114px; }
-col.w-wfrate { width: 100px; }
-col.w-wfburst { width: 100px; }
-col.w-wfconn { width: 90px; }
-col.w-wfip { width: 160px; }
+col.w-wfprof { width: 126px; }
+col.w-wfrate { width: 88px; }
+col.w-wfburst { width: 88px; }
+col.w-wfconn { width: 76px; }
+col.w-wfip { width: 226px; }
 col.w-wfacts { width: 80px; }
 /* 模板表列宽（中小屏 <1440）：名称为唯一弹性列；IP 列等宽；操作列容 3 个文字按钮。
    宽屏走下方媒体档的 7 条定宽，避免名称列独吞 898px。
@@ -1020,23 +1037,25 @@ col.w-tipd { width: 130px; }
 col.w-tacts { width: 170px; }
 /* ── 宽屏列宽（>=1440）：站点表 9 列、模板表 7 列全按「内容 / 控件实宽」给定宽 ──
    table-layout:fixed 下 Chrome 会把容器余量按这些宽度**等比**分给每一列
-   （实测 1920 视口表宽 1640：站点表 1640/1136=1.44 倍，站点名 180→260、域名 200→289；
-   模板表 1640/1140=1.44 倍，名称 260→374）。不再像旧版那样把余量全塞给唯一的
-   弹性列（站点名 758px、模板名 898px），域名反被 160px 截断。
+   （实测 1920 视口表宽 1640：站点表 1640/1092=1.50 倍，站点名 132→198、域名 122→183；
+   模板表同理）。不再像旧版那样把余量全塞给唯一的弹性列（站点名 758px、模板名 898px），
+   域名反被 160px 截断。
+   宽度口径：访问控制占 252px（1920 下放大到 ~378px，两个 IP 输入各 ~173px，长 CIDR
+   也能整段读全）；域名 / 限速 / 突发 / 连接数比旧版收窄，把余量让给 IP 输入。
    ⚠ 断点与列宽绑定（同 SitesView 的 1799 例外，不是通用视口档位）：两张表总和
-   分别 1136 / 1140px，均 <= 1440 视口下实测容器 1160px，否则这一档就会横向滚动；
+   分别 1092 / 1140px，均 <= 1440 视口下实测容器 1160px，否则这一档就会横向滚动；
    <1440 沿用上面的「唯一弹性列」布局——中小屏余量本就少，硬铺理想宽反而撑出横滚。 */
 @media (min-width: 1440px) {
-  col.w-wfname { width: 156px; }
-  col.w-wfdom { width: 180px; }
-  col.w-wfkind { width: 58px; }
-  col.w-wfon { width: 56px; }
-  col.w-wfprof { width: 122px; }
-  col.w-wfrate { width: 114px; }
-  col.w-wfburst { width: 114px; }
-  col.w-wfconn { width: 108px; }
-  col.w-wfip { width: 152px; }
-  col.w-wfacts { width: 92px; }
+  col.w-wfname { width: 132px; }
+  col.w-wfdom { width: 122px; }
+  col.w-wfkind { width: 62px; }
+  col.w-wfon { width: 52px; }
+  col.w-wfprof { width: 128px; }
+  col.w-wfrate { width: 88px; }
+  col.w-wfburst { width: 88px; }
+  col.w-wfconn { width: 80px; }
+  col.w-wfip { width: 252px; }
+  col.w-wfacts { width: 88px; }
 
   /* 策略模板表同档 7 列全定宽：与站点表共用同一断点和同一套等比放大逻辑，
      两张表的列宽密度保持一致。 */

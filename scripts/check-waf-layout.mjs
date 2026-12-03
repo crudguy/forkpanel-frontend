@@ -201,17 +201,32 @@ function violationsFor(block, colgroupUsed, prefix, opts) {
   if (sum < 1000 || sum > 1160) v.push(`总和 ${sum} 超出 [1000,1160]`)
   const name = defs.find((c) => c.cls === opts.nameCol)
   if (!name || name.px > opts.nameMax) v.push(`${opts.nameCol} 未定宽或过宽（会重新独吞余量）`)
-  if (opts.minCol) {
-    const m = defs.find((c) => c.cls === opts.minCol)
-    if (!m || m.px < opts.minVal) v.push(`${opts.minCol} 低于 ${opts.minVal}px（${opts.minWhy}）`)
+  // 列宽下限按列逐条登记：每一条都对应一个**会被用户看见的坏结果**（域名截空 /
+  // 访问控制塞不下 IP / 操作列按钮折行），而不是"保持历史数值"。产品口径变化时
+  // 改这里的同时必须留下新的下限，别整条删掉——删掉等于这一列再被压成 0 也不报。
+  const minCols = opts.minCols ?? []
+  for (const mc of minCols) {
+    const d = defs.find((c) => c.cls === mc.col)
+    if (!d || d.px < mc.min) v.push(`${mc.col} 低于 ${mc.min}px（${mc.why}）`)
   }
   const px = defs.map((c) => c.px)
   if (px.length && Math.min(...px) < opts.minAny) v.push('存在过窄列（控件放不下）')
   if (px.length && Math.max(...px) / Math.min(...px) > 5) v.push('最宽 / 最窄列比例失衡')
   return v
 }
-const SITE_WIDE = { nameCol: 'w-wfname', nameMax: 200, minCol: 'w-wfdom', minVal: 180, minWhy: '长域名被截断', minAny: 50 }
-const TPL_WIDE = { nameCol: 'w-tname', nameMax: 300, minCol: 'w-tacts', minVal: 164, minWhy: '3 个按钮折行', minAny: 80 }
+// 站点表宽屏档下限（2026-12 调整）：域名 180→122 是产品要求——访问控制是唯一
+// 「要往里打字」的列（两个 IP 输入并排），余量优先给它；域名是只读文本且带 title，
+// 截断可悬停看全。故域名下限降到 120（防再被压成窄条），同时把「IP 列必须够宽」
+// 设为新的强下限 250px：那才是本轮的诉求，缺了它就是白改。
+const SITE_WIDE = {
+  nameCol: 'w-wfname', nameMax: 200,
+  minCols: [
+    { col: 'w-wfdom', min: 120, why: '长域名被截成空白' },
+    { col: 'w-wfip', min: 250, why: '访问控制塞不下并排的两个 IP 输入' },
+  ],
+  minAny: 50,
+}
+const TPL_WIDE = { nameCol: 'w-tname', nameMax: 300, minCols: [{ col: 'w-tacts', min: 164, why: '3 个按钮折行' }], minAny: 80 }
 const wideProblems = violationsFor(wideCss, used, 'w-wf', SITE_WIDE)
 check(wideProblems.length === 0,
   `[17] 宽屏档站点表 10 列理想宽守恒${wideProblems.length ? `：${wideProblems.join('、')}` : ''}`)
@@ -245,6 +260,10 @@ check(BAD_AUTO !== wideCss && violationsFor(BAD_AUTO, used, 'w-wf', SITE_WIDE).l
 const BAD_SUM = mutateWidth(wideCss, 'w-wfdom', '400px')
 check(BAD_SUM !== wideCss && violationsFor(BAD_SUM, used, 'w-wf', SITE_WIDE).some((v) => v.includes('总和')),
   '[22] 负向：宽屏站点表总和超出 1440 容器能判红')
+// 新加的 IP 下限同样要能判红：否则「域名放宽」顺手把 IP 列也放掉就没人拦
+const BAD_IP = mutateWidth(wideCss, 'w-wfip', '100px')
+check(BAD_IP !== wideCss && violationsFor(BAD_IP, used, 'w-wf', SITE_WIDE).some((v) => v.includes('w-wfip')),
+  '[22b] 负向：宽屏访问控制列压到 100px（IP 输入放不下）能判红')
 const BAD_TPL_AUTO = mutateWidth(wideCss, 'w-tname', 'auto')
 check(BAD_TPL_AUTO !== wideCss && violationsFor(BAD_TPL_AUTO, tplUsed, 'w-t', TPL_WIDE).length > 0,
   '[26] 负向：宽屏模板名退回 width:auto（旧语义）能判红')

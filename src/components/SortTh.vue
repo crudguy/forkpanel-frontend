@@ -21,6 +21,10 @@ const props = defineProps<{
   /** 当前是否按这一列排序 */
   active?: boolean
   dir?: SortDir
+  /** 表头悬停提示（原生 title）：说明这一列的语义 / 单位 / 取值口径。
+   *  用 title 而非 HintTip 图标：表头是 nowrap + overflow:hidden，再塞 19px 图标
+   *  会把「CC 限速」这类中文标题挤出列宽（被裁掉且无法察觉）。 */
+  hint?: string
 }>()
 const emit = defineEmits<{ (e: 'sort'): void }>()
 
@@ -30,6 +34,7 @@ const ariaSort = computed(() => props.active ? (props.dir === 'desc' ? 'descendi
 
 <template>
   <th class="sortable" :class="{ active }" role="columnheader" tabindex="0" :aria-sort="ariaSort"
+    :title="hint || undefined"
     @click="emit('sort')" @keydown.enter="emit('sort')" @keydown.space.prevent="emit('sort')">
     {{ label }}<span v-if="active" class="sort-ind">{{ dir === 'asc' ? '▲' : '▼' }}</span>
   </th>
