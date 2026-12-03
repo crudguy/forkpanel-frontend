@@ -780,9 +780,9 @@ onMounted(() => { void load(); void loadCatalog(); void loadSystemUsers() })
 
             <!-- ② 进程配置：进程怎么起、以什么身份起、崩了要不要拉起来。 -->
             <section class="sector" id="sec-process">
-              <h4 class="sector-h">进程配置<small>工作目录 · 启动命令 · 运行用户</small></h4>
+              <h4 class="sector-h">进程配置<small>工作目录 · 运行用户 · 启动命令</small></h4>
 
-              <label class="blk full" :class="{ 'has-err': fieldErrs.workdir }" data-f="workdir">
+              <label class="blk" :class="{ 'has-err': fieldErrs.workdir }" data-f="workdir">
                 工作目录<HintTip :text="workdirHintText" label="工作目录说明" />
                 <div class="dir-row">
                   <input v-model="form.workdir" placeholder="/opt/blog（绝对路径，须已存在）"
@@ -792,6 +792,22 @@ onMounted(() => { void load(); void loadCatalog(); void loadSystemUsers() })
                   </button>
                 </div>
                 <span v-if="fieldErrs.workdir" class="field-err">{{ fieldErrs.workdir }}</span>
+              </label>
+
+              <label class="blk" :class="{ 'has-err': fieldErrs.run_user }" data-f="run_user">
+                运行用户<HintTip :text="runUserHintText" label="运行用户说明" />
+                <input v-model="form.runUser" placeholder="留空则自动分配 site-&lt;应用名&gt;" list="app-run-user-suggest"
+                  :aria-invalid="!!fieldErrs.run_user" @input="clearFieldErr('run_user')" />
+                <datalist id="app-run-user-suggest">
+                  <option v-for="u in systemUsers" :key="u.name" :value="u.name"
+                    :label="`${u.name} (uid ${u.uid})${u.login_allowed ? '' : ' · 禁止登录'}`" />
+                </datalist>
+                <span v-if="fieldErrs.run_user" class="field-err">{{ fieldErrs.run_user }}</span>
+              </label>
+
+              <label class="chk-row chk-inline">
+                <input id="app-restart" v-model="form.autoRestart" type="checkbox" />
+                <span>崩溃自动重启<HintTip text="systemd Restart=always：进程异常退出后由 systemd 自动拉起。" label="崩溃自动重启说明" /></span>
               </label>
 
               <label class="blk full" :class="{ 'has-err': fieldErrs.exec_start }" data-f="exec_start">
@@ -812,36 +828,20 @@ onMounted(() => { void load(); void loadCatalog(); void loadSystemUsers() })
                 </span>
                 <span v-if="fieldErrs.exec_start" class="field-err">{{ fieldErrs.exec_start }}</span>
               </label>
-
-              <label class="blk" :class="{ 'has-err': fieldErrs.run_user }" data-f="run_user">
-                运行用户<HintTip :text="runUserHintText" label="运行用户说明" />
-                <input v-model="form.runUser" placeholder="留空则自动分配 site-&lt;应用名&gt;" list="app-run-user-suggest"
-                  :aria-invalid="!!fieldErrs.run_user" @input="clearFieldErr('run_user')" />
-                <datalist id="app-run-user-suggest">
-                  <option v-for="u in systemUsers" :key="u.name" :value="u.name"
-                    :label="`${u.name} (uid ${u.uid})${u.login_allowed ? '' : ' · 禁止登录'}`" />
-                </datalist>
-                <span v-if="fieldErrs.run_user" class="field-err">{{ fieldErrs.run_user }}</span>
-              </label>
-
-              <label class="chk-row chk-inline">
-                <input id="app-restart" v-model="form.autoRestart" type="checkbox" />
-                <span>崩溃自动重启<HintTip text="systemd Restart=always：进程异常退出后由 systemd 自动拉起。" label="崩溃自动重启说明" /></span>
-              </label>
             </section>
 
             <!-- ③ 网站托管：域名与托管开关是一对——「托管」开着就必须有域名，放同段才讲得通。 -->
             <section class="sector" id="sec-hosting">
               <h4 class="sector-h">网站托管<small>域名 · 反代站点</small></h4>
 
-              <label class="blk full" :class="{ 'has-err': fieldErrs.domains }" data-f="domains">
+              <label class="blk" :class="{ 'has-err': fieldErrs.domains }" data-f="domains">
                 域名<HintTip :text="domainsHintText" label="域名说明" />
                 <input v-model="form.domains" placeholder="blog.example.com, www.blog.example.com（逗号分隔）"
                   :aria-invalid="!!fieldErrs.domains" @input="clearFieldErr('domains')" />
                 <span v-if="fieldErrs.domains" class="field-err">{{ fieldErrs.domains }}</span>
               </label>
 
-              <label class="chk-row">
+              <label class="chk-row chk-inline">
                 <input id="app-env-toggle" v-model="form.enabled" type="checkbox" />
                 <span>托管<HintTip text="勾选 = 装 systemd 单元 + 下发反代站点；取消 = 撤站点并删单元（不会删除项目代码与构建产物）。" label="托管说明" /></span>
               </label>
@@ -1019,7 +1019,16 @@ onMounted(() => { void load(); void loadCatalog(); void loadSystemUsers() })
    让它独占一行、右边留白 430px 是纯浪费。底对齐后再留 9px，
    使 20px 的勾选行落在 38px 输入框的垂直中线上。 */
 .app-modal .modal-body .sector > .chk-row.chk-inline {
-  grid-column: auto; align-self: end; margin: 0 0 9px;
+  grid-column: auto; align-self: end; margin: 0 0 9px; white-space: nowrap;
+}
+/* 进程配置：工作目录（带浏览按钮，吃掉剩余宽）/ 运行用户（固定 170px，
+   账号名就这么长）/ 崩溃自动重启（按内容宽）。启动命令仍 .full 跨整行。 */
+.app-modal .modal-body .sector#sec-process {
+  grid-template-columns: minmax(0, 1fr) 170px max-content;
+}
+/* 网站托管：域名（可能多个，吃剩余宽）+ 托管勾选（按内容宽） */
+.app-modal .modal-body .sector#sec-hosting {
+  grid-template-columns: minmax(0, 1fr) max-content;
 }
 .app-modal .modal-body .sector + .sector { border-top: 1px solid var(--c-border); padding-top: 20px; }
 /* main.css 的 `.modal .blk { margin: 12px 0 }` 是简写：只覆盖 bottom 会让 top
@@ -1039,6 +1048,13 @@ onMounted(() => { void load(); void loadCatalog(); void loadSystemUsers() })
   font-size: var(--fs-14); font-weight: 700; }
 .app-modal .modal-body .sector-h small { margin-left: 8px; font-size: var(--fs-12);
   font-weight: 400; color: var(--c-text-dim); }
+/* 中等宽度（笔记本 900~1000）：三列仍保持同行，但把运行用户收窄 20px，
+   给工作目录留出可读的路径宽度——170px 的账号名框在这个档位会把路径压到 184px。 */
+@media (max-width: 1000px) {
+  .app-modal .modal-body .sector#sec-process {
+    grid-template-columns: minmax(0, 1fr) 150px max-content;
+  }
+}
 /* 窄窗（横向空间被 rail 吃掉）与矮窗（纵向双层滚动路径太长）：rail 转顶部横向页签 */
 @media (max-width: 720px), (max-height: 600px) {
   .modal.wide.app-modal > .modal-mid { flex-direction: column; }
@@ -1046,8 +1062,12 @@ onMounted(() => { void load(); void loadCatalog(); void loadSystemUsers() })
     border-right: 0; border-bottom: 1px solid var(--c-border); padding: 8px 10px; }
   .app-modal .nav-item { width: auto; white-space: nowrap; padding: 6px 12px; }
   .app-modal .modal-body .sector { grid-template-columns: 1fr; }
-  /* 基础段的三列规则带 id，特异性更高：必须单独覆盖，否则窄屏仍是三列 */
-  .app-modal .modal-body .sector#sec-basic { grid-template-columns: 1fr; }
+  /* 带 id 的多列规则特异性更高：必须逐段单独覆盖，否则窄屏仍是多列 */
+  .app-modal .modal-body .sector#sec-basic,
+  .app-modal .modal-body .sector#sec-process,
+  .app-modal .modal-body .sector#sec-hosting { grid-template-columns: 1fr; }
+  /* 单列时勾选行是独立一行，回到常规对齐（贴底 + 9px 会显得黏在上一字段下面） */
+  .app-modal .modal-body .sector > .chk-row.chk-inline { align-self: start; margin: 0; }
   /* 单列时端口不必拉满整行：4~5 位数字给 160px 就够 */
   .app-modal .modal-body .sector#sec-basic > [data-f="port"] { max-width: 160px; }
 }
