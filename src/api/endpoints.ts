@@ -118,6 +118,13 @@ export const API = {
     // 运行时目录：**前端下拉的唯一数据源**。后端 AppRuntime 是单一事实来源，
     // 前端不再硬编码语言表——两处各写一份必然漂移（新增运行时时前端静默缺项）。
     catalog: () => '/api/v1/apps/catalog',
+    /** 从工作目录取启动命令候选（Node 读 package.json，其余按常见产物），供快捷填充 */
+    scriptHints: (workdir: string, runtime?: string, port?: number | null) => {
+      const q = new URLSearchParams({ workdir })
+      if (runtime) q.set('runtime', runtime)
+      if (port != null && port > 0) q.set('port', String(port))
+      return `/api/v1/apps/script-hints?${q.toString()}`
+    },
     get: (id: number) => `/api/v1/apps/${id}`,
     patch: (id: number) => `/api/v1/apps/${id}`,
     remove: (id: number) => `/api/v1/apps/${id}`,

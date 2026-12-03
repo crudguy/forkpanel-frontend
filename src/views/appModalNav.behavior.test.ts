@@ -37,6 +37,7 @@ const APPS = [{
 // 才能验出「改对某字段 → 该段红点熄灭」而不是被同段另一处错误盖住。
 const ROUTES = {
   [API.apps.list()]: APPS,
+  [API.apps.scriptHints('').split('?')[0]]: { scripts: [] },
   [API.apps.catalog()]: {
     runtimes: [{
       key: 'node', label: 'Node.js', default_port: 3000, runtime_pkg: null,

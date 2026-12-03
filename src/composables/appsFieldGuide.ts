@@ -45,19 +45,19 @@ export function runtimeFieldHints(key: string): FieldHint[] {
     case 'node':
       return [
         { field: FIELD_LABELS.workdir, what: '放 package.json 的目录，如 /opt/blog（须已存在，可用「浏览」选）' },
-        { field: FIELD_LABELS.execStart, what: '如 node server.js --port 3000；参数也可写在下方环境变量里' },
+        { field: FIELD_LABELS.execStart, what: '预填 node server.js；程序读 PORT 时请在下方环境变量里写 PORT（改监听端口不会替你改程序里的端口）' },
         { field: FIELD_LABELS.port, what: '程序监听的端口，如 3000；面板据此配置域名访问' },
       ]
     case 'go':
       return [
         { field: FIELD_LABELS.workdir, what: '放配置、模板等运行所需文件的目录，如 /opt/app' },
-        { field: FIELD_LABELS.execStart, what: '二进制文件路径，如 /opt/app/server；服务器无需安装 Go' },
+        { field: FIELD_LABELS.execStart, what: '预填 app（PATH 中找到的二进制）；生产常写绝对路径 /opt/app/server，服务器无需安装 Go' },
         { field: FIELD_LABELS.port, what: '程序监听的端口，如 8080' },
       ]
     case 'rust':
       return [
         { field: FIELD_LABELS.workdir, what: '放配置、静态资源等运行所需文件的目录，如 /opt/app' },
-        { field: FIELD_LABELS.execStart, what: '编译产物路径，如 /opt/app/target/release/app；生产环境用编译产物，不用 cargo run' },
+        { field: FIELD_LABELS.execStart, what: '预填 app（PATH 中找到的产物）；生产常写 /opt/app/target/release/app，不用 cargo run' },
         { field: FIELD_LABELS.port, what: '程序监听的端口，如 8080' },
       ]
     case 'java':
@@ -70,7 +70,7 @@ export function runtimeFieldHints(key: string): FieldHint[] {
       return [
         { field: FIELD_LABELS.workdir, what: '放 manage.py / main.py 的目录，如 /opt/myapp；venv 也建在这里' },
         { field: FIELD_LABELS.execStart, what: 'gunicorn app:app -b 127.0.0.1:8000（Django 用 project.wsgi:application）' },
-        { field: FIELD_LABELS.port, what: '与上方命令里写的端口一致，如 8000' },
+        { field: FIELD_LABELS.port, what: '与命令里的监听端口一致（默认 127.0.0.1:8000；仍用默认命令时改这里会同步命令端口）' },
       ]
     case 'dotnet':
       return [
@@ -81,7 +81,7 @@ export function runtimeFieldHints(key: string): FieldHint[] {
     case 'php':
       return [
         { field: FIELD_LABELS.workdir, what: '项目根目录，如 /var/www/laravel（须已存在）' },
-        { field: FIELD_LABELS.execStart, what: '仅常驻型应用需要，如 php artisan serve；普通建站请用「网站」页的 PHP 类型' },
+        { field: FIELD_LABELS.execStart, what: '常驻型用预填的 php-fpm -F -y /etc/php/8.4/fpm/php-fpm.conf（按本机 php 版本改路径）；普通建站请用「网站」页的 PHP 类型' },
         { field: FIELD_LABELS.port, what: '常驻进程监听的端口，如 8000；普通站点留空即可' },
       ]
     case 'custom':

@@ -30,7 +30,8 @@ import { useAsync } from '@/composables/useAsync'
 import { useTableControls, type SortColumn } from '@/composables/useTableControls'
 import { allFieldHints, FIELD_LABELS } from '@/composables/appsFieldGuide'
 import {
-  defaultExecFor, initialExecStart, isPristineDefault, nextExecOnRuntimeChange,
+  defaultExecFor, defaultExecForPort, execPortConflict, initialExecStart,
+  isPristineDefault, leadingEnvAssignment, nextExecOnRuntimeChange,
 } from '@/composables/appsRuntimeDefaults'
 import { matchFields } from '@/composables/listSearch'
 // dirnameOf 此前是本文件私有的第三份父目录实现（尾斜杠输入下会取到自身而非上级），
@@ -172,6 +173,10 @@ const form = ref(emptyForm())
  * 非响应式——只参与事件处理，不进模板；用户一编辑就作废。
  */
 let execBaseline = ''
+/** 切运行时后保留了用户自定义命令：需要提示确认它是否适配新运行时。 */
+const customKeptOnRuntimeChange = ref(false)
+/** 工作目录里 package.json 的 npm scripts（只做快捷填充，不执行）。 */
+const scriptHints = ref<{ name: string; command: string }[]>([])
 const editing = ref<AppInfo | null>(null)
 const modalBox = ref<HTMLElement | null>(null)
 // 弹窗统一行为：Esc 关闭 + 焦点陷阱 + 关闭后焦点返还。
@@ -295,9 +300,35 @@ async function loadCatalog() {
   } catch { pkgDetectable.value = false }
 }
 
+/** 工作目录里可用的启动入口；失败按「没有可推荐项」处理，不阻断表单——
+ *  候选只是快捷填充，启动命令始终可手填。 */
+let scriptSeq = 0
+async function loadScriptHints() {
+  const seq = ++scriptSeq
+  const dir = form.value.workdir.trim()
+  if (!modalOpen.value || !form.value.runtime || !dir) {
+    scriptHints.value = []
+    return
+  }
+  try {
+    const r = await api.get<{ scripts: { name: string; command: string }[] }>(
+      API.apps.scriptHints(dir, form.value.runtime, form.value.port),
+    )
+    if (seq === scriptSeq) scriptHints.value = r?.scripts ?? []
+  } catch {
+    // 目录里没有可识别入口 / 无读权限都属正常，不影响手工填写
+    if (seq === scriptSeq) scriptHints.value = []
+  }
+}
+watch(
+  [modalOpen, () => form.value.runtime, () => form.value.workdir, () => form.value.port],
+  () => { void loadScriptHints() },
+)
+
 function openCreate() {
   editing.value = null
   execBaseline = ''
+  customKeptOnRuntimeChange.value = false
   form.value = emptyForm()
   // 默认选第一个非 custom 的运行时，省一次点击
   form.value.runtime = runtimes.value.find(r => r.key !== 'custom')?.key ?? ''
@@ -312,6 +343,7 @@ function openCreate() {
 function openEdit(a: AppInfo) {
   editing.value = a
   execBaseline = ''
+  customKeptOnRuntimeChange.value = false
   form.value = {
     name: a.name,
     runtime: a.runtime,
@@ -357,7 +389,19 @@ function syncRuntimeDefaults() {
 /** 用户改了启动命令：从「自动预填」变成「自定义」，之后切运行时也不许覆盖。 */
 function onExecInput() {
   execBaseline = ''
+  customKeptOnRuntimeChange.value = false
   clearFieldErr('exec_start')
+}
+
+/**
+ * 改端口时同步命令里的端口：命令里显式写了监听端口（`--port 3000` / `-b 1.2.3.4:8000`）
+ * 就以字段为准改写，否则改完端口保存会被自己的端口一致性校验拦下，而命令是用户没动过的。
+ */
+function onPortInput() {
+  form.value.execStart = defaultExecForPort(form.value.execStart, curRuntime.value, form.value.port)
+  // 端口同步改的还是「自动预填值」，基线要跟着走；否则下一次切运行时会把它误认成用户自定义
+  if (execBaseline) execBaseline = form.value.execStart.trim()
+  clearFieldErr('port')
 }
 
 function onRuntimeChange() {
@@ -367,6 +411,8 @@ function onRuntimeChange() {
   const d = defaultExecFor(runtimes.value, form.value.runtime)
   form.value.execStart = nextExecOnRuntimeChange(form.value.execStart, execBaseline, d)
   execBaseline = isPristineDefault(form.value.execStart, d) ? d : ''
+  // 保留了自定义命令但换了运行时：提示用户确认命令是否适配，不静默替他改
+  customKeptOnRuntimeChange.value = execBaseline === '' && !!form.value.execStart.trim()
   clearFieldErr('runtime'); clearFieldErr('port'); clearFieldErr('exec_start')
 }
 
@@ -397,6 +443,17 @@ async function save() {
     else if (exec.split(/\s+/)[0].includes('/') && !exec.startsWith('/')) {
       // 与后端 exec_start_is_valid 同规则：systemd 只接受程序名或绝对路径
       errs.exec_start = 'systemd 不接受 ./app 这类相对路径，请用程序名（app）或绝对路径'
+    } else {
+      // 与后端 validate_exec 同口径：赋值前缀 systemd 会当可执行文件，端口不一致会 502。
+      const envKey = leadingEnvAssignment(exec)
+      // 端口留空时后端会用运行时默认端口，前端校验也要用同一个有效值。
+      const effectivePort = form.value.port ?? (curRuntime.value?.default_port || null)
+      const declared = execPortConflict(exec, effectivePort)
+      if (envKey) {
+        errs.exec_start = `启动命令里不要写 ${envKey}=… 形式的环境变量赋值，请填到下方「环境变量」字段`
+      } else if (declared !== null) {
+        errs.exec_start = `命令里的监听端口 ${declared} 与监听端口字段 ${effectivePort} 不一致，反代会指向 ${effectivePort}；请改成一致`
+      }
     }
     if (form.value.enabled && !domains.length) errs.domains = '启用态至少需要一个域名（面板据此自动建反代站点）'
     for (const [i, row] of form.value.env.entries()) {
@@ -423,9 +480,11 @@ async function save() {
       domains,
       enabled: form.value.enabled,
     }
+    let restarted = false
     if (editing.value) {
       // name 不支持改：它同时是 systemd 单元名片段与站点名，改名等于换单元+换站点
-      await api.patch(API.apps.patch(editing.value.id), payload)
+      const res = await api.patch<{ restarted?: boolean }>(API.apps.patch(editing.value.id), payload)
+      restarted = res?.restarted === true
     } else {
       await api.post(API.apps.create(), { ...payload, name })
     }
@@ -436,7 +495,9 @@ async function save() {
     const managed = form.value.enabled
     toast(
       wasEditing
-        ? (managed ? `已更新应用 ${name}` : `已更新应用 ${name}（未托管：站点已撤下、单元已删除）`)
+        ? (managed
+          ? `已更新应用 ${name}${restarted ? '，已重启使新配置生效' : ''}`
+          : `已更新应用 ${name}（未托管：站点已撤下、单元已删除）`)
         : (managed ? `已创建应用 ${name}（单元已装、反代站点已下发）` : `已登记应用 ${name}（未托管：未装单元、未建站点）`),
     )
   } catch (e) {
@@ -685,7 +746,7 @@ onMounted(() => { void load(); void loadCatalog(); void loadSystemUsers() })
               <label class="blk" :class="{ 'has-err': fieldErrs.port }" data-f="port">
                 监听端口
                 <input v-model.number="form.port" type="number" min="1" max="65535" placeholder="3000"
-                  :aria-invalid="!!fieldErrs.port" @input="clearFieldErr('port')" />
+                  :aria-invalid="!!fieldErrs.port" @input="onPortInput" />
                 <span v-if="fieldHintMap[FIELD_LABELS.port]" class="fg-hint">{{ fieldHintMap[FIELD_LABELS.port] }}</span>
                 <span v-if="fieldErrs.port" class="field-err">{{ fieldErrs.port }}</span>
               </label>
@@ -719,6 +780,13 @@ onMounted(() => { void load(); void loadCatalog(); void loadSystemUsers() })
                 </div>
                 <span class="hint-inline">支持「程序名」（如 <code>node</code>）或绝对路径（如 <code>/opt/blog/app</code>）；
                   带参数时写 <code>node server.js --port 3000</code>，浏览只选程序本体。</span>
+                <div v-if="scriptHints.length" class="script-hints">
+                  <button v-for="h in scriptHints" :key="h.name" type="button" class="btn-ghost btn-sm"
+                    :title="h.command" @click="form.execStart = h.command; onExecInput()">{{ h.name }}</button>
+                </div>
+                <span v-if="customKeptOnRuntimeChange" class="fg-hint is-warn">
+                  已保留原有启动命令，请确认它与当前运行时匹配。
+                </span>
                 <span v-if="fieldHintMap[FIELD_LABELS.execStart]" class="fg-hint">{{ fieldHintMap[FIELD_LABELS.execStart] }}</span>
                 <span v-if="curRuntime?.build_hint" class="fg-hint">构建：{{ curRuntime.build_hint }}</span>
                 <span v-if="fieldErrs.exec_start" class="field-err">{{ fieldErrs.exec_start }}</span>
@@ -848,6 +916,8 @@ onMounted(() => { void load(); void loadCatalog(); void loadSystemUsers() })
 .hint-inline b { font-weight: 500; color: var(--c-text); }
 .hint-inline code { font-size: var(--fs-12); padding: 0 3px; border-radius: var(--radius-chip);
   background: var(--c-surface-2); border: 1px solid var(--c-border); }
+/* package.json scripts 快捷填充按钮：只做填入，不替代手填 */
+.script-hints { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 /* 5 个操作按钮必须**单行**：已抽到公共 .col-actions（main.css），此处不再私有重抄 */
 /* 字段红框：字段已搬进 .modal-body 的分区，旧的 `.modal > label` 直接子选择器
    随结构重构失效——判据必须指向被检查的那份 DOM，不能留一条恒不命中的死规则。 */

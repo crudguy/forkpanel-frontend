@@ -35,6 +35,11 @@ const RUNTIMES: AppRuntimeInfo[] = [
     default_exec: 'gunicorn app:app -b 127.0.0.1:8000', typical: 'Django',
     purpose: '', choose_when: '', build_hint: '',
   },
+  {
+    key: 'java', label: 'Java', default_port: 8081, runtime_pkg: null,
+    default_exec: 'java -jar app.jar', typical: 'Spring Boot',
+    purpose: '', choose_when: '', build_hint: '',
+  },
 ]
 
 function makeApp(overrides: Partial<AppInfo> = {}): AppInfo {
@@ -46,9 +51,14 @@ function makeApp(overrides: Partial<AppInfo> = {}): AppInfo {
   }
 }
 
-function routes(app: AppInfo, catalog: () => unknown = () => ({ runtimes: RUNTIMES })) {
+function routes(
+  app: AppInfo,
+  catalog: () => unknown = () => ({ runtimes: RUNTIMES }),
+  scripts: { name: string; command: string }[] = [],
+) {
   return {
     [API.apps.list()]: [app],
+    [API.apps.scriptHints('').split('?')[0]]: { scripts },
     [API.apps.catalog()]: catalog,
     [API.system.users()]: [],
     [API.apps.patch(app.id)]: {},
@@ -201,5 +211,126 @@ describe('应用弹窗启动命令预填', () => {
     expect(m.fake.lastBody(API.apps.patch(1), 'PATCH')).toMatchObject({
       exec_start: '/srv/web/run.sh --port 3000',
     })
+  })
+
+  it('改监听端口同步命令里的端口，不会把命令改成与端口字段矛盾', async () => {
+    const app = makeApp({
+      runtime: 'python', runtime_label: 'Python',
+      exec_start: 'gunicorn app:app -b 127.0.0.1:8000', port: 8000,
+    })
+    m = await mountView({ component: AppsView, routes: routes(app), perms: PERMS })
+    const dlg = await openEdit()
+    const port = dlg.querySelector<HTMLInputElement>('[data-f="port"] input')!
+    setInput(port, '9000')
+    await m.flush()
+    expect(execInput(dlg).value).toBe('gunicorn app:app -b 127.0.0.1:9000')
+
+    // 用户改过的命令（模块名/绑定地址都换了）也要跟着字段走：显式端口以字段为准，
+    // 否则改完端口保存会被自己的端口一致性校验拦下，而命令是用户没动过的
+    setInput(execInput(dlg), 'gunicorn my:app -b 0.0.0.0:8000')
+    await m.flush()
+    setInput(port, '9100')
+    await m.flush()
+    expect(execInput(dlg).value).toBe('gunicorn my:app -b 0.0.0.0:9100')
+  })
+
+  it('端口同步后的默认值仍算预填，切运行时照样换默认', async () => {
+    const app = makeApp({
+      runtime: 'python', runtime_label: 'Python',
+      exec_start: 'gunicorn app:app -b 127.0.0.1:8000', port: 8000,
+    })
+    m = await mountView({ component: AppsView, routes: routes(app), perms: PERMS })
+    const dlg = await openEdit()
+    setInput(dlg.querySelector<HTMLInputElement>('[data-f="port"] input')!, '9000')
+    await m.flush()
+    expect(execInput(dlg).value).toBe('gunicorn app:app -b 127.0.0.1:9000')
+    await setRuntime(dlg, 'node')
+    expect(execInput(dlg).value).toBe('node server.js')
+  })
+
+  it('Node 工作目录的 npm scripts 可一键填入启动命令', async () => {
+    m = await mountView({
+      component: AppsView,
+      routes: routes(makeApp(), () => ({ runtimes: RUNTIMES }), [
+        { name: 'start', command: 'node dist/main.js' },
+        { name: 'dev', command: 'vite' },
+      ]),
+      perms: PERMS,
+    })
+    const dlg = await openEdit()
+    await m.flush()
+    const chip = [...dlg.querySelectorAll<HTMLButtonElement>('.script-hints button')]
+      .find(b => b.textContent?.trim() === 'start')
+    expect(chip).toBeTruthy()
+    chip!.click()
+    await m.flush()
+    expect(execInput(dlg).value).toBe('node dist/main.js')
+  })
+
+  it('手动把命令端口改成与监听端口不一致时提交前拦下，不发 PATCH', async () => {
+    const app = makeApp({
+      runtime: 'python', runtime_label: 'Python',
+      exec_start: 'gunicorn app:app -b 127.0.0.1:8000', port: 8000,
+    })
+    m = await mountView({ component: AppsView, routes: routes(app), perms: PERMS })
+    const dlg = await openEdit()
+    // 端口字段保持 8000，只把命令里的端口手改成 9000 —— 这是用户唯一还能造出不一致的入口
+    setInput(execInput(dlg), 'gunicorn app:app -b 127.0.0.1:9000')
+    await m.flush()
+    const saveBtn = [...dlg.querySelectorAll<HTMLButtonElement>('button')]
+      .find(b => b.textContent?.trim() === '保存')!
+    saveBtn.click()
+    await m.flush()
+    expect(dlg.querySelector('.field-err')?.textContent).toContain('9000')
+    expect(m.fake.count(API.apps.patch(app.id), 'PATCH')).toBe(0)
+  })
+
+  it('启动命令里写 KEY=value 时提交前拦下，指向环境变量字段', async () => {
+    m = await mountView({
+      component: AppsView,
+      routes: routes(makeApp({ exec_start: 'node server.js' })),
+      perms: PERMS,
+    })
+    const dlg = await openEdit()
+    setInput(execInput(dlg), 'PORT=3000 node server.js')
+    await m.flush()
+    const saveBtn = [...dlg.querySelectorAll<HTMLButtonElement>('button')]
+      .find(b => b.textContent?.trim() === '保存')!
+    saveBtn.click()
+    await m.flush()
+    expect(dlg.querySelector('.field-err')?.textContent).toContain('环境变量')
+    expect(m.fake.count(API.apps.patch(1), 'PATCH')).toBe(0)
+  })
+
+  it('非 Node 运行时也会读取目录候选（如 jar）并填入', async () => {
+    const app = makeApp({
+      runtime: 'java', runtime_label: 'Java',
+      exec_start: 'java -jar app.jar', port: 8081,
+    })
+    m = await mountView({
+      component: AppsView,
+      routes: routes(app, () => ({ runtimes: RUNTIMES }), [
+        { name: 'app.jar', command: 'java -jar app.jar' },
+      ]),
+      perms: PERMS,
+    })
+    const dlg = await openEdit()
+    await m.flush()
+    const chip = [...dlg.querySelectorAll<HTMLButtonElement>('.script-hints button')]
+      .find(b => b.textContent?.trim() === 'app.jar')
+    expect(chip, 'Java 运行时应展示目录里的 jar 候选').toBeTruthy()
+    chip!.click()
+    await m.flush()
+    expect(execInput(dlg).value).toBe('java -jar app.jar')
+  })
+
+  it('切运行时保留自定义命令时给出确认提示', async () => {
+    m = await mountView({ component: AppsView, routes: routes(makeApp()), perms: PERMS })
+    const dlg = await openCreate()
+    setInput(execInput(dlg), '/opt/app/start.sh')
+    await m.flush()
+    await setRuntime(dlg, 'python')
+    expect(execInput(dlg).value).toBe('/opt/app/start.sh')
+    expect(dlg.querySelector('.fg-hint.is-warn')?.textContent).toContain('保留原有启动命令')
   })
 })

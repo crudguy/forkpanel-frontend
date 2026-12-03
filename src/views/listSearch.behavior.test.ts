@@ -79,6 +79,7 @@ describe('应用页搜索', () => {
       component: AppsView,
       routes: {
         [API.apps.list()]: APPS,
+        [API.apps.scriptHints('').split('?')[0]]: { scripts: [] },
         [API.apps.catalog()]: { runtimes: [] },
         [API.system.users()]: [],
       },
@@ -107,6 +108,7 @@ describe('应用页搜索', () => {
       component: AppsView,
       routes: {
         [API.apps.list()]: APPS,
+        [API.apps.scriptHints('').split('?')[0]]: { scripts: [] },
         [API.apps.catalog()]: { runtimes: [] },
         [API.system.users()]: [],
       },
