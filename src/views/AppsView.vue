@@ -749,14 +749,14 @@ onMounted(() => { void load(); void loadCatalog(); void loadSystemUsers() })
             <section class="sector" id="sec-basic">
               <h4 class="sector-h">基础<small>名称 · 运行时 · 端口</small></h4>
               <label class="blk" :class="{ 'has-err': fieldErrs.name }" data-f="name">
-                名称<HintTip :text="nameHintText" label="名称说明" />
+                <span class="blk-lb">名称<HintTip :text="nameHintText" label="名称说明" /></span>
                 <input v-model="form.name" :disabled="!!editing" placeholder="my-blog"
                   :aria-invalid="!!fieldErrs.name" @input="clearFieldErr('name')" />
                 <span v-if="fieldErrs.name" class="field-err">{{ fieldErrs.name }}</span>
               </label>
 
               <label class="blk" :class="{ 'has-err': fieldErrs.runtime }" data-f="runtime">
-                运行时<HintTip :text="runtimeHintText" label="运行时说明" />
+                <span class="blk-lb">运行时<HintTip :text="runtimeHintText" label="运行时说明" /></span>
                 <select v-model="form.runtime" :aria-invalid="!!fieldErrs.runtime" @change="onRuntimeChange">
                   <option value="" disabled>请选择…</option>
                   <option v-for="r in runtimes" :key="r.key" :value="r.key">{{ r.label }}</option>
@@ -771,7 +771,7 @@ onMounted(() => { void load(); void loadCatalog(); void loadSystemUsers() })
               </label>
 
               <label class="blk" :class="{ 'has-err': fieldErrs.port }" data-f="port">
-                监听端口<HintTip :text="fieldHintMap[FIELD_LABELS.port]" label="监听端口说明" />
+                <span class="blk-lb">监听端口<HintTip :text="fieldHintMap[FIELD_LABELS.port]" label="监听端口说明" /></span>
                 <input v-model.number="form.port" type="number" min="1" max="65535" placeholder="3000"
                   :aria-invalid="!!fieldErrs.port" @input="onPortInput" />
                 <span v-if="fieldErrs.port" class="field-err">{{ fieldErrs.port }}</span>
@@ -783,7 +783,7 @@ onMounted(() => { void load(); void loadCatalog(); void loadSystemUsers() })
               <h4 class="sector-h">进程配置<small>工作目录 · 运行用户 · 启动命令</small></h4>
 
               <label class="blk" :class="{ 'has-err': fieldErrs.workdir }" data-f="workdir">
-                工作目录<HintTip :text="workdirHintText" label="工作目录说明" />
+                <span class="blk-lb">工作目录<HintTip :text="workdirHintText" label="工作目录说明" /></span>
                 <div class="dir-row">
                   <input v-model="form.workdir" placeholder="/opt/blog（绝对路径，须已存在）"
                     :aria-invalid="!!fieldErrs.workdir" @input="clearFieldErr('workdir')" />
@@ -795,7 +795,7 @@ onMounted(() => { void load(); void loadCatalog(); void loadSystemUsers() })
               </label>
 
               <label class="blk" :class="{ 'has-err': fieldErrs.run_user }" data-f="run_user">
-                运行用户<HintTip :text="runUserHintText" label="运行用户说明" />
+                <span class="blk-lb">运行用户<HintTip :text="runUserHintText" label="运行用户说明" /></span>
                 <input v-model="form.runUser" placeholder="留空则自动分配 site-&lt;应用名&gt;" list="app-run-user-suggest"
                   :aria-invalid="!!fieldErrs.run_user" @input="clearFieldErr('run_user')" />
                 <datalist id="app-run-user-suggest">
@@ -811,7 +811,7 @@ onMounted(() => { void load(); void loadCatalog(); void loadSystemUsers() })
               </label>
 
               <label class="blk full" :class="{ 'has-err': fieldErrs.exec_start }" data-f="exec_start">
-                启动命令<HintTip :text="execHintText" label="启动命令说明" />
+                <span class="blk-lb">启动命令<HintTip :text="execHintText" label="启动命令说明" /></span>
                 <div class="dir-row">
                   <input v-model="form.execStart" placeholder="app 或 /opt/blog/app（systemd ExecStart）"
                     :aria-invalid="!!fieldErrs.exec_start" @input="onExecInput" />
@@ -835,7 +835,7 @@ onMounted(() => { void load(); void loadCatalog(); void loadSystemUsers() })
               <h4 class="sector-h">网站托管<small>域名 · 反代站点</small></h4>
 
               <label class="blk" :class="{ 'has-err': fieldErrs.domains }" data-f="domains">
-                域名<HintTip :text="domainsHintText" label="域名说明" />
+                <span class="blk-lb">域名<HintTip :text="domainsHintText" label="域名说明" /></span>
                 <input v-model="form.domains" placeholder="blog.example.com, www.blog.example.com（逗号分隔）"
                   :aria-invalid="!!fieldErrs.domains" @input="clearFieldErr('domains')" />
                 <span v-if="fieldErrs.domains" class="field-err">{{ fieldErrs.domains }}</span>
@@ -1010,10 +1010,10 @@ onMounted(() => { void load(); void loadCatalog(); void loadSystemUsers() })
 .app-modal .modal-body .sector { max-width: 900px; margin: 0 auto 22px;
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
   column-gap: 18px; row-gap: 14px; align-items: start; }
-/* 基础段三列：名称 / 运行时按内容自适应，监听端口只放 4~5 位数字——
-   原先三项各占半列，端口右侧整片空白，还多占一整行高度。 */
+/* 基础段三列：名称 / 运行时按内容自适应（运行时略宽，容得下「系统包未装」
+   这条警告不折行），监听端口列 = 88px 标签 + 约 100px 数字框。 */
 .app-modal .modal-body .sector#sec-basic {
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 120px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) 200px;
 }
 /* 短字段旁的勾选行占同行右列：运行用户只有 site-xxx 这么长，
    让它独占一行、右边留白 430px 是纯浪费。底对齐后再留 9px，
@@ -1021,10 +1021,10 @@ onMounted(() => { void load(); void loadCatalog(); void loadSystemUsers() })
 .app-modal .modal-body .sector > .chk-row.chk-inline {
   grid-column: auto; align-self: end; margin: 0 0 9px; white-space: nowrap;
 }
-/* 进程配置：工作目录（带浏览按钮，吃掉剩余宽）/ 运行用户（固定 170px，
-   账号名就这么长）/ 崩溃自动重启（按内容宽）。启动命令仍 .full 跨整行。 */
+/* 进程配置：工作目录（带浏览按钮，吃掉剩余宽）/ 运行用户（240px = 88px 标签
+   + 约 140px 账号框）/ 崩溃自动重启（按内容宽）。启动命令仍 .full 跨整行。 */
 .app-modal .modal-body .sector#sec-process {
-  grid-template-columns: minmax(0, 1fr) 170px max-content;
+  grid-template-columns: minmax(0, 1fr) 240px max-content;
 }
 /* 网站托管：域名（可能多个，吃剩余宽）+ 托管勾选（按内容宽） */
 .app-modal .modal-body .sector#sec-hosting {
@@ -1034,6 +1034,28 @@ onMounted(() => { void load(); void loadCatalog(); void loadSystemUsers() })
 /* main.css 的 `.modal .blk { margin: 12px 0 }` 是简写：只覆盖 bottom 会让 top
    与 row-gap 叠加成 26px（设计值 14），故整条 margin 归零。 */
 .app-modal .modal-body .sector > .blk { margin: 0; }
+/* ⭐ 字段名与控件**同一行**：标签固定 88px 左列，控件吃掉剩余宽度。
+   此前标签独占一行、控件在下，每个字段多占 24px 高度（七个字段 ≈ 170px）。
+   ⚠️ 模板里标签必须包成 .blk-lb：裸文本 + HintTip 在 grid 里会被拆成两个
+   item，标签会被挤到第一列、ⓘ 跑到第二列、控件掉到第二行。 */
+.app-modal .modal-body .sector > .blk {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr);
+  column-gap: 10px;
+  row-gap: 4px;
+  align-items: center;
+}
+/* 除标签外的一切（输入框 / dir-row / 补充说明 / 错误）都对齐到控件列 */
+.app-modal .modal-body .sector > .blk > :not(.blk-lb) { grid-column: 2; }
+.app-modal .modal-body .sector > .blk > .blk-lb {
+  display: inline-flex; align-items: center;
+  min-width: 0; font-size: var(--fs-13); color: var(--c-text-dim);
+}
+/* 公共 `.modal .blk input/select` 的 6px 上边距是为「标签在上」留的：
+   同行布局里它会把控件压低 6px，与标签基线错开。 */
+.app-modal .modal-body .sector > .blk input,
+.app-modal .modal-body .sector > .blk select { margin-top: 0; }
+.app-modal .modal-body .sector > .blk .dir-row { margin-top: 0; }
 /* 字段级填写指引：12px 次色，紧贴输入框（.blk 是 block，无需额外间距）。
    上边距与 .hint-inline 统一 6px。 */
 .fg-hint { display: block; margin-top: 6px; font-size: var(--fs-12); line-height: 1.5; color: var(--c-text-mute); }
@@ -1048,11 +1070,18 @@ onMounted(() => { void load(); void loadCatalog(); void loadSystemUsers() })
   font-size: var(--fs-14); font-weight: 700; }
 .app-modal .modal-body .sector-h small { margin-left: 8px; font-size: var(--fs-12);
   font-weight: 400; color: var(--c-text-dim); }
-/* 中等宽度（笔记本 900~1000）：三列仍保持同行，但把运行用户收窄 20px，
-   给工作目录留出可读的路径宽度——170px 的账号名框在这个档位会把路径压到 184px。 */
+/* 中等宽度（笔记本 900~1000）：标签左置后三列会把名称/运行用户压到 100px 级，
+   这两段各退一档——基础段端口换行、进程段勾选换行，工作目录保住 200px+ 路径宽。 */
 @media (max-width: 1000px) {
+  .app-modal .modal-body .sector#sec-basic {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .app-modal .modal-body .sector#sec-basic > [data-f="port"] { max-width: 240px; }
   .app-modal .modal-body .sector#sec-process {
-    grid-template-columns: minmax(0, 1fr) 150px max-content;
+    grid-template-columns: minmax(0, 1fr) 240px;
+  }
+  .app-modal .modal-body .sector#sec-process > .chk-inline {
+    grid-column: 1 / -1; align-self: start; margin: 0;
   }
 }
 /* 窄窗（横向空间被 rail 吃掉）与矮窗（纵向双层滚动路径太长）：rail 转顶部横向页签 */
@@ -1068,7 +1097,7 @@ onMounted(() => { void load(); void loadCatalog(); void loadSystemUsers() })
   .app-modal .modal-body .sector#sec-hosting { grid-template-columns: 1fr; }
   /* 单列时勾选行是独立一行，回到常规对齐（贴底 + 9px 会显得黏在上一字段下面） */
   .app-modal .modal-body .sector > .chk-row.chk-inline { align-self: start; margin: 0; }
-  /* 单列时端口不必拉满整行：4~5 位数字给 160px 就够 */
-  .app-modal .modal-body .sector#sec-basic > [data-f="port"] { max-width: 160px; }
+  /* 单列时端口不必拉满整行：整块 220px = 88px 标签 + 约 120px 数字框 */
+  .app-modal .modal-body .sector#sec-basic > [data-f="port"] { max-width: 220px; }
 }
 </style>
