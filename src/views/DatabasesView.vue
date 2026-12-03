@@ -996,13 +996,16 @@ async function exportCsv() {
    测试 / 浏览 / SQL / 备份 / 恢复 / 编辑 / 删除 7 个带文字按钮。
    ⚠ 加宽操作列必须同步收紧其它固定列：表格是 fixed 布局，总宽不足时
    被压的是唯一的弹性列（实测只加操作列 → 库列剩 39px，只剩「/…」）。 */
-col.w-dbname { width: 9%; }
-col.w-dbremark { width: 150px; }  /* 备注（022）：ellipsis + title 兜长文 */
-col.w-dbeng { width: 7%; }
-col.w-dbhost { width: 12%; }
-col.w-dbdb { width: auto; }
-col.w-dbcli { width: 96px; }
-col.w-dbacts { width: 480px; }
+/* 列宽改 px（原为百分比）：引擎/主机是纯文本、客户端是徽章，按实测内容宽定；
+   ⚠ 操作列必须与下面 .acts 的 min-width:480 一致——写成 300 时列被压到 300，
+   而 td 仍强制 480，7 个按钮溢出单元格 161px（最后一列跑到视口外）。 */
+col.w-dbname { width: 82px; }
+col.w-dbremark { width: 120px; }  /* 备注（022）：ellipsis + title 兜长文 */
+col.w-dbeng { width: 104px; }     /* PostgreSQL / SQL Server 实测 74px + 内边距 26 */
+col.w-dbhost { width: 152px; }    /* 192.168.1.78:19843 实测 121px */
+col.w-dbdb { width: auto; }       /* 唯一弹性列 */
+col.w-dbcli { width: 110px; }     /* 「客户端就绪」徽章 67px + 内边距 26 = 93，留余量给 badge 内边距 */
+col.w-dbacts { width: 480px; }    /* 7 个带文字按钮实测 474px */
 /* 操作列下限（审计 U-窄屏）：auto 布局下 col 的 width 只是建议，min-width 须落
    在 td 上；7 个按钮实测需 474px（含内边距），给 480 留余量。
    注意 .nowrap 已在单元格 class 上提供不换行，这里只补下限宽度。 */

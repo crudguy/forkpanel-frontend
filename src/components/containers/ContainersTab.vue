@@ -340,11 +340,11 @@ async function saveRemark(c: Container, v: string) {
 <style scoped>
 /* 列宽必须留在本组件（scoped 不跨组件） */
 col.w-name { width: 14%; }
-col.w-cremark { width: 170px; }
+col.w-cremark { width: 160px; }
 col.w-img { width: auto; }
-col.w-state { width: 13%; }
-col.w-ports { width: 11%; }
-col.w-id { width: 9%; }
+col.w-state { width: 18%; }
+col.w-ports { width: 9%; }
+col.w-id { width: 112px; }
 col.w-acts { width: 470px; }
 td.remark-cell { padding: var(--row-py) 10px; }
 .ellipsis { max-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -359,6 +359,8 @@ td.state-cell > .badge { flex: 0 0 auto; }
    ≥1401 状态列有 172px，`Exited (0) 6 minutes ago` 能显示大半，仍保留单行 ellipsis。 */
 @media (max-width: 1400px) {
   td.state-cell > .status-text { display: none; }
+  /* 原始串隐藏后徽章只需 ~90px，18% 全给空白会把镜像列压到 88px（需 147）。 */
+  col.w-state { width: 12%; }
 }
 /* ── 操作列默认只留图标 ──────────────────────────────────────────────
    六个**带文字**的按钮要 470px，而这张表有 7 列。实测（真机 getBoundingClientRect）：

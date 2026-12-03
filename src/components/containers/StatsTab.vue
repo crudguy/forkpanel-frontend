@@ -95,12 +95,12 @@ usePolling({ fn: () => load(true), ms: 3000, enabled: () => props.active && auto
 <style scoped>
 /* 列宽必须留在本组件（scoped 只命中本文件模板里的 <col>） */
 col.w-sname { width: auto; }
-col.w-scpu { width: 76px; }
+col.w-scpu { width: 72px; }
 col.w-smem { width: 170px; }
-col.w-smemp { width: 76px; }
+col.w-smemp { width: 72px; }
 col.w-snet { width: 132px; }
 col.w-sblk { width: 132px; }
-col.w-spid { width: 72px; }
+col.w-spid { width: 64px; }
 
 /* 「自动刷新」开关：小字号与工具栏其它控件对齐 */
 .auto-toggle { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-13); color: var(--c-text-dim); cursor: pointer; }

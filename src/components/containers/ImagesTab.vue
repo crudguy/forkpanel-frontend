@@ -307,11 +307,11 @@ function shortId(id: string) {
 /* 列宽必须留在本组件：scoped 的 `col.w-*` 只命中本文件模板里的 <col>，
    搬到父级会静默失效（表宽全变成 auto）。 */
 col.w-irepo { width: auto; }
-col.w-itag { width: 110px; }
-col.w-iid { width: 120px; }
-col.w-isize { width: 90px; }
-col.w-itime { width: 185px; }
-col.w-iacts { width: 260px; }
+col.w-itag { width: 84px; }
+col.w-iid { width: 112px; }
+col.w-isize { width: 84px; }
+col.w-itime { width: 226px; }
+col.w-iacts { width: 250px; }
 
 /* ── 常用镜像 ── */
 .popular-card { margin-bottom: 14px; }

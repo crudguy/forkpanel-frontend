@@ -27,16 +27,16 @@ export const SITE_COLS: {
   // 名称是这张表的**身份列**：没有它，"站点列表"就只剩一堆域名和按钮。
   // 且它同时是弹性列的兜底（见 elasticId）——允许隐藏会让整表既无身份列、
   // 又无弹性列（余量被平摊成空转留白），故标记为不可隐藏。
-  { id: 'name', label: '名称', w: 200, locked: true },
+  { id: 'name', label: '名称', w: 190, locked: true },
   { id: 'dom', label: '域名', w: 180 },
   { id: 'root', label: '根目录', w: 220 }, // 弹性列：这个值只是它的**下限**
   { id: 'kind', label: '类型', w: 64 },
   { id: 'feat', label: '特性', w: 84 },
-  { id: 'waf', label: 'WAF', w: 116 },
-  { id: 'state', label: '状态', w: 156 },
+  { id: 'waf', label: 'WAF', w: 100 },
+  { id: 'state', label: '状态', w: 132 },
   // 日期右对齐，便于纵向比对（B9 列类型/对齐规范：数字/日期/字节列 right，文本与徽标 left）
   { id: 'applied', label: '上次下发', w: 108, align: 'right' },
-  { id: 'tls', label: 'TLS', w: 84 },
+  { id: 'tls', label: 'TLS', w: 72 },
 ]
 
 /** 锁定列（名称）不受偏好影响：本机 localStorage 里若存着脏值（手改 / 旧版本写坏），

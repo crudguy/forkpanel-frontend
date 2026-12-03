@@ -596,13 +596,13 @@ onMounted(() => { load(); loadFail2ban() })
    1024 下动作被压到 59.5px 截断「拒绝并回复」）。按字体实测的内容需求
    （含 26px 单元格 padding）定固定列：端口 41 / 协议 27 / 动作 27 /
    方向 27 / 归属 54，各留排序箭头与徽章余量；来源承载 CIDR 作唯一弹性列。 */
-col.w-fwport { width: 96px; }
-col.w-fwproto { width: 72px; }
-col.w-fwact { width: 76px; }
-col.w-fwdir { width: 68px; }
+col.w-fwport { width: 88px; }
+col.w-fwproto { width: 70px; }
+col.w-fwact { width: 74px; }
+col.w-fwdir { width: 66px; }
 col.w-fwsrc { width: auto; }
-col.w-fwcmt { width: 120px; }
-col.w-fwown { width: 104px; }
+col.w-fwcmt { width: 110px; }
+col.w-fwown { width: 100px; }
 col.w-fwacts { width: 100px; }
 /* 宽屏档（>=1440）：8 列全定宽，避免来源列独吞余量（实测仅定宽时 1920 下来源
    涨到 1004px、全是空白）。table-layout:fixed 下 Chrome 把容器余量按这些宽度
@@ -610,13 +610,13 @@ col.w-fwacts { width: 100px; }
    ⚠ 断点与列宽绑定：总和 1120px <= 1440 视口实测表宽 1150px，否则这一档横滚；
    ⚠ 基础档必须排在 @media 之前：scoped 编译后特异性相同、谁在后谁赢。 */
 @media (min-width: 1440px) {
-  col.w-fwport { width: 120px; }
-  col.w-fwproto { width: 96px; }
-  col.w-fwact { width: 96px; }
-  col.w-fwdir { width: 88px; }
+  col.w-fwport { width: 112px; }
+  col.w-fwproto { width: 88px; }
+  col.w-fwact { width: 88px; }
+  col.w-fwdir { width: 80px; }
   col.w-fwsrc { width: 320px; }
-  col.w-fwcmt { width: 180px; }
-  col.w-fwown { width: 120px; }
+  col.w-fwcmt { width: 150px; }
+  col.w-fwown { width: 110px; }
   col.w-fwacts { width: 100px; }
 }
 

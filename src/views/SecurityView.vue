@@ -811,9 +811,9 @@ async function doDisable() {
    字段 / 操作条一律取 main.css 的公共式样（.muted 也是公共工具类，不再私抄） */
 /* 会话表列宽（站点表范式）：用户为唯一弹性列；吊销按钮列 100px。 */
 col.w-suser { width: auto; }
-col.w-srole { width: 100px; }
-col.w-sctime { width: 110px; }
-col.w-sidle { width: 80px; }
+col.w-srole { width: 84px; }
+col.w-sctime { width: 96px; }
+col.w-sidle { width: 64px; }
 col.w-sacts { width: 100px; }
 /* SSH 端口：大数字突出当前生效端口；修改入口与关键操作成列；风险提示独立一行。 */
 .port-hero { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }

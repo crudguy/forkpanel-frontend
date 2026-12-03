@@ -349,10 +349,11 @@ tbody tr:hover { background: var(--c-hover); }
 
 /* 列宽：固定布局，避免进程名长短不定把 CPU/内存列挤到视口外。
    类名用 w- 前缀，与单元格自身的 class（.pid/.proc-name）区分开。 */
-col.w-pid  { width: 80px; }
-col.w-user { width: 110px; }
-col.w-cpu  { width: 84px; }
-col.w-mem  { width: 96px; }
+col.w-pid  { width: 68px; }
+/* 用户名最长实测 104px（如 systemd-network）；进程名是弹性列，可让 */
+col.w-user { width: 130px; }
+col.w-cpu  { width: 74px; }
+col.w-mem  { width: 86px; }
 col.w-acts { width: 120px; }   /* 3×28 图标钮 + 2×6 间距 + 左右内边距 24 = 120，不多占进程名列 */
 
 /* 操作列：按钮组右对齐，与数值列的视觉重心一致；表头也右对齐，

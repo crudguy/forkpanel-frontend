@@ -994,7 +994,9 @@ input.num::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 /* 无观察标记时 select 用满整格；有标记才让出 badge 的宽（否则最常见的「无标记」
    形态反被恒定预留 34px 压成只显示一个「基」字）。 */
 .prof-cell > select { width: 100%; }
-.prof-cell.is-observe > select { width: calc(100% - 34px); }
+/* 观察徽章实测占 40px（「观察」24 + 左右 padding 10 + margin-left 6）——
+   此前按 34 预留，徽章与 select 一起把单元格撑出 8px（td scrollWidth > clientWidth）。 */
+.prof-cell.is-observe > select { width: calc(100% - 40px); }
 /* 观察标记复用全局 badge-warn 药丸：不另造一套配色，跨页观感才一致。
    字号用 --fs-12（全站最小字号档，没有 --fs-11）。 */
 .prof-cell > .badge { margin-left: 6px; vertical-align: middle; font-size: var(--fs-12); padding: 0 5px; }
@@ -1037,15 +1039,15 @@ col.w-wfname { width: auto; }
    域名 / 限速 / 突发 / 连接数相应收窄——它们是只读文本或 1~5 位数字。
    ⚠ 类型列 56px 不能再压：实测 46px 时「反代 / 静态」折成两行，整行行高 41→64。
    ⚠ 再加列/加宽前先按此口径重算：1280 视口容器 1000px 是硬上限。 */
-col.w-wfdom { width: 100px; }
-col.w-wfkind { width: 56px; }
-col.w-wfon { width: 52px; }
-col.w-wfprof { width: 126px; }
-col.w-wfrate { width: 88px; }
-col.w-wfburst { width: 88px; }
-col.w-wfconn { width: 76px; }
+col.w-wfdom { width: 134px; }
+col.w-wfkind { width: 52px; }
+col.w-wfon { width: 50px; }
+col.w-wfprof { width: 120px; }
+col.w-wfrate { width: 82px; }
+col.w-wfburst { width: 80px; }
+col.w-wfconn { width: 70px; }
 col.w-wfip { width: 226px; }
-col.w-wfacts { width: 80px; }
+col.w-wfacts { width: 84px; }
 /* 模板表列宽（中小屏 <1440）：名称为唯一弹性列；IP 列等宽；操作列容 3 个文字按钮。
    宽屏走下方媒体档的 7 条定宽，避免名称列独吞 898px。
    ⚠ 基础档必须排在 @media **之前**：scoped 编译后二者特异性相同、谁在后谁赢，
@@ -1053,10 +1055,10 @@ col.w-wfacts { width: 80px; }
 col.w-tname { width: auto; }
 col.w-tprof { width: 80px; }
 col.w-trate { width: 96px; }
-col.w-tburst { width: 96px; }
-col.w-tconn { width: 88px; }
-col.w-tipa { width: 130px; }
-col.w-tipd { width: 130px; }
+col.w-tburst { width: 90px; }
+col.w-tconn { width: 84px; }
+col.w-tipa { width: 112px; }
+col.w-tipd { width: 112px; }
 col.w-tacts { width: 170px; }
 /* ── 宽屏列宽（>=1440）：站点表 9 列、模板表 7 列全按「内容 / 控件实宽」给定宽 ──
    table-layout:fixed 下 Chrome 会把容器余量按这些宽度**等比**分给每一列
@@ -1070,25 +1072,25 @@ col.w-tacts { width: 170px; }
    <1440 沿用上面的「唯一弹性列」布局——中小屏余量本就少，硬铺理想宽反而撑出横滚。 */
 @media (min-width: 1440px) {
   col.w-wfname { width: 132px; }
-  col.w-wfdom { width: 122px; }
-  col.w-wfkind { width: 62px; }
+  col.w-wfdom { width: 140px; }
+  col.w-wfkind { width: 56px; }
   col.w-wfon { width: 52px; }
-  col.w-wfprof { width: 128px; }
-  col.w-wfrate { width: 88px; }
-  col.w-wfburst { width: 88px; }
-  col.w-wfconn { width: 80px; }
+  col.w-wfprof { width: 138px; }
+  col.w-wfrate { width: 82px; }
+  col.w-wfburst { width: 82px; }
+  col.w-wfconn { width: 74px; }
   col.w-wfip { width: 252px; }
-  col.w-wfacts { width: 88px; }
+  col.w-wfacts { width: 84px; }
 
   /* 策略模板表同档 7 列全定宽：与站点表共用同一断点和同一套等比放大逻辑，
      两张表的列宽密度保持一致。 */
   col.w-tname { width: 200px; }
   col.w-tprof { width: 90px; }
   col.w-trate { width: 110px; }
-  col.w-tburst { width: 110px; }
-  col.w-tconn { width: 100px; }
-  col.w-tipa { width: 170px; }
-  col.w-tipd { width: 170px; }
+  col.w-tburst { width: 104px; }
+  col.w-tconn { width: 94px; }
+  col.w-tipa { width: 152px; }
+  col.w-tipd { width: 152px; }
   col.w-tacts { width: 170px; }
 }
 /* 操作列下限（审计 U-窄屏）：已抽到公共 .col-actions（main.css），此处不再私有重抄 */

@@ -423,11 +423,11 @@ onMounted(() => { if (canManage.value) load() })
 .switch-label { cursor: pointer; }
 /* 用户表显式列宽（与站点/进程页统一范式：table-layout:fixed + colgroup）。
    目录白名单为唯一弹性列（可能很长），ellipsis 截断、完整值走 title。 */
-.w-uname { width: 12%; }
-.w-urole { width: 9%; }
+.w-uname { width: 11%; }
+.w-urole { width: 12.5%; }
 .w-uroots { width: auto; }    /* 弹性列 */
-.w-ustate { width: 8%; }
-.w-umfa { width: 8%; }
+.w-ustate { width: 7%; }
+.w-umfa { width: 8.5%; }
 .w-ulogin { width: 14%; }
 .w-uacts { width: 150px; }    /* 编辑 + 删除两个带文字按钮 */
 /* 「操作」列 sticky 右：弹窗（Teleport 到 body、z-index:50）会盖住列表中段，

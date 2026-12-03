@@ -19,12 +19,12 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const FILE = join(ROOT, 'src/views/FirewallView.vue')
 /** 基础档 7 条固定列 + 来源 auto；宽屏档 8 列全定宽（总和 <=1150 不横滚） */
 const BASE = {
-  'w-fwport': 96, 'w-fwproto': 72, 'w-fwact': 76, 'w-fwdir': 68,
-  'w-fwcmt': 120, 'w-fwown': 104, 'w-fwacts': 100,
+  'w-fwport': 88, 'w-fwproto': 70, 'w-fwact': 74, 'w-fwdir': 66,
+  'w-fwcmt': 110, 'w-fwown': 100, 'w-fwacts': 100,
 }
 const WIDE = {
-  'w-fwport': 120, 'w-fwproto': 96, 'w-fwact': 96, 'w-fwdir': 88,
-  'w-fwsrc': 320, 'w-fwcmt': 180, 'w-fwown': 120, 'w-fwacts': 100,
+  'w-fwport': 112, 'w-fwproto': 88, 'w-fwact': 88, 'w-fwdir': 80,
+  'w-fwsrc': 320, 'w-fwcmt': 150, 'w-fwown': 110, 'w-fwacts': 100,
 }
 const EXPECT = ['w-fwport', 'w-fwproto', 'w-fwact', 'w-fwdir', 'w-fwsrc', 'w-fwcmt', 'w-fwown', 'w-fwacts']
 

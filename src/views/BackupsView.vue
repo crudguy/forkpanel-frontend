@@ -1018,15 +1018,15 @@ const selName = ref('')
    实测约 254px，取 280 留余量；
    产物目录为唯一弹性列（可能很长），ellipsis 截断、完整值走 title。
    保留/加密在窄屏（<=720px）由 main.css 公共规则隐藏（.col-opt）。 */
-.w-bid { width: 5%; }
-.w-bkind { width: 9%; }
-.w-btarget { width: 13%; }
+.w-bid { width: 4%; }
+.w-bkind { width: 8%; }
+.w-btarget { width: 12%; }
 .w-bdest { width: auto; }     /* 弹性列 */
-.w-bkeep { width: 6%; }
+.w-bkeep { width: 5%; }
 .w-benc { width: 8%; }
-.w-bremote { width: 12%; }
+.w-bremote { width: 9%; }
 .w-brun { width: 13%; }
-.w-bacts { width: 280px; }    /* 执行 / 产物 / 编辑 / 删除 4 个带文字按钮 */
+.w-bacts { width: 300px; }    /* 执行 / 产物 / 编辑 / 删除 4 个带文字按钮 */
 /* 产物明细表（弹窗内） */
 .w-afile { width: auto; }     /* 文件名弹性列 */
 .w-asize { width: 90px; }

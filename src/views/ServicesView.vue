@@ -693,7 +693,7 @@ async function doConfirmed() {
                 </td>
                 <td><span class="badge" :class="serviceStateBadge(s.state)">{{ serviceStateLabel(s.state) }}</span></td>
                 <td class="num">{{ s.enabled ? '是' : '否' }}</td>
-                <td class="dim svc-desc">{{ s.description ?? '—' }}</td>
+                <td class="dim svc-desc" :title="s.description ?? '—'">{{ s.description ?? '—' }}</td>
                 <td class="acts-col nowrap"><button class="btn-ghost btn-sm">详情 ›</button></td>
               </tr>
               <tr v-if="!pageRows.length"><td colspan="5">
@@ -995,6 +995,12 @@ async function doConfirmed() {
 .svc-card th, .svc-card td { font-size: var(--fs-13); }
 .svc-card th.num, .svc-card td.num { text-align: right; }
 .svc-card th.acts-col, .svc-card td.acts-col { text-align: right; }
+/* 服务名实测最长 298px（mkinitcpio-generate-shutdown-…），加内边距 26 取 330；
+   剩下的全给「说明」——它是最长的文本列，此前与名称平分导致截断。 */
+col.w-name { width: 352px; }
+/* 中屏（1280 表宽 ~1000）名称固定 330 会把「说明」压到 358px（实测需 435）——
+   名称有 ellipsis + title，收窄到 260 换说明可读。 */
+@media (max-width: 1360px) { col.w-name { width: 310px; } }
 col.w-state { width: 96px; }
 col.w-enabled { width: 84px; }
 col.w-acts { width: 96px; }

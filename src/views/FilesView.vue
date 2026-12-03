@@ -1167,10 +1167,10 @@ tr.sens { background: var(--c-warn-bg); }
 col.w-fchk { width: 48px; }   /* 勾选框 13px + 默认 margin 7px + 单元格内边距 26px = 46px，留 2px 余量 */
 col.w-fname { width: auto; }
 col.w-fsize { width: 90px; }
-col.w-fmode { width: 100px; }
-col.w-fowner { width: 96px; }
-col.w-fmtime { width: 160px; }
-col.w-facts { width: 320px; }
+col.w-fmode { width: 80px; }
+col.w-fowner { width: 80px; }
+col.w-fmtime { width: 140px; }
+col.w-facts { width: 280px; }
 
 /* 操作列随宽度换形态（S-04）：
    宽屏纯文字（`.acts-ico` 默认不显示 ⇒ 与改动前逐像素一致）；

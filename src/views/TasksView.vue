@@ -360,13 +360,13 @@ tr.active { background: var(--c-active) !important; }
 tr.detail-row > td { padding: 0 0 8px; border-bottom: 0; }
 /* 任务表显式列宽（与站点/进程页统一范式：table-layout:fixed + colgroup）。
    任务标识（kind/key）为唯一弹性列，可能较长，ellipsis 截断、完整值走 title。 */
-.w-tid { width: 6%; }
+.w-tid { width: 4.5%; }
 .w-tname { width: auto; }     /* 弹性列 */
 /* 状态列要容下「状态 + 需人工 + exit N」三个徽标（失败任务两个同时出现），
    12% 会把 exit 徽标挤成换行、把行高顶起来。 */
-.w-tstate { width: 18%; }
-.w-tprog { width: 13%; }      /* 含迷你进度条（min-width 120px） */
-.w-tstart { width: 16%; }
+.w-tstate { width: 15%; }
+.w-tprog { width: 15%; }      /* 含迷你进度条（min-width 120px） */
+.w-tstart { width: 14.5%; }
 .w-tacts { width: 160px; }    /* 输出 + 取消两个带文字按钮 */
 
 /* 筛选条下拉：先 width:auto 压掉全局 select{width:100%}，再用 flex 定基准宽 */

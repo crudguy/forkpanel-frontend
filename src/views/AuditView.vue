@@ -413,10 +413,10 @@ onMounted(load)
 .b-wait { color: var(--c-warn); }
 
 /* 审计表列宽（站点表范式）：目标为唯一弹性列；时间/结果/箭头列定宽不换行。 */
-col.w-atime { width: 170px; }
-col.w-aactor { width: 11%; }
-col.w-aaction { width: 13%; }
+col.w-atime { width: 160px; }
+col.w-aactor { width: 9%; }
+col.w-aaction { width: 11%; }
 col.w-atarget { width: auto; }
-col.w-aresult { width: 90px; }
+col.w-aresult { width: 80px; }
 col.w-achev { width: 40px; }
 </style>

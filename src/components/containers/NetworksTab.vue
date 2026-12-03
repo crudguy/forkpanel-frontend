@@ -111,8 +111,8 @@ function shortId(id: string) {
 <style scoped>
 /* 列宽必须留在本组件：scoped 的 col 规则不跨组件 */
 col.w-nname { width: auto; }
-col.w-ndrv { width: 96px; }
-col.w-nscope { width: 96px; }
-col.w-nid { width: 128px; }
+col.w-ndrv { width: 86px; }
+col.w-nscope { width: 86px; }
+col.w-nid { width: 118px; }
 .box { height: 260px; }
 </style>

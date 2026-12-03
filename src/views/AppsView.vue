@@ -927,9 +927,9 @@ onMounted(() => { void load(); void loadCatalog(); void loadSystemUsers() })
 .app-name { width: auto; }
 .app-rt   { width: 78px; }
 .app-port { width: 70px; }
-.app-dom  { width: 220px; }
-.app-state{ width: 78px; }
-.app-unit { width: 200px; }
+.app-dom  { width: 212px; }
+.app-state{ width: 88px; }
+.app-unit { width: 190px; }
 .app-en   { width: 70px; }
 .app-acts { width: 200px; }
 /* 字段说明已统一收进 HintTip（悬停展开）：此处不再有常驻的 .hint-inline。 */
