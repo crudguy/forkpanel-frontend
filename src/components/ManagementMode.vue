@@ -15,6 +15,7 @@ import { errorText } from '@/api/client'
 import { toast } from '@/composables/useToast'
 import { useModal } from '@/composables/useModal'
 import Icon from '@/components/Icon.vue'
+import { useRouter } from 'vue-router'
 
 const auth = useAuthStore()
 const open = ref(false)
@@ -29,8 +30,28 @@ const remaining = computed(() => Math.max(0, until.value - now.value))
 const elevated = computed(() => remaining.value > 0)
 const clock = computed(() =>
   `${Math.floor(remaining.value / 60)}:${String(remaining.value % 60).padStart(2, '0')}`)
-const canElevate = computed(() =>
-  (auth.can('system.manage') || auth.can('security.manage')) && !!auth.me?.mfa_enabled)
+/**
+ * 入口的**可见性只看权限**；MFA 绑定状态只决定「能不能立刻提权」。
+ *
+ * ⚠ 此前未绑 MFA 就把整个入口隐藏，后果是：终端页 / 容器终端报错说
+ * 「请先点击顶栏『管理模式』输入动态口令」，而顶栏**根本没有这个按钮**
+ * （未绑 MFA 的账号就这么被卡死在一条指向不存在入口的提示上）。
+ * 现在入口常驻：未绑时置灰提示，点一下直接引导去绑定。
+ */
+const canElevate = computed(() => auth.can('system.manage') || auth.can('security.manage'))
+const mfaReady = computed(() => !!auth.me?.mfa_enabled)
+
+const router = useRouter()
+
+/** 入口点击：未绑 MFA → 引导去「安全 → 账号安全」绑定；已绑 → 弹口令框。 */
+function onChipClick() {
+  if (!mfaReady.value) {
+    toast('需先在「安全 → 账号安全」绑定两步验证（TOTP）')
+    void router.push({ path: '/firewall/baseline', query: { focus: 'mfa' } }).catch(() => {})
+    return
+  }
+  ask()
+}
 
 function ask() {
   if (!auth.me?.mfa_enabled) {
@@ -75,9 +96,11 @@ onUnmounted(() => {
 
 <template>
   <div v-if="canElevate" class="mode-wrap">
-    <button class="mode-chip" :class="{ on: elevated }" type="button"
-      :title="elevated ? '管理模式生效中，点击可重新验证' : '输入动态口令，开启 15 分钟管理模式'"
-      @click="ask">
+    <button class="mode-chip" :class="{ on: elevated, off: !mfaReady }" type="button"
+      :title="!mfaReady
+        ? '需先在「安全 → 账号安全」绑定两步验证（TOTP），才能开启管理模式'
+        : (elevated ? '管理模式生效中，点击可重新验证' : '输入动态口令，开启 15 分钟管理模式')"
+      @click="onChipClick">
       <Icon name="shield" :size="14" />
       <span>{{ elevated ? `管理模式 ${clock}` : '管理模式' }}</span>
     </button>
@@ -124,6 +147,11 @@ onUnmounted(() => {
   cursor: pointer; white-space: nowrap;
 }
 .mode-chip:hover:not(:disabled) { border-color: var(--c-border-strong); }
+.mode-chip.off {
+  /* 未绑 MFA：置灰 + 虚线边，表示"入口在、但还不能用"——隐藏它会让别处的提示
+     指向空气（历史 bug）。仍可点击：点了给出绑定引导并跳转。 */
+  opacity: .62; border-style: dashed;
+}
 .mode-chip.on {
   color: var(--c-text); border-color: var(--c-primary);
   background: var(--c-primary-soft);

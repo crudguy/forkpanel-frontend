@@ -83,7 +83,9 @@ async function boot() {
     return
   }
   if ((auth.me?.elevated_until ?? 0) <= Math.floor(Date.now() / 1000)) {
-    errMsg.value = '请先点击顶栏「管理模式」输入动态口令，再打开容器终端'
+    errMsg.value = auth.me?.mfa_enabled
+      ? '请先点击顶栏「管理模式」输入动态口令，再打开容器终端'
+      : '需先绑定两步验证：点顶栏「管理模式」按提示绑定（或到「安全 → 账号安全」），再打开容器终端'
     return
   }
 

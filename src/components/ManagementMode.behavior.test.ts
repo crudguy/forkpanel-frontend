@@ -40,9 +40,22 @@ function dialog(): HTMLElement | null {
 }
 
 describe('管理模式入口', () => {
-  it('未绑定 MFA 时不出现入口（不提供无意义的提权按钮）', async () => {
+  /**
+   * 这里曾经断言「未绑定 MFA 就不渲染入口」。那样做的后果是**提示与入口对不上**：
+   * 终端页 / 容器终端报「请先点击顶栏『管理模式』」，而未绑 MFA 的账号顶栏
+   * 根本没有这个按钮——用户被卡死在一条指向空气的提示上。
+   * 现在入口按权限常驻，未绑 MFA 时置灰并引导去绑定（点一下就跳「安全」页）。
+   */
+  it('未绑定 MFA：入口仍可见，点击给绑定引导且不弹口令框', async () => {
     const v = await mountMode({ elevated_until: 0 }, false)
-    expect(v.host.querySelector('.mode-chip')).toBeNull()
+    const c = v.host.querySelector<HTMLButtonElement>('.mode-chip')
+    expect(c, '入口必须可见——否则别处"点顶栏管理模式"的提示无处可点').toBeTruthy()
+    expect(c!.classList.contains('off'), '未绑 MFA 时应有 off 态（置灰虚线）').toBe(true)
+
+    c!.click()
+    await v.flush()
+    expect(dialog(), '未绑定 MFA 不应弹出口令框').toBeNull()
+    expect(toastTexts().join(' '), '必须告诉用户去哪绑').toMatch(/两步验证/)
     v.fake.assertClean()
   })
 

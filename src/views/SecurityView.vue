@@ -9,7 +9,8 @@
  *
  * 分级：applicable=false → 灰（该环境不适用，**非通过**）；ok=true → 绿；ok=false → 红。
  */
-import { ref, onMounted, computed } from 'vue'
+import { ref, onMounted, computed, nextTick } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { api, errorText } from '@/api/client'
 import { API } from '@/api/endpoints'
 import { useAuthStore } from '@/stores/auth'
@@ -234,7 +235,24 @@ async function load() {
   await loadSshPort()
   await loadSshLogins()
 }
-onMounted(load)
+const route = useRoute()
+const router = useRouter()
+onMounted(async () => {
+  // ⚠ 必须**等数据加载完**再定位：`nextTick` 只覆盖模板挂载，而基线/会话/日志
+  //   各段是异步填充的，早滚会在内容插入后失效（实测目标卡片被推到视口外 1475px）。
+  await load()
+  if (route.query.focus === 'mfa') {
+    await nextTick()
+    const el = document.getElementById('mfa-card')
+    // block:'start' + scroll-margin-top：卡片贴到顶栏下方，而不是居中到一屏空白里
+    el?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+    // 闪一下高亮：右列本来就窄、旁边又是很长的会话表，只滚动不标记容易看不出"要我看哪"
+    el?.classList.add('flash')
+    window.setTimeout(() => el?.classList.remove('flash'), 2400)
+    // 清掉 query，避免刷新/分享链接时再次滚动
+    void router.replace({ path: route.path, query: { ...route.query, focus: undefined } }).catch(() => {})
+  }
+})
 
 const passed = computed(() => baseline.value.filter(c => c.applicable && c.ok).length)
 const risks = computed(() => baseline.value.filter(c => c.applicable && !c.ok).length)
@@ -591,7 +609,8 @@ async function doDisable() {
             <EmptyState v-if="!total" title="暂无活跃会话" hint="登录成功后会话会出现在这里，可随时吊销。" />
           </section>
 
-          <section class="card">
+          <!-- id 供顶栏「管理模式」在未绑 MFA 时跳转定位（?focus=mfa） -->
+          <section class="card" id="mfa-card">
             <div class="sec-head"><Icon name="shield" :size="16" /><span>两步验证（MFA）</span></div>
 
             <p class="muted">当前状态：<b :class="mfaEnabled ? 's-ok' : 's-risk'">{{ mfaEnabled ? '已启用' : '未启用' }}</b></p>
@@ -734,6 +753,13 @@ async function doDisable() {
 </template>
 
 <style scoped>
+/* 从顶栏「管理模式」跳来时的定位目标：贴顶留出吸顶栏高度，并闪一下高亮 */
+#mfa-card { scroll-margin-top: 76px; }
+#mfa-card.flash { animation: mfa-flash 2.2s ease; }
+@keyframes mfa-flash {
+  0%, 100% { box-shadow: none; }
+  12% { box-shadow: 0 0 0 2px var(--c-primary); }
+}
 .box { height: 220px; border-radius: var(--radius); }
 /* 汇总卡与分区之间留足竖向间距（原 grid.cols-2 整页混排 → 三块分区清晰分层） */
 .summary { margin-bottom: 16px; }

@@ -159,8 +159,12 @@ function connect(id: string = activeId.value) {
   // 后端在 WS 升级时会验二次提权（10013）；前端提前拦一次，否则用户只看到
   // 「连接失败」，不知道要去顶栏进管理模式。
   if ((auth.me?.elevated_until ?? 0) <= Math.floor(Date.now() / 1000)) {
-    tab.errorMsg = '请先点击顶栏「管理模式」输入动态口令'
-    toast('请先进入管理模式', 'warn')
+    // 未绑 MFA 的账号点了顶栏入口只会被引导去绑定——提示里直接说清，
+    // 免得用户"点了管理模式却只弹出一句去绑定"。
+    tab.errorMsg = auth.me?.mfa_enabled
+      ? '请先点击顶栏「管理模式」输入动态口令'
+      : '需先绑定两步验证：点顶栏「管理模式」按提示绑定（或到「安全 → 账号安全」）'
+    toast(auth.me?.mfa_enabled ? '请先进入管理模式' : '请先绑定两步验证', 'warn')
     return
   }
   const s = ensureTerm(id)
