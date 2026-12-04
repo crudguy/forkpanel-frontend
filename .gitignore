@@ -22,3 +22,13 @@ coverage/
 
 # 本地 dev 运行日志（运行期产生，不入库）
 .dev-frontend.log
+
+# ── 密钥 / 证书 / 本地运行数据（绝不入库；与后端仓同一套纪律）──
+# 2026-12-04 实盘：此前本仓对 *.key / *.pem / *.db / public-ip.state 均无规则，
+# `git check-ignore` 全部报未忽略。当前仓内暂无此类文件，属于「等出事才发现」的空缺。
+*.key
+*.pem
+*.db
+*.db-wal
+*.db-shm
+public-ip.state
