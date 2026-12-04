@@ -137,8 +137,10 @@ async function pollInstallTerminal() {
   } catch { /* 静默：下一轮再试 */ }
 }
 // 1s 心跳驱动已用时/ETA/停滞判断；4s 轮询兜底终态。隐藏页暂停由 usePolling 统一管。
-usePolling({ fn: () => installProgTick(), ms: 1_000 })
-usePolling({ fn: () => void pollInstallTerminal(), ms: 4_000 })
+// 两条链都只在安装真正运行时才需要：此前无 enabled 门控，容器页常驻每秒唤醒一次
+// （installProgTick 内部再 return），空闲页也一直有定时器。
+usePolling({ fn: () => installProgTick(), ms: 1_000, enabled: () => installPhase.value === 'running' })
+usePolling({ fn: () => void pollInstallTerminal(), ms: 4_000, enabled: () => installPhase.value === 'running' })
 onUnmounted(closeInstallEs)
 
 // 诊断分支下的"修复"交互状态（daemon_unreachable：把复制命令换成按钮）

@@ -9,7 +9,7 @@
  * 倒计时只信 /auth/me 下发的 elevated_until；提权是内存态，进程重启后端归零，
  * 前端读到 0 就自然退回未提权，不会把时效态缓存成长期权限。
  */
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import { errorText } from '@/api/client'
 import { toast } from '@/composables/useToast'
@@ -84,13 +84,28 @@ async function submit() {
 const box = ref<HTMLElement | null>(null)
 const { close } = useModal(() => open.value, box, () => { open.value = false })
 
+function startTimer() {
+  if (timer !== undefined) return
+  timer = setInterval(() => {
+    now.value = Math.floor(Date.now() / 1000)
+    if (until.value <= now.value) stopTimer()
+  }, 1000)
+}
+function stopTimer() {
+  if (timer !== undefined) { clearInterval(timer); timer = undefined }
+}
 function onRequired() { void ask() }
+// 只有提权生效期间才需要 1Hz 倒计时；此前是所有页面常驻每秒刷新一次 now，
+// 未开启管理模式时 remaining 恒 0，纯属无意义重算。
+watch(until, (v) => {
+  if (v > Math.floor(Date.now() / 1000)) startTimer()
+  else stopTimer()
+}, { immediate: true })
 onMounted(() => {
-  timer = setInterval(() => { now.value = Math.floor(Date.now() / 1000) }, 1000)
   window.addEventListener('panel:elevation-required', onRequired)
 })
 onUnmounted(() => {
-  if (timer !== undefined) clearInterval(timer)
+  stopTimer()
   window.removeEventListener('panel:elevation-required', onRequired)
 })
 </script>

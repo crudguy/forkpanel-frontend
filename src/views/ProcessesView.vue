@@ -213,7 +213,7 @@ async function doKill() {
            解释（能力位审计 P2-5 钉住了这点：静默置灰＝用户不知道被什么挡住）。 -->
       <p v-if="!canSignal" class="note">无法向进程发送信号（{{ auth.whyDisabled(CAP.PROCESS_SIGNAL, 'system.manage') ?? '未知原因' }}）：进程列表仍可查看，但无法结束 / 重载进程</p>
 
-      <div v-if="loading" class="skeleton box" />
+      <div v-if="loading && !procs.length" class="skeleton box" />
       <div v-else class="card flush procs-card">
         <!-- 表头工具条：进程数 + 刷新。作为卡片顶栏紧贴表格，与下方 thead
              合成一个统一的"表头区"，避免原先「悬浮条 + 卡片内列头」两层表头
@@ -295,6 +295,7 @@ async function doKill() {
         <!-- 只有超过一页才出现：几十个进程时多一条分页栏是纯噪音 -->
         <TablePager
           :total="total" :page="page" :size="size" :page-count="pageCount"
+          :allow-all="false"
           @update:page="gotoPage" @update:size="changeSize" />
       </div>
     </template>

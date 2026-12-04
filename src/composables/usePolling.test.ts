@@ -129,8 +129,18 @@ describe('usePolling', () => {
     // 关键：一次 reject 之后链必须继续，不能停摆（页面数据停止更新却无错误的旧病）
     shouldFail = false
     await vi.advanceTimersByTimeAsync(3000)
-    expect(fn.mock.calls.length).toBe(4) // 1000/2000/3000/4000 各一次
+    // 1000 失败后按基准再试一次（2000），随后 2s 退避 → 4000；
+    // 成功一次后 failures 清零，下一次恢复基准间隔。
+    expect(fn.mock.calls.length).toBe(3)
     expect(onError).toHaveBeenCalledTimes(1) // 恢复后不再报错
+  })
+
+  it('连续失败按 2/4/8 倍退避，而不是固定频率施压', async () => {
+    const fn = vi.fn(() => Promise.reject(new Error('down')))
+    usePolling({ fn, ms: 1000, onError: () => {} })
+    await vi.advanceTimersByTimeAsync(7000)
+    // 固定 1s 会是 7 次；退避后应为 1000/2000/4000 三次。
+    expect(fn).toHaveBeenCalledTimes(3)
   })
 
   it('同步 throw 收敛到 onError（P1-21）', () => {

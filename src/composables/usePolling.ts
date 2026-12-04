@@ -16,6 +16,8 @@
  * - tick 失败（同步 throw / 异步 reject）一律收敛到 `onError`；不传则降级
  *   `console.error`——绝不留下静默的 unhandled rejection（P1-21）。
  * - 间隔下限 200ms：防手滑写 0/1 把后端打爆。
+ * - 连续失败按 2/4/8/16 倍退避（封顶 30s），成功一次立即回到基准间隔：
+ *   后端 500 或网络断时不能继续按固定频率施压。
  * - `stop()` 永久停止（供"任务跑完就不轮询"）；`restart()` 解除并重新排队，
  *   **不立即执行**；立即执行用 `run()`。
  * - 在组件内使用时自动注册卸载清理；组件外调用时跳过（无实例不挂钩子）。
@@ -67,8 +69,13 @@ export function usePolling(opts: PollingOptions): PollingHandle {
 
   let timer: ReturnType<typeof setTimeout> | undefined
   let stopped = false
+  // 连续失败次数：用于指数退避。后端 500/网络断时若仍按固定频率重试，
+  // 只会把故障期变成持续压力；成功一次即清零。
+  let failures = 0
+  const MAX_BACKOFF_MS = 30_000
 
-  const currentMs = () => Math.max(MIN_MS, getMs())
+  const currentMs = () =>
+    Math.min(MAX_BACKOFF_MS, Math.max(MIN_MS, getMs()) * (1 << Math.min(failures, 4)))
 
   function clearTimer() {
     if (timer !== undefined) { clearTimeout(timer); timer = undefined }
@@ -77,17 +84,21 @@ export function usePolling(opts: PollingOptions): PollingHandle {
   /** 统一调用 fn：同步 throw 与异步 reject 都收敛到 onError（默认 console.error），
    *  绝不变成静默的 unhandled rejection（P1-21）。**不 await**——保持自调度链不被拖住。 */
   function safeRun() {
+    const ok = () => { failures = 0 }
+    const fail = (err: unknown) => {
+      failures = Math.min(failures + 1, 8)
+      if (onError) onError(err)
+      else console.error('[usePolling] 轮询回调失败', err)
+    }
     try {
       const r = fn()
       if (r && typeof (r as Promise<void>).then === 'function') {
-        (r as Promise<void>).catch(err => {
-          if (onError) onError(err)
-          else console.error('[usePolling] 轮询回调失败', err)
-        })
+        (r as Promise<void>).then(ok).catch(fail)
+      } else {
+        ok()
       }
     } catch (err) {
-      if (onError) onError(err)
-      else console.error('[usePolling] 轮询回调失败', err)
+      fail(err)
     }
   }
 

@@ -671,7 +671,7 @@ async function doConfirmed() {
           <button class="btn-ghost btn-sm" type="button" @click="clearFilter">显示全部</button>
         </p>
         <!-- 首次加载骨架；轮询(silent)不触发，表格不闪骨架 -->
-        <div v-if="loading" class="skeleton shimmer box" />
+        <div v-if="loading && !svcs.length" class="skeleton shimmer box" />
         <template v-else>
           <div class="t-scroll">
           <table v-table-nav>
