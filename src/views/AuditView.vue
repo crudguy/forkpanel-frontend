@@ -257,12 +257,12 @@ onMounted(load)
           <option v-for="r in AUDIT_RESULT_KEYS" :key="r" :value="r">{{ auditResultLabel(r) }}</option>
         </select>
         <input v-model="f.q" placeholder="关键词（目标 / 详情）" @keyup.enter="applyFilters" />
-        <label class="dt">起始<span v-if="timeMode === 'utc'" class="dt-tz">UTC</span><span class="dt-field">
+        <label class="dt">起始<span class="dt-tz" :class="{ 'dt-tz-hold': timeMode !== 'utc' }" aria-hidden="true">UTC</span><span class="dt-field">
           <input v-model="f.since" type="datetime-local" title="起始时间（留空 = 不限；点框选择）"
             @keydown="onDateKeydown" @click="openDatePicker" aria-label="起始时间，点框任意位置选择" />
           <span v-if="!f.since" class="dt-ph">年/月/日</span>
         </span></label>
-        <label class="dt">截止<span v-if="timeMode === 'utc'" class="dt-tz">UTC</span><span class="dt-field">
+        <label class="dt">截止<span class="dt-tz" :class="{ 'dt-tz-hold': timeMode !== 'utc' }" aria-hidden="true">UTC</span><span class="dt-field">
           <input v-model="f.until" type="datetime-local" title="截止时间（留空 = 不限；点框选择）"
             @keydown="onDateKeydown" @click="openDatePicker" aria-label="截止时间，点框任意位置选择" />
           <span v-if="!f.until" class="dt-ph">年/月/日</span>
@@ -277,7 +277,7 @@ onMounted(load)
       </div>
 
       <p v-if="error" class="err">{{ error }}</p>
-      <div v-if="loading" class="skeleton box" />
+      <div v-if="loading && !rows.length" class="skeleton box" />
 
       <template v-else>
         <!-- 动作收进卡片顶栏（同 ProcessesView 范式）：去掉只放「重置 / 刷新」的
@@ -371,6 +371,10 @@ onMounted(load)
 .filters .dt { display: flex; align-items: center; gap: 6px; flex: 0 1 auto;
   font-size: var(--fs-12); color: var(--c-text-dim); white-space: nowrap; }
 .filters .dt .dt-tz { font-size: 10px; letter-spacing: .04em; color: var(--c-text-mute); }
+/* 时区标签必须**始终占位**，只在非 UTC 时隐藏。此前用 v-if：配置从本地切到
+   UTC 时两个标签同时出现，筛选条瞬间多出 48px 宽度、整行折行，LABEL.dt 下移
+   48px（实测 CLS 0.039）。保留占位后首屏与切换后布局一致。 */
+.filters .dt .dt-tz-hold { visibility: hidden; }
 .filters .dt-field { position: relative; display: inline-flex; flex: 0 1 170px; }
 .filters .dt-field input[type=datetime-local] { width: 100%; }
 /* 占位覆盖层：datetime-local 原生占位符由浏览器 locale 画（本机 zh-CN 是「年/月/日 --:--」，
@@ -385,6 +389,10 @@ onMounted(load)
 .filters .quick { display: flex; align-items: center; gap: 6px; }
 /* 「筛选」主操作单独靠右，与前面的筛选控件分开；margin-left:auto 吃掉左侧余量。 */
 .filters .filter-submit { margin-left: auto; }
+/* 审计页比通用表格页多一整行筛选条（约 124px）：沿用全局 `100vh - 300px`
+   仍会让页面滚 100+ px，表头跟着页面走。这里再收 70px，让「顶栏 + 筛选 +
+   表格 + 分页」正好落在一屏内，`.t-scroll` 自己滚、表头才真正吸顶。 */
+.card.flush > .t-scroll { max-height: max(240px, calc(100vh - 430px)); }
 
 /* 表格。⚠️ 行类名不得用 .row：main.css 的 .row 是表单行布局（display:flex），
    会把 tr 变成 flex 容器——整行内容叠挤、不按列对齐（实测 trDisp=flex）。 */

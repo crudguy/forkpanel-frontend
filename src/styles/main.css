@@ -19,6 +19,8 @@
   --c-bg-glow-2: rgba(56, 189, 248, 0.06);
   --c-surface: #14171f;
   --c-surface-2: #181c26;
+  /* 近黑品牌 logo 的浅色衬底：深色卡片上保证轮廓可见，浅色主题下与卡片同色 */
+  --c-logo-bg: #f4f6f9;
   --c-glass: rgba(255, 255, 255, 0.055);
   --c-glass-strong: rgba(255, 255, 255, 0.085);
   --c-border: rgba(255, 255, 255, 0.09);
@@ -200,6 +202,7 @@
   --c-bg-glow-2: rgba(56, 189, 248, 0.05);
   --c-surface: #ffffff;
   --c-surface-2: #f6f8fb;
+  --c-logo-bg: #ffffff;
   /* 浅色主题侧栏保持纯白（与白卡片一致，层级由边框/阴影表达——浅色下压暗反而不干净） */
   --bg-nav: #ffffff;
   --c-glass: rgba(255, 255, 255, 0.62);
@@ -610,6 +613,12 @@ td.col-actions .btn-sm { padding: 4px 7px; }
    让容器自己滚、表头贴容器顶部，两种上下文都自洽。
    不设限高 = 容器不滚 = 行为与旧版一致，故可放心作为通用工具类。 */
 .t-scroll { overflow: auto; }
+/* 页面级表格必须**限高自滚**，否则 `.t-scroll` 的 clientHeight === scrollHeight，
+   表头 sticky 贴的是一个不滚的盒子：页面一滚，列名整体滚走（审计/备份/网站/
+   容器等页实测滚 300px 表头跟走 -300px）。这里给内容区表格一个视口相关的
+   上限，短表不受影响；FilesView/ProcessesView 已有更具体的限高规则会覆盖它。
+   弹窗内的表格不在 `.content` 下，因此不会被套上第二层滚动。 */
+.content .t-scroll { max-height: max(240px, calc(100vh - 300px)); }
 .t-scroll > table > thead > tr > th {
   position: sticky; top: 0; z-index: 2;
   /* 表头必须不透明：半透明会让滚过的行从下面透出来，读起来像叠影 */

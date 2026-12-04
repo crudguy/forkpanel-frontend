@@ -45,7 +45,7 @@ redis: { brand: "Redis", color: "#FF4438", d: "M22.71 13.145c-1.66 2.092-3.452 4
 };
 
 /** 兜底徽章底色板（按包名稳定哈希选取，不用随机）。 */
-const FALLBACK_COLORS = ['#FF5A36', '#1F88C0', '#5FA04E', '#88171A', '#6B5BD2', '#0E9AA7']
+const FALLBACK_COLORS = ['#475569', '#1F88C0', '#5FA04E', '#88171A', '#6B5BD2', '#0E9AA7']
 
 function hashOf(s: string): number {
   let h = 0
@@ -54,6 +54,17 @@ function hashOf(s: string): number {
 }
 
 const logo = computed(() => LOGOS[props.name])
+
+/** 近黑品牌色（OpenJDK #000、Certbot #003A70、MariaDB #003545 等）在深色卡片上
+ *  几乎不可见。给它们垫一块浅色小底，保留品牌色而不是把 logo 改成别的颜色。 */
+const needsBackdrop = computed(() => {
+  const c = logo.value?.color
+  const m = c && /^#([0-9a-f]{6})$/i.exec(c)
+  if (!m) return false
+  const n = parseInt(m[1], 16)
+  const r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255
+  return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255 < 0.22
+})
 
 /** 兜底徽章文字：1-2 个首字母（Node.js → "N"，HAProxy → "HA"）。 */
 const initials = computed(() => {
@@ -68,19 +79,28 @@ const fallbackColor = computed(() => FALLBACK_COLORS[hashOf(props.name) % FALLBA
 
 <template>
   <!-- B：有官方 logo。单 path 单色，直接填品牌色（不用 mask，也就不会吃 stroke） -->
-  <svg v-if="logo" class="pkg-icon" :width="size" :height="size" viewBox="0 0 24 24"
+  <svg v-if="logo" class="pkg-icon" :class="{ 'pkg-icon-dark': needsBackdrop }"
+       :width="size" :height="size" viewBox="0 0 24 24"
        role="img" :aria-label="`${logo.brand} 官方标识`">
     <path :d="logo.d" :fill="logo.color" />
   </svg>
   <!-- A 兜底：首字母徽章 -->
   <span v-else class="pkg-icon pkg-icon-fb" :style="{
     width: size + 'px', height: size + 'px',
-    background: fallbackColor, fontSize: Math.round(size * 0.42) + 'px',
+    background: fallbackColor, fontSize: Math.max(11, Math.round(size * 0.55)) + 'px',
   }" :title="`${label ?? name}（暂无官方图标）`">{{ initials }}</span>
 </template>
 
 <style scoped>
 .pkg-icon { display: block; flex: none; }
+/* 深色卡片上的近黑品牌色：垫浅底 + 内缩 1px，保住轮廓与品牌色。
+   浅色主题下这块底几乎与卡片同色，不会多出一个突兀的方块。 */
+.pkg-icon-dark {
+  background: var(--c-logo-bg);
+  border-radius: var(--radius-chip);
+  padding: 1px;
+  box-sizing: border-box;
+}
 /* 首字母徽章：圆角方块 + 白字。font-size 由 JS 按 size 算，容器宽高由 JS 内联，
    故此处只管形状与排版。 */
 .pkg-icon-fb {

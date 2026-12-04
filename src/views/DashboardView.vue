@@ -1103,6 +1103,10 @@ onUnmounted(() => { es?.close() })
 .sec-head :deep(.icon) { color: var(--c-primary); }
 
 /* 需要关注：待办列表，复用全局 badge-* 药丸；整行可点、一键直达对应页。 */
+/* 数据到达前后「待办列表 ↔ 正常态」会差一行高度，卡片一缩一放会把下方
+   运行状态/系统信息整体顶动（实测 CLS 0.0199、上下摆 26px）。给卡片一个
+   稳定的最小高度，内容多时仍自然增高。 */
+.card.todos { min-height: 120px; }
 .todos .todo-count { margin-left: auto; font-size: var(--fs-12); font-weight: 400; color: var(--c-warn); }
 .todo-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
 .todo-link { display: flex; align-items: center; gap: 11px; padding: 9px 10px; margin: 0 -10px;
