@@ -6,7 +6,7 @@ import { withAssistantContext } from '@/composables/assistantContext'
 import LoginView from '@/views/LoginView.vue'
 import DashboardView from '@/views/DashboardView.vue'
 
-// 除仪表盘外的模块均为懒加载：首屏只拉取必要代码（体积预算 ≤150KB gzip）
+// 除仪表盘外的模块均为懒加载：首屏只拉必要代码（首屏 gzip 硬线 110KB，见 ci/budgets.json）
 export const router = createRouter({
   history: createWebHistory(),
   // 支持 #锚点 深链（如 /settings#caps：直达设置页的能力矩阵页签）；

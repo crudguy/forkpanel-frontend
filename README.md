@@ -1,7 +1,7 @@
 # ForkPanel（叉叉面板）· 轻量 Linux 服务器管理面板 · 前端
 
 **技术栈**：Vue 3 `<script setup>` + TypeScript + Vite 6 + Pinia + vue-router 4
-**形态**：构建期产出 `dist/`（带内容哈希），由后端（`panel-backend`）编译期内嵌进单文件二进制，运行期零 Node 依赖。
+**形态**：构建期产出 `dist/`（带内容哈希），由后端（`forkpanel-backend`）编译期内嵌进单文件二进制，运行期零 Node 依赖。
 
 > **分发与安装不在本仓库**：面板以单文件二进制分发（已内嵌本仓库 `dist/`），安装 / 升级由
 > 后端仓库的 [`get-panel.sh`](https://github.com/crudguy/forkpanel-backend/blob/main/deploy/get-panel.sh)
@@ -16,7 +16,7 @@
 | 关注点 | 归属 |
 |---|---|
 | 界面与交互、能力矩阵驱动的菜单/按钮、SSE 消费、表单校验（前端侧） | **本仓库（前端）** |
-| 业务逻辑、数据持久化、鉴权/RBAC/CSRF、OS 能力探测 | panel-backend（后端） |
+| 业务逻辑、数据持久化、鉴权/RBAC/CSRF、OS 能力探测 | forkpanel-backend（后端） |
 
 > **通信边界**：本仓库**只**通过 `https://<host>/api/v1/*`（REST + SSE）与后端通信，
 > 不持有任何后端实现代码。两端唯一的"接口契约"是后端产出的
@@ -33,39 +33,62 @@
 
 ## 目录
 
-```
-index.html
-package.json  vite.config.ts  tsconfig.json
-src/
-  main.ts            启动 + API 版本协商（与后端 /api/v1/version 比对）
-  api/
-    openapi.yaml     ★ 接口契约（来自后端 docs/api/openapi.yaml 的副本）
-    client.ts        fetch 封装（CSRF / 401 / 错误码）
-    types.ts         CapabilityMap / PlatformInfo / 错误码分段
-  router/            路由（懒加载，requiresAuth 守卫）
-  stores/            仅 auth.ts（登录 / 会话 / CSRF）；其余状态归 composables/
-  composables/       纯逻辑单一事实源（与 Vue 无关、可单测）
-  layouts/           MainLayout（侧边栏按能力矩阵渲染）
-  components/        49 个共享组件（Button/Table/Modal/Tabs/… + containers/ 下的 Docker 弹窗）
-  views/             34 个页面（路由总览见下方「页面 / 路由」）
-  styles/            原生 CSS + 设计 token（CSS 变量）
-scripts/size-report.mjs   构建体积预算报告
-scripts/check-no-comments.mjs  产物无注释守卫（build 末尾自动跑）
-ci/check-contract.sh      前端调用路径 ⊆ openapi.yaml 校验
-```
+### 必需目录与文件（随仓版本控制，不可清理）
+
+| 路径 | 用途 |
+|---|---|
+| `index.html` · `vite.config.ts` · `vitest.config.ts` · `tsconfig.json` | Vite 入口 / 构建配置 / 测试配置 / TS 配置 |
+| `package.json` · `pnpm-lock.yaml` · `pnpm-workspace.yaml` | 依赖声明 / 锁文件（lockfileVersion 9.0）/ pnpm 10 workspace 与依赖 overrides（安全修补用） |
+| `Makefile` | 门禁单一事实源：`check: test contract build ui size`；CI 复用同一目标 |
+| `src/` | 全部源码（下表） |
+| `scripts/` | 43 个 `.mjs` 检查器：40 个 UI 守卫（`run-ui-guards.mjs` 统一调度）、`size-report.mjs`、`check-no-comments.mjs` 等 |
+| `ci/` | `check-contract.sh`（调用路径 ⊆ openapi）、`budgets.json`（体积预算硬线） |
+| `public/` | 静态资源（favicon），构建时拷进 `dist/` |
+| `.github/workflows/` · `.gitignore` | CI workflow（check + audit 双 job）、忽略规则 |
+| `README.md` | 本文件 |
+
+| `src/` 子目录 | 用途 |
+|---|---|
+| `main.ts` | 启动 + API 版本协商（与后端 `/api/v1/version` 比对） |
+| `api/openapi.yaml` | ★ 接口契约副本（事实源在后端 `docs/api/openapi.yaml`，两端逐字节一致） |
+| `api/client.ts` · `api/types.ts` | fetch 封装（CSRF / 401 / 错误码）；`CapabilityMap` / `CAP` / `unsupportedReason` / 错误码分段 |
+| `router/` | 路由（懒加载、`requiresAuth` 守卫、兼容重定向与 404 兜底） |
+| `stores/` | 仅 `auth.ts`（登录 / 会话 / CSRF）；其余状态归 `composables/` |
+| `composables/` | 纯逻辑单一事实源（与 Vue 无关、可单测） |
+| `layouts/` | `MainLayout`（侧栏按能力矩阵渲染） |
+| `components/` | 63 个 `.vue` 共享组件（含 `containers/` 下的 Docker 弹窗） |
+| `views/` | 34 个 `.vue` 页面（路由总览见下方「页面 / 路由」） |
+| `styles/` · `test/` · `utils/` | 原生 CSS + 设计 token、测试工具、通用工具 |
+
+### 本地产物与运行数据（`.gitignore` 忽略，可清理 / 可重建）
+
+| 路径 | 来源 | 清理注意 |
+|---|---|---|
+| `node_modules/` | `pnpm install --frozen-lockfile` | 可删后重建，本地体积最大（约 195 M） |
+| `dist/` | `pnpm build` 产物（带内容哈希） | **不能只删不补**：需按「build → 同步进后端 `web/dist`」补回，`check-embed-fresh.sh` 校验一致 |
+| `coverage/` | `pnpm test:coverage` 覆盖率报告 | 可删后重建 |
+| `.dev-frontend.log` | dev 运行日志 | 可直接清 |
+| `.workbuddy/` | 仓内测试日志与负向对照备份 | 被忽略；清理前确认无在用的对照样本 |
+| `_tmp_*` | 包管理器 / 工具临时残留（0 字节） | 未跟踪，勿用 `git add -A` 带进仓库 |
+
+> 全项目「哪些能清 / 哪些不要发 Git」的完整分级见项目级索引 `.workbuddy/docs/README.md`
+> 的「目录用途、清理与 Git 边界」一节（该目录不入库，只在本机工作区可读）。
+> 忽略规则事实源是本仓 `.gitignore`；清理前先出只读清单、备份、小批执行。
 
 ## 开发
 
 ```bash
-pnpm i          # 或 npm i
-pnpm dev        # Vite dev server，/api 代理到后端 127.0.0.1:2083
-pnpm build      # vue-tsc + vite build + 产物无注释守卫 → dist/
-pnpm size       # 体积预算报告（首屏 JS+CSS ≤150KB gzip）
+corepack pnpm@10 install --frozen-lockfile   # 本机 pnpm 可能不在 PATH；CI 用 pnpm/action-setup@v4 钉 10
+corepack pnpm@10 dev      # Vite dev server，/api 代理到后端 127.0.0.1:2083
+corepack pnpm@10 build    # vue-tsc + vite build + 产物无注释守卫 → dist/
+corepack pnpm@10 size     # 体积预算：首屏 gzip ≤110 KB / 单 chunk raw ≤350 KB / 全量 gzip 硬线 508 KB
+make check                # CI 同款：test contract build ui size
+make audit                # 独立 job：pnpm audit 扫 pnpm-lock.yaml（不加 --ignore / --audit-level）
 ```
 
 ## 页面 / 路由
 
-登录后左侧菜单按 `capabilities` 渲染；下列为全部前端路由（≈27 个），标题来自 `route.meta.title`：
+登录后左侧菜单按 `capabilities` 渲染；下表为主菜单路由 + 3 个独立页与 404 兜底，标题来自 `route.meta.title`。另有若干兼容重定向（如 `/system/expose` → `/expose`、`/system/dirs` → `/dirs`）；完整定义见 `src/router/index.ts`：
 
 | 路由 | 标题 | 视图组件 |
 |---|---|---|
@@ -96,8 +119,12 @@ pnpm size       # 体积预算报告（首屏 JS+CSS ≤150KB gzip）
 | `/assistant` | AI 助手 | AssistantView |
 | `/settings` | 设置 | SettingsView |
 | `/users` | 用户 | UsersView |
+| `/expose` | 公网访问 | ExposeWizardView |
+| `/dirs` | 目录与位置 | DirectoriesView |
+| `/help` | 帮助 | HelpView |
+| `*`（兜底） | 页面不存在 | NotFoundView |
 
-> 各路由截图见仓库外 `.workbuddy/screenshots/`（本地开发资产，不入库）。
+> 本地验收截图统一放项目根 `.workbuddy/screenshots/`（工作目录，不入库、不随仓库分发）；当前仅 1 张 MFA 二维码截图，属凭据类，勿外传。
 
 ## 契约同步规则
 
@@ -107,6 +134,6 @@ pnpm size       # 体积预算报告（首屏 JS+CSS ≤150KB gzip）
 
 ## 已知约束
 
-- 构建验证：本环境已具备 Node ≥ 22 + pnpm，`pnpm i && pnpm build`（vue-tsc + vite build + 产物无注释守卫）可正常通过；提交前务必跑通。
+- 构建需 Node ≥ 22；pnpm 10 由 corepack 提供（本机 `pnpm` 可能不在 PATH，CI 用 `pnpm/action-setup@v4` 钉版本 10）。提交前跑 `make check`（test + contract + build + ui + size），`make audit` 是独立 job。
 - **构建产物只保留代码**：`vite.config.ts` 设 `esbuild.legalComments:'none'`，`scripts/check-no-comments.mjs` 在 build 末尾复核——dist 的 js/css 里出现任何注释即失败（含 `/*! */` / `@license` 法务注释）。面板的 dist 会被内嵌进后端二进制，注释是纯体积。
 - `pnpm dev` 依赖后端 `panel serve --bind 127.0.0.1:2083`（或 mock 实例 2085）提供 `/api/v1`；纯前端改动走 Vite HMR，无需重启后端。
