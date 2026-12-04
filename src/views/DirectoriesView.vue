@@ -13,8 +13,8 @@ import DirectoriesPanel from '@/components/DirectoriesPanel.vue'
 <template>
   <div class="dirs-view">
     <p class="intro dim">
-      以下路径来自面板的实际布局，修改配置后会自动同步。
-      面板<b>不负责安装</b> Web 服务器与数据库，数据保存在内置数据库中。
+      以下路径来自面板运行时的实际配置，改 config.toml 的 [paths] 后会自动同步。
+      面板<b>只安装自身一个二进制</b>；Web 服务器与站点数据库由系统安装，面板自身数据存内置 SQLite。
     </p>
     <DirectoriesPanel />
   </div>
