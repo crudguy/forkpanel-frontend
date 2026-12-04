@@ -13,6 +13,7 @@
 import { describe, it, expect, afterEach } from 'vitest'
 import { API } from '@/api/endpoints'
 import { mountView, type Mounted } from '@/test/mount'
+import type { FakeRoute } from '@/test/apiFake'
 import DatabasesView from '@/views/DatabasesView.vue'
 
 const ENGINES = [
@@ -28,7 +29,7 @@ const CONN = {
 let m: Mounted | null = null
 afterEach(() => { m?.cleanup(); m = null })
 
-async function mount(testResult: unknown) {
+async function mount(testResult: FakeRoute) {
   m = await mountView({
     component: DatabasesView,
     routes: {

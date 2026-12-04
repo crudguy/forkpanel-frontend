@@ -72,8 +72,10 @@ describe('整页置灰点（P1-22：后端无同口径 501 时置灰即单方面
     exactly(prod('../views/DatabasesView.vue'), 'supported(CAP.DBMS_MANAGE)', 1, 'DatabasesView')
   })
 
-  it('ContainersView 置灰读 CONTAINER_MANAGE（后端 ensure_supported 11 处）', () => {
-    exactly(prod('../views/ContainersView.vue'), 'supported(CAP.CONTAINER_MANAGE)', 1, 'ContainersView')
+  it('ContainersView 两处（整页 + 进容器终端 canExec）都读 CONTAINER_MANAGE', () => {
+    // 第二处来自「进容器」终端的 canExec：除权限外还要 daemon 可达（ca3942d / e70fcc2）。
+    // 钉 2 不是放宽：少一处＝门控被删，多一处＝重复接线，exactly 仍精确包裹。
+    exactly(prod('../views/ContainersView.vue'), 'supported(CAP.CONTAINER_MANAGE)', 2, 'ContainersView')
   })
 
   it('CronView 两处（脚本早退 + 模板空态）都读 SCHEDULER_MANAGE', () => {
