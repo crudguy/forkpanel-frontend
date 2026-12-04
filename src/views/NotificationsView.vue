@@ -34,7 +34,8 @@ const auth = useAuthStore()
 // 未读数与其他页面（顶栏铃铛）共用同一份状态：这里改完，徽标立即跟着变。
 const notifications = useNotificationsStore()
 const canView = computed(() => auth.can('system.view'))
-// 「确认」会改全局 read 旗标，属于写操作：只读角色（viewer）不能清掉别人的未读。
+// 「确认」会写当前用户的已读记录（notification_reads），属于写操作。
+// 044 起已读态按用户隔离：标记只影响自己，不再清掉别人的未读。
 const canAck = computed(() => auth.can('notification.manage'))
 const PAGE_SIZE = 100
 const items = ref<NotificationItem[]>([])
