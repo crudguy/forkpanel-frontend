@@ -4,5 +4,9 @@ allowBuilds:
   esbuild: true
   vue-demi: true
 overrides:
-  minimatch@>=7.0.0 <11.0.1: '11.0.1'
+  # minimatch 由 vue-tsc > @vue/language-core 传递引入。修补版本会随新 advisory 推进：
+  # 2026-12-04 的 GHSA-cf2h-pxjq-68xw(high) / GHSA-c859-jr93-m5j4(moderate) 覆盖了
+  # >=11.0.0 <=11.0.7，旧补丁 11.0.1 反而变成漏洞，故升到当时的最新 11.0.10。
+  # 唯一判据是 `make audit` rc=0；不要改 audit 命令、不加 --ignore / --audit-level 豁免。
+  minimatch@>=7.0.0 <11.0.10: '11.0.10'
   source-map-js@>=1.0.0 <1.2.2: '1.2.2'
