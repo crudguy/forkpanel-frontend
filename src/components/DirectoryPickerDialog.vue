@@ -16,6 +16,7 @@ import { ref, reactive, computed, watch, nextTick } from 'vue'
 import { api, errorText } from '@/api/client'
 import { API } from '@/api/endpoints'
 import Icon from '@/components/Icon.vue'
+import HintTip from '@/components/HintTip.vue'
 import { useModal } from '@/composables/useModal'
 import { baseName, joinPath, normalizePath, parentPath } from '@/composables/filePath'
 
@@ -207,11 +208,10 @@ watch(() => props.open, (v) => { if (v) ensureRoot() })
       <div class="modal-head">
         <h3 class="modal-title">
           选择{{ mode === 'file' ? '可执行文件' : '目录' }}
-          <span class="dim tiny">
-            {{ mode === 'file'
-              ? '（浏览服务器目录，点文件即选中；参数为命令后自行追加）'
-              : '（可浏览服务器任意目录，仅显示目录）' }}
-          </span>
+          <!-- 标题里的静态说明收进气泡（文案随 mode 变化，逐字保留原文） -->
+          <HintTip :text="mode === 'file'
+            ? '浏览服务器目录，点文件即选中；参数为命令后自行追加'
+            : '可浏览服务器任意目录，仅显示目录'" label="选择器说明" />
         </h3>
         <button class="modal-close" type="button" aria-label="关闭" @click="modalClose">
           <Icon name="close" :size="16" />

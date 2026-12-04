@@ -208,7 +208,9 @@ async function doKill() {
       <p v-if="pending" class="note">{{ pending }}</p>
       <p v-if="error" class="err">{{ error }}<button class="btn-ghost btn-sm err-retry" type="button" @click="load()">重试</button></p>
       <!-- 能看不能杀：进程列表来自 /proc（人人可读），发信号才要特权，故这里
-           不是整页置灰，而是只收掉三个操作按钮并说明原因。 -->
+           不是整页置灰，而是只收掉三个操作按钮并说明原因。
+           这条说明必须常驻：它是用户看到三个按钮变灰时**唯一**的「为什么不能点」
+           解释（能力位审计 P2-5 钉住了这点：静默置灰＝用户不知道被什么挡住）。 -->
       <p v-if="!canSignal" class="note">无法向进程发送信号（{{ auth.whyDisabled(CAP.PROCESS_SIGNAL, 'system.manage') ?? '未知原因' }}）：进程列表仍可查看，但无法结束 / 重载进程</p>
 
       <div v-if="loading" class="skeleton box" />

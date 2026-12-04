@@ -21,6 +21,7 @@ import { useModal } from '@/composables/useModal'
 import { api } from '@/api/client'
 import { API } from '@/api/endpoints'
 import Icon from '@/components/Icon.vue'
+import HintTip from '@/components/HintTip.vue'
 
 const props = defineProps<{ open: boolean }>()
 const emit = defineEmits<{ 'update:open': [boolean] }>()
@@ -47,15 +48,18 @@ function downloadCa() {
   <div v-if="open" class="mask level-2" @click.self="close">
     <div ref="box" class="modal wide" role="dialog" aria-modal="true">
       <div class="modal-head">
-        <h3 class="modal-title">安装面板根证书</h3>
+        <h3 class="modal-title">
+          安装面板根证书
+          <!-- 顶部整段说明收进标题旁的宽气泡（含 <b>，逐字保留原文）。
+               下方「① 下载 ② 装入信任库 ③ 验证」是有序操作步骤，必须常驻。 -->
+          <HintTip wide label="安装面板根证书说明">
+            <p>面板自签的站点证书都由<b>本机这一张根证书</b>签发。浏览器只信任已装入信任库的根证书，直接访问会提示「非私密连接」，<b>不是面板故障</b>。<b>导入一次</b>即可：这张根证书签发的本地站点（含以后新建的）都会自动受信。</p>
+          </HintTip>
+        </h3>
         <button class="modal-close" type="button" aria-label="关闭" @click="close">
           <Icon name="close" :size="16" />
         </button>
       </div>
-      <p class="modal-lead">
-        面板自签的站点证书都由<b>本机这一张根证书</b>签发。浏览器只信任已装入信任库的根证书，
-        直接访问会提示「非私密连接」，<b>不是面板故障</b>。<b>导入一次</b>即可：这张根证书签发的本地站点（含以后新建的）都会自动受信。
-      </p>
       <!-- 公共 .hint-note.is-warn（此前 .ca-warn 私有复刻了一版警告样式） -->
       <p class="hint-note is-warn">
         <Icon name="alert" :size="14" class="ic" />

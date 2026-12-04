@@ -23,6 +23,7 @@ import MetricCard from '@/components/MetricCard.vue'
 import SortTh from '@/components/SortTh.vue'
 import TablePager from '@/components/TablePager.vue'
 import EmptyState from '@/components/EmptyState.vue'
+import HintTip from '@/components/HintTip.vue'
 import { type MetricItem } from '@/components/MetricHeader.vue'
 import { toast } from '@/composables/useToast'
 import { useModal } from '@/composables/useModal'
@@ -441,6 +442,8 @@ async function doDisable() {
                 <span class="c-name">{{ c.title }}</span>
                 <span class="badge" :class="blBadge(c)">{{ blStatusText(c) }}</span>
               </div>
+              <!-- 「说明：当前 X，期望 Y」是这一项**该改成什么**的唯一出处，必须常驻可见
+                   （收进气泡会让用户看不到要改的目标值）。 -->
               <p class="bl-desc muted">说明：{{ blText(c) }}</p>
               <p v-if="c.applicable" class="bl-values mono">
                 当前 <b>{{ c.current || '—' }}</b><span class="arr">→</span>期望 <b>{{ c.expected || '—' }}</b>
@@ -481,6 +484,8 @@ async function doDisable() {
             <div class="port-entry">
               <button v-if="sshPort.sshd_present" class="btn-primary" :disabled="acting" @click="askEditPort">修改端口</button>
               <span v-else class="muted small">未检测到 sshd，无需修改端口</span>
+              <!-- 确认词是改端口的**硬前置**，必须常驻可见（藏进 title 则读屏与
+                   触屏用户都看不到「确认改端口」这几个字）。 -->
               <span class="muted small">需确认词「{{ SSH_PORT_CONFIRM_WORD }}」；先检查占用 → 备份 → sshd -t，失败自动回滚</span>
             </div>
           </div>
@@ -616,8 +621,9 @@ async function doDisable() {
             <p class="muted">当前状态：<b :class="mfaEnabled ? 's-ok' : 's-risk'">{{ mfaEnabled ? '已启用' : '未启用' }}</b></p>
 
             <div v-if="!mfaEnabled && !mfaEnrolling" class="ops-row">
-              <button class="btn-primary" :disabled="acting" @click="doEnroll">启用 MFA</button>
-              <span class="muted small">登录时除密码外，还需验证器生成的 6 位动态口令</span>
+              <button class="btn-primary" :disabled="acting"
+                title="登录时除密码外，还需验证器生成的 6 位动态口令"
+                @click="doEnroll">启用 MFA</button>
             </div>
 
             <div v-else-if="mfaEnrolling" class="mfa-box">
@@ -633,8 +639,10 @@ async function doDisable() {
                   <QrCode :text="mfaEnrolling.otpauth_uri" :size="168" />
                 </div>
                 <div class="mfa-enroll-side">
-                  <p class="muted">用验证器 App 扫左边的二维码；扫不了就在 App 里手动录入密钥：</p>
-                  <p class="mono secret">{{ mfaEnrolling.secret }}</p>
+                  <div class="secret-row">
+                    <p class="mono secret">{{ mfaEnrolling.secret }}</p>
+                    <HintTip text="用验证器 App 扫左边的二维码；扫不了就在 App 里手动录入密钥：" label="扫码与密钥录入说明" />
+                  </div>
                   <details>
                     <summary class="muted small">otpauth 地址（手动导入用）</summary>
                     <p class="mono small break">{{ mfaEnrolling.otpauth_uri }}</p>
@@ -658,8 +666,9 @@ async function doDisable() {
             </div>
 
             <div v-else class="ops-row">
-              <button class="btn-ghost btn-sm danger" :disabled="acting" @click="mfaDisableError = ''; disableMfa = true">关闭 MFA</button>
-              <span class="muted small">关闭需出示动态口令或恢复码</span>
+              <button class="btn-ghost btn-sm danger" :disabled="acting"
+                title="关闭需出示动态口令或恢复码"
+                @click="mfaDisableError = ''; disableMfa = true">关闭 MFA</button>
             </div>
           </section>
         </div>
@@ -685,15 +694,15 @@ async function doDisable() {
     <div v-if="disableMfa" class="mask" @click.self="closeMfa">
       <div ref="mfaBox" class="modal" role="dialog" aria-modal="true">
         <div class="modal-head">
-          <h3 class="modal-title">关闭 MFA</h3>
+          <h3 class="modal-title">关闭 MFA
+            <HintTip text="关闭时需验证第二因子，防止会话被劫持后账户被关闭。" label="关闭 MFA 说明" />
+          </h3>
           <button class="modal-close" type="button" aria-label="关闭" @click="closeMfa">
             <Icon name="close" :size="16" />
           </button>
         </div>
-        <!-- 内联 style 一律收进公共类（.modal-lead）：散落的 style 属性无法统一维护 -->
-        <p class="modal-lead">
-          关闭时需验证第二因子，防止会话被劫持后账户被关闭。
-        </p>
+        <!-- 内联 style 一律收进公共类（.modal-lead）：散落的 style 属性无法统一维护
+             说明句已收进标题旁的气泡（悬停展开），此处不再常驻占版面。 -->
         <p v-if="mfaDisableError" class="err-bar form-msg" role="alert">
           <Icon name="alert" :size="15" class="ic" /><span>{{ mfaDisableError }}</span>
         </p>
@@ -827,6 +836,9 @@ async function doDisable() {
 }
 .qr-tile-name { font-size: var(--fs-13); font-weight: 700; color: var(--qr-fg); letter-spacing: .2px; }
 .mfa-enroll-side p { margin: 0; }
+/* 密钥值与「怎么扫码 / 怎么手输」的说明气泡并排：说明收进气泡后不再占一整行 */
+.secret-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.secret-row .secret { min-width: 0; overflow-wrap: anywhere; }
 .secret { font-size: var(--fs-13); padding: 6px 8px; border-radius: var(--radius); user-select: all;
   background: color-mix(in srgb, var(--c-text-dim) 12%, transparent); }
 .codes { list-style: none; margin: 8px 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 12px; font-size: var(--fs-12-5); }

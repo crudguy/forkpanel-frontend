@@ -220,10 +220,11 @@ onMounted(load)
 
       <!-- 已暴露态：先给"怎么访问 / 怎么撤"，表单收起来避免误改 -->
       <section v-if="status?.exposed" class="card">
-        <div class="sec-head"><Icon name="globe" :size="16" /> 公网访问已开启</div>
-        <p class="tip">
-          面板当前通过反向代理对外提供访问，来源受限。<b>撤销</b>后会退回只监听本机，SSH 隧道照常可用。
-        </p>
+        <div class="sec-head"><Icon name="globe" :size="16" /> 公网访问已开启
+          <HintTip wide label="公网访问已开启说明">
+            <p>面板当前通过反向代理对外提供访问，来源受限。<b>撤销</b>后会退回只监听本机，SSH 隧道照常可用。</p>
+          </HintTip>
+        </div>
         <RiskBanner level="warn" title="撤销前请确认你还有别的入口"
           text="撤销会移除本页写入的配置。如果你此刻正是通过这个公网域名操作面板，撤销后当前页面会失效，请先准备好 SSH 隧道或本机访问。" />
         <div class="row">
@@ -235,11 +236,11 @@ onMounted(load)
 
       <!-- 未暴露态：向导表单 -->
       <section v-else-if="status" class="card">
-        <div class="sec-head"><Icon name="network" :size="16" /> 开启公网访问</div>
-        <p class="tip">
-          面板默认只监听 <code>127.0.0.1</code>。开启后由反向代理对外提供访问，
-          并用防火墙把来源限制在你填写的网段内，面板自身不直接暴露。
-        </p>
+        <div class="sec-head"><Icon name="network" :size="16" /> 开启公网访问
+          <HintTip wide label="开启公网访问说明">
+            <p>面板默认只监听 <code>127.0.0.1</code>。开启后由反向代理对外提供访问，并用防火墙把来源限制在你填写的网段内，面板自身不直接暴露。</p>
+          </HintTip>
+        </div>
 
         <div class="form">
           <label class="field" :class="{ 'has-err': !!fieldErrors.domain }">
@@ -251,13 +252,12 @@ onMounted(load)
           </label>
 
           <label class="field" :class="{ 'has-err': !!fieldErrors.allow }">
-            <span class="lbl">允许访问的来源网段 <em>必填</em></span>
+            <span class="lbl">允许访问的来源网段 <em>必填</em><HintTip wide label="允许访问的来源网段说明">
+              <p>一行一个，填 IP 或网段。<b>名单之外的请求一律拒绝</b>，请把范围写小；填 <code>0.0.0.0/0</code>（放行所有）会被拒绝。</p>
+            </HintTip></span>
             <textarea v-model="allowText" rows="3"
               placeholder="203.0.113.10&#10;198.51.100.0/24" />
             <span v-if="fieldErrors.allow" class="field-err" role="alert">{{ fieldErrors.allow }}</span>
-            <span class="hint">
-              一行一个，填 IP 或网段。<b>名单之外的请求一律拒绝</b>，请把范围写小；填 <code>0.0.0.0/0</code>（放行所有）会被拒绝。
-            </span>
           </label>
 
           <div class="field">
@@ -330,8 +330,6 @@ onMounted(load)
 .lbl { font-size: var(--fs-13); color: var(--c-text); font-weight: 600; }
 .lbl em { font-style: normal; font-weight: 400; font-size: var(--fs-12); color: var(--c-text-dim); margin-left: 6px; }
 .hint { font-size: var(--fs-12); color: var(--c-text-dim); line-height: 1.6; }
-.hint code { font-family: var(--mono); background: color-mix(in srgb, var(--c-border) 60%, transparent);
-  padding: 1px 4px; border-radius: var(--radius-chip); }
 .warn-hint { color: var(--c-warn); }
 textarea { font-family: var(--mono); resize: vertical; }
 .radios { display: flex; gap: 16px; flex-wrap: wrap; }

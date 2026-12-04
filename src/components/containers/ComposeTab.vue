@@ -93,6 +93,11 @@ const composeDownTarget = ref<string | null>(null)
 /** down 弹窗里展示的服务数，让用户在停之前看清影响范围 */
 const composeDownCount = computed(() => drillContainers.value.length)
 
+/** compose Tab 顶部的能力边界说明（info 级）：**必须常驻**（RiskBanner）——
+ *  空环境里恰恰最需要解释「为什么没有创建入口」，收进气泡就只剩一片空白
+ *  （见 boundaryGuidance.behavior.test.ts）。文案单点定义，避免两处写两遍。 */
+const COMPOSE_NOTE = '项目级日志（docker compose logs）未接入面板，请到「终端」页用 docker CLI 查看；项目的启动 / 停止 / 清理已在下方开放。'
+
 // ── 面板编排（stack 定义，写的是面板自己的文件，不依赖 daemon）──
 const stacks = ref<StackRow[]>([])
 const stackEditOpen = ref(false)
@@ -272,9 +277,11 @@ const {
       {{ error }}<button class="btn-ghost btn-sm err-retry" type="button" @click="load">重试</button>
     </p>
 
-    <RiskBanner level="info"
-      text="项目级日志（docker compose logs）未接入面板，请到「终端」页用 docker CLI 查看；项目的启动 / 停止 / 清理已在下方开放。" />
-
+    <!-- 能力边界说明（info 级，非后果预警）：**必须常驻**（RiskBanner）。
+         空环境里恰恰最需要解释「为什么没有创建入口」，收进气泡就只剩一片空白
+         （见 boundaryGuidance.behavior.test.ts）。
+         ⚠ 下方的 .down-note（「命名卷不会被删除」）是操作步骤说明，也必须常驻。 -->
+    <RiskBanner level="info" :text="COMPOSE_NOTE" />
     <!-- ── 面板编排（stack 定义）：不依赖 composeProjects.length ──
          空环境里恰恰最需要这个入口（一个项目都没跑起来时仍要能建第一个）。 -->
     <div class="card flush stack-card">
@@ -417,7 +424,8 @@ const {
       </div>
     </div>
     <EmptyState v-else-if="!loading" title="暂无 Compose 项目"
-      hint="daemon 未返回任何 Compose 项目。项目由 docker compose up 创建（默认取 compose 文件所在目录名）；该清单含已停止项目（--all）。" />
+      hint="daemon 未返回任何 Compose 项目。项目由 docker compose up 创建（默认取 compose 文件所在目录名）；该清单含已停止项目（--all）。">
+    </EmptyState>
 
     <!-- Compose「停止并清理（down）」：危险度最高的 compose 动作。
          确认词是**项目名本身**（不是固定的"删除"）——要求用户真的看清在停哪个项目。

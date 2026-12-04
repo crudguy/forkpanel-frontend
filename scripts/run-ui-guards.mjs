@@ -31,6 +31,8 @@ export const UI_GUARDS = [
   'check-popup-aria.mjs',
   'check-subtitles.mjs',
   'check-hint-note.mjs',
+  // 2026-12-04 说明收起：常驻说明段落不得回潮；HintTip 门控必须认 slot（纯 slot 写法会整块不渲染）
+  'check-hint-collapse.mjs',
   'check-load-binding.mjs',
   // 2026-11-05 复盘新增：样式层此前完全无断言
   'check-css-vars.mjs',

@@ -23,6 +23,7 @@ import Icon from '@/components/Icon.vue'
 import InlineRemark from '@/components/InlineRemark.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import EmptyState from '@/components/EmptyState.vue'
+import HintTip from '@/components/HintTip.vue'
 import { useModal } from '@/composables/useModal'
 import { toast, toastError } from '@/composables/useToast'
 
@@ -1021,12 +1022,13 @@ onUnmounted(() => { es?.close() })
       <div ref="layoutBox" class="modal" role="dialog" aria-modal="true" aria-label="卡片设置">
         <div class="modal-head">
           <h3 class="modal-title">概览卡片</h3>
+          <HintTip wide label="概览卡片说明">
+            <p>勾选控制显示；在概览页直接<b>拖拽卡片</b>可调整顺序。至少保留一张。</p>
+          </HintTip>
           <button class="modal-close" type="button" aria-label="关闭" @click="closeLayout">
             <Icon name="close" :size="16" />
           </button>
         </div>
-        <!-- 整段包进 <span>：.hint-note 是 flex，裸文本 + <b> 会被拆成三个 item 并各被压窄。 -->
-        <p class="hint-note"><span>勾选控制显示；在概览页直接<b>拖拽卡片</b>可调整顺序。至少保留一张。</span></p>
         <div class="lay-list">
           <label v-for="c in ensureLayout()" :key="c.id" class="lay-row">
             <input type="checkbox" :checked="c.visible" @change="toggleCard(c.id)" />

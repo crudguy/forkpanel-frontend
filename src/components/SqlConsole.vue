@@ -18,6 +18,7 @@ import { ref, onMounted } from 'vue'
 import { api, errorText } from '@/api/client'
 import { API } from '@/api/endpoints'
 import Icon from '@/components/Icon.vue'
+import HintTip from '@/components/HintTip.vue'
 import LinedTextarea from '@/components/LinedTextarea.vue'
 import { useModal } from '@/composables/useModal'
 
@@ -128,7 +129,8 @@ const { close: modalClose } = useModal(() => true, box, () => emit('close'))
         <button class="btn-primary" :disabled="busy || !sql.trim()" @click="run">
           <Icon name="play" :size="13" /> {{ busy ? '执行中…' : '执行' }}
         </button>
-        <span class="muted">Ctrl/⌘ + Enter 执行</span>
+        <!-- 快捷键提示收进气泡（挂在「执行」按钮旁） -->
+        <HintTip text="Ctrl/⌘ + Enter 执行" label="执行快捷键说明" />
         <span class="spacer" />
         <span v-if="result" class="muted">{{ result.rows.length }} 行 · {{ elapsed }} ms</span>
       </div>

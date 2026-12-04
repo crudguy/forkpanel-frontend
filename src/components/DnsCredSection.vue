@@ -25,6 +25,7 @@ import {
   stripErrorWrappers,
 } from '@/composables/dnsCred'
 import Icon from '@/components/Icon.vue'
+import HintTip from '@/components/HintTip.vue'
 
 const props = defineProps<{
   /** 是否有 `ssl.manage` 权限（无权限时全部动作置灰，但**列表照常展示**） */
@@ -144,9 +145,12 @@ defineExpose({ reload: load })
         <!-- chevron 默认朝右；展开时靠 CSS 转 90°，与 SideNav 同一套约定 -->
         <Icon name="chevron" :size="14" :class="['dc-chev', { on: open }]" />
         <b>DNS 凭据</b>
-        <span class="dim">（dns-01 签发的前提，配置一次即可复用）</span>
         <span v-if="hasAny" class="dc-count">{{ creds.length }}</span>
       </button>
+      <!-- 括注收进气泡。HintTip 的根节点是 button，不能嵌进上面的 .dc-toggle 按钮里
+           （button 套 button 是无效 HTML，且点气泡会连带触发折叠），
+           故挂在 header 层、紧贴标题按钮。 -->
+      <HintTip text="dns-01 签发的前提，配置一次即可复用" label="DNS 凭据说明" />
     </header>
 
     <div v-if="open" class="dc-body">
@@ -233,10 +237,14 @@ defineExpose({ reload: load })
 
 <style scoped>
 .dns-creds { border: 1px solid var(--c-border); border-radius: var(--radius-sm); background: var(--c-surface); }
-.dc-head { border-bottom: 1px solid transparent; }
+.dc-head {
+  display: flex; align-items: center; gap: 8px;
+  border-bottom: 1px solid transparent;
+}
+/* 折叠按钮按内容宽度（气泡紧贴标题），计数徽章在按钮内靠右 */
 .dc-toggle {
-  display: flex; align-items: center; gap: 7px; width: 100%;
-  padding: 10px 13px; background: none; border: 0; cursor: pointer;
+  display: flex; align-items: center; gap: 7px;
+  padding: 10px 0 10px 13px; background: none; border: 0; cursor: pointer;
   font-size: var(--fs-13); color: var(--c-text); font-family: inherit; text-align: left;
 }
 .dc-count {

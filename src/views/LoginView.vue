@@ -14,6 +14,7 @@ import { useAuthStore } from '@/stores/auth'
 import { api, errorText } from '@/api/client'
 import { API } from '@/api/endpoints'
 import Icon from '@/components/Icon.vue'
+import HintTip from '@/components/HintTip.vue'
 import { generateStrongPassword, passwordPolicyOk } from '@/utils/password'
 import { themeMode, setTheme, THEME_OPTIONS } from '@/composables/theme'
 
@@ -249,7 +250,9 @@ async function submitBootstrap() {
       </label>
 
       <label>
-        <span>密码</span>
+        <span>密码<HintTip wide label="忘记口令说明">
+          <p>忘记口令？在服务器执行 <code>panel passwd &lt;用户名&gt;</code></p>
+        </HintTip></span>
         <input v-model="password" type="password" autocomplete="current-password" required :disabled="busy" />
       </label>
 
@@ -263,11 +266,6 @@ async function submitBootstrap() {
       <button type="submit" class="btn-primary" :disabled="busy">
         {{ busy ? '登录中…' : '登录' }}
       </button>
-
-      <!-- 面板没有注册/找回页：重置口令只能在本机 CLI 完成，这里给出明确出口 -->
-      <p class="tip">
-        忘记口令？在服务器执行 <code>panel passwd &lt;用户名&gt;</code>
-      </p>
     </form>
 
     <!-- 登录页没有顶栏/用户菜单，这里给独立三态入口。必须留在 .login 根层、
@@ -301,8 +299,6 @@ label { display: flex; flex-direction: column; gap: 6px; font-size: var(--fs-13)
 .warn code { font-size: var(--fs-12); }
 .hint { color: var(--c-text-dim); font-size: var(--fs-12); margin: -6px 0 0; }
 .hint.ok { color: var(--c-ok); }
-.tip { color: var(--c-text-dim); font-size: var(--fs-12); margin: 4px 0 0; text-align: center; }
-.tip code { font-size: var(--fs-12); }
 .pw-field { display: flex; gap: 8px; align-items: stretch; }
 .pw-field input { flex: 1; min-width: 0; }
 .pw-toggle {

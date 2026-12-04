@@ -23,6 +23,7 @@ import { toast } from '@/composables/useToast'
 import { useModal } from '@/composables/useModal'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import Icon from '@/components/Icon.vue'
+import HintTip from '@/components/HintTip.vue'
 import NginxEditor from '@/components/NginxEditor.vue'
 
 const props = defineProps<{
@@ -403,11 +404,12 @@ watch(() => props.site?.id ?? null, (id) => {
             :placeholder="confLoading ? '读取中…' : (confErr ? '（读取失败：请点上方「重试」）' : '（配置文件为空或尚未下发——先保存「并应用」生成）')"
             aria-label="站点 Nginx 配置原文" />
           <div class="conf-ops">
-            <p class="hint-note conf-hint">
-              <Icon name="info" :size="14" class="ic" />
-              <span v-if="confManual">保存原文将直接生效（先校验语法，失败则不动旧文件）。<b>按表单重新生成</b>会丢弃手工修改，覆盖前自动备份。</span>
-              <span v-else>保存原文将<b>接管</b>这份配置：此后表单「保存并应用」不再覆盖它，直到「按表单重新生成」交还。</span>
-            </p>
+            <!-- 说明性提示（info 级，非后果预警）收进气泡：两个按钮各自带完整 title，
+                 后果（丢弃手工修改）在「按表单重新生成」的二次确认里也已明写。 -->
+            <HintTip wide label="配置保存说明">
+              <p v-if="confManual">保存原文将直接生效（先校验语法，失败则不动旧文件）。<b>按表单重新生成</b>会丢弃手工修改，覆盖前自动备份。</p>
+              <p v-else>保存原文将<b>接管</b>这份配置：此后表单「保存并应用」不再覆盖它，直到「按表单重新生成」交还。</p>
+            </HintTip>
             <div class="conf-btns">
               <button class="btn-ghost btn-sm"
                 :disabled="confBusy || !canManage || !isOwner || !webSupported || !editing?.enabled"
@@ -491,7 +493,8 @@ watch(() => props.site?.id ?? null, (id) => {
         </div>
         <NginxEditor v-model="confText" class="conf-full-editor" fill :spellcheck="false" language="nginx" />
         <div class="conf-full-foot">
-          <span class="dim tiny">Ctrl/⌘ + Enter 保存 · Esc 关闭并还原到打开时的内容</span>
+          <!-- 块尾静态说明收进气泡（逐字保留原文） -->
+          <HintTip label="快捷键说明">Ctrl/⌘ + Enter 保存 · Esc 关闭并还原到打开时的内容</HintTip>
           <span class="spacer" />
           <span v-if="confTooBig" class="is-warn-text tiny">已超 64 KiB，保存会被后端拒绝</span>
           <button class="btn-ghost btn-sm" @click="cancelFull">取消</button>
@@ -531,9 +534,7 @@ watch(() => props.site?.id ?? null, (id) => {
 
 .conf-ops { display: flex; align-items: flex-start; gap: 10px; }
 
-.conf-hint { margin: 0; flex: 1; min-width: 0; }
-
-.conf-btns { display: flex; gap: 6px; flex: none; margin-top: 2px; }
+.conf-btns { display: flex; gap: 6px; flex: none; margin-top: 2px; margin-left: auto; }
 
 .conf-badge { margin-left: 4px; }
 

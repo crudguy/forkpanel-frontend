@@ -129,17 +129,19 @@ const { close: modalClose } = useModal(() => props.open, box, cancel)
   <div v-if="open" class="mask" @click.self="modalClose">
     <div ref="box" class="modal stack dlg-form" role="dialog" aria-modal="true" aria-label="创建容器">
       <div class="modal-head">
-        <h3 class="modal-title">创建容器</h3>
+        <h3 class="modal-title">
+          创建容器
+          <!-- 顶部整段说明收进标题旁的宽气泡：气泡支持 <code>/<b>，逐字保留原文。
+               「等同在宿主机执行代码 / 须手输确认词」由确认词字段自身的 hint 承担，
+               两处都说等于让用户在同一个弹窗里读两遍同一句安全提示。 -->
+          <HintTip wide label="创建容器说明">
+            <p>等价于 <code>docker create</code>：<b>创建后不会自动启动</b>，需在列表中点「启动」。</p>
+          </HintTip>
+        </h3>
         <button class="modal-close" type="button" aria-label="关闭" @click="modalClose">
           <Icon name="close" :size="16" />
         </button>
       </div>
-      <!-- 顶部只留「创建后不会自动启动」这一条会改变用户后续动作的信息。
-           「等同在宿主机执行代码 / 须手输确认词」由确认词字段自身的 hint 承担，
-           两处都说等于让用户在同一个弹窗里读两遍同一句安全提示。 -->
-      <p class="modal-lead">
-        等价于 <code>docker create</code>：<b>创建后不会自动启动</b>，需在列表中点「启动」。
-      </p>
 
       <div class="fields">
         <label class="req">
@@ -162,19 +164,20 @@ const { close: modalClose } = useModal(() => props.open, box, cancel)
         </label>
 
         <label>
-          <span>端口映射<small>（每行一条 [IP:]host:container[/proto]）</small><HintTip
-            :text="'省略 IP 时监听所有地址；只想本机访问（再由反代转发）就写 127.0.0.1:8080:80。'"
+          <!-- 括注与原有 HintTip 合并进同一个气泡（不新增第二个） -->
+          <span>端口映射<HintTip
+            text="每行一条 [IP:]host:container[/proto]。省略 IP 时监听所有地址；只想本机访问（再由反代转发）就写 127.0.0.1:8080:80。"
             label="端口映射说明" /></span>
           <textarea v-model="portsText" rows="2" placeholder="8080:80&#10;127.0.0.1:8000:80" spellcheck="false" />
         </label>
 
         <label>
-          <span>环境变量<small>（每行一条 KEY=VALUE）</small></span>
+          <span>环境变量<HintTip text="每行一条 KEY=VALUE" label="环境变量说明" /></span>
           <textarea v-model="envText" rows="2" placeholder="TZ=Asia/Shanghai&#10;NGINX_PORT=80" spellcheck="false" />
         </label>
 
         <label>
-          <span>卷挂载<small>（每行一条 src:dst[:ro]）</small></span>
+          <span>卷挂载<HintTip text="每行一条 src:dst[:ro]" label="卷挂载说明" /></span>
           <textarea v-model="volumesText" rows="2" placeholder="/srv/data:/var/lib/data:ro" spellcheck="false" />
           <!-- 整段包进 <span>：.hint-note 是 flex，裸文本 + <code> 会被拆成多个 item 并各被压窄。 -->
           <p class="hint-note is-warn">
@@ -183,7 +186,7 @@ const { close: modalClose } = useModal(() => props.open, box, cancel)
         </label>
 
         <label>
-          <span>启动命令<small>（每行一个参数，覆盖镜像 ENTRYPOINT）</small></span>
+          <span>启动命令<HintTip text="每行一个参数，覆盖镜像 ENTRYPOINT" label="启动命令说明" /></span>
           <textarea v-model="cmdText" rows="2" placeholder="nginx&#10;-g&#10;daemon off;" spellcheck="false" />
         </label>
 

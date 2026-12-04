@@ -5,6 +5,7 @@ import { API } from '@/api/endpoints'
 import { useAuthStore } from '@/stores/auth'
 import { CAP, fmtDateTime, roleLabel } from '@/api/types'
 import EmptyState from '@/components/EmptyState.vue'
+import HintTip from '@/components/HintTip.vue'
 import Icon from '@/components/Icon.vue'
 import RefreshBtn from '@/components/RefreshBtn.vue'
 import { useModal } from '@/composables/useModal'
@@ -225,8 +226,12 @@ onMounted(() => { if (canManage.value) load() })
 
     <template v-else>
       <div v-if="notReady" class="card tip">
-        <div class="sec-head"><Icon name="users" :size="16" /><span>用户管理即将推出</span></div>
-        <p>用户管理模块尚在接入中（M5）。当前面板仅一个管理员账号，口令管理请在服务器终端执行：</p>
+        <div class="sec-head">
+          <Icon name="users" :size="16" /><span>用户管理即将推出</span>
+          <HintTip wide label="用户管理说明">
+            <p>用户管理模块尚在接入中（M5）。当前面板仅一个管理员账号，口令管理请在服务器终端执行：</p>
+          </HintTip>
+        </div>
         <pre class="cmd">panel passwd &lt;用户名&gt;</pre>
       </div>
 
@@ -390,7 +395,6 @@ onMounted(() => { if (canManage.value) load() })
 
 <style scoped>
 /* 弹窗外观统一取 main.css 的公共 .mask / .modal（原 .box 是本页独有的一套，已废弃） */
-.tip p { font-size: var(--fs-13-5); color: var(--c-text-dim); line-height: 1.7; margin: 6px 0; }
 .cmd { background: var(--c-bg); border: 1px solid var(--c-border); border-radius: var(--radius-sm);
        padding: 12px 14px; font-family: var(--mono); font-size: var(--fs-13); color: var(--c-primary); margin: 10px 0; }
 .nowrap { white-space: nowrap; }

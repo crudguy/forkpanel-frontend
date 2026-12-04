@@ -532,8 +532,7 @@ onUnmounted(() => {
         <div v-if="quickOpen" id="quick-cmd-popup" class="qc-popup"
           role="group" aria-label="快捷命令" :style="quickPos" @keydown.escape="onQuickEsc">
           <div class="qc-head">
-            <strong>快捷命令</strong>
-            <span class="qc-tip">保存在当前账号 · 跨设备同步</span>
+            <strong title="保存在当前账号 · 跨设备同步">快捷命令</strong>
             <button class="qc-x" type="button" aria-label="关闭" @click="closeQuick">
               <Icon name="close" :size="15" />
             </button>
@@ -558,7 +557,6 @@ onUnmounted(() => {
                   <div v-for="c in PRESET_COMMANDS" :key="c.id" class="qb-item">
                     <button class="qb-cmd" type="button" :title="c.desc" @click="fillCommand(c)">
                       <code>{{ c.cmd }}</code>
-                      <span v-if="c.desc" class="qb-desc">{{ c.desc }}</span>
                     </button>
                     <button class="qb-act" type="button" :aria-label="`复制 ${c.cmd}`" title="复制"
                       @click="copyCommand(c)"><Icon name="copy" :size="14" /></button>
@@ -572,7 +570,6 @@ onUnmounted(() => {
                     <div v-for="c in customCommands" :key="c.id" class="qb-item">
                       <button class="qb-cmd" type="button" :title="c.desc || c.cmd" @click="fillCommand(c)">
                         <code>{{ c.cmd }}</code>
-                        <span v-if="c.desc" class="qb-desc">{{ c.desc }}</span>
                       </button>
                       <button class="qb-act" type="button" :aria-label="`复制 ${c.cmd}`" title="复制"
                         @click="copyCommand(c)"><Icon name="copy" :size="14" /></button>
@@ -686,7 +683,6 @@ onUnmounted(() => {
 }
 .qc-head { display: flex; align-items: center; gap: 8px; margin-bottom: 9px; }
 .qc-head strong { font-size: var(--fs-14); }
-.qc-tip { font-size: var(--fs-12); color: var(--c-text-mute); }
 .qc-x {
   margin-left: auto; display: inline-flex; align-items: center; justify-content: center;
   width: 26px; height: 26px; padding: 0; border: none; background: none;
@@ -717,11 +713,6 @@ onUnmounted(() => {
   font-size: var(--fs-12-5); text-align: left; min-width: 0;
 }
 .qb-cmd code { background: none; padding: 0; }
-/* 说明常驻在命令下方：命令名本身看不出用途，靠悬停 title 才读到等于没有。 */
-.qb-desc {
-  font-size: var(--fs-12); line-height: 1.35; color: var(--c-text-mute);
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%;
-}
 .qb-act {
   display: inline-flex; align-items: center; justify-content: center;
   width: 24px; height: 24px; padding: 0; border: none; background: none;

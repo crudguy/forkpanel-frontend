@@ -24,6 +24,7 @@ import { API } from '@/api/endpoints'
 import type { Site, DnsCred } from '@/api/types'
 import { dns01Gate, dns01Hint, providerLabel } from '@/composables/dnsCred'
 import Icon from '@/components/Icon.vue'
+import HintTip from '@/components/HintTip.vue'
 
 export type SslMethod = 'self-signed' | 'http-01' | 'dns-01'
 
@@ -142,21 +143,25 @@ async function submit() {
       </p>
       <label class="ssl-opt">
         <input type="radio" value="self-signed" v-model="method" />
-        <span><b>面板自签</b><br /><span class="dim">离线可用、立即可得；需先导入面板根证书浏览器才受信（见「信任根证书」）</span></span>
+        <span><b>面板自签</b><HintTip
+          text="离线可用、立即可得；需先导入面板根证书浏览器才受信（见「信任根证书」）"
+          label="面板自签说明" /></span>
       </label>
       <label class="ssl-opt">
         <input type="radio" value="http-01" v-model="method" />
-        <span><b>ACME http-01</b><br /><span class="dim">可信证书，需公网 80 端口可达 + certbot</span></span>
+        <span><b>ACME http-01</b><HintTip
+          text="可信证书，需公网 80 端口可达 + certbot"
+          label="ACME http-01 说明" /></span>
       </label>
       <!-- dns-01：内网机 / 只开 443 / 域名暂未指向本机时的唯一可行方式。
            凭据没配好时**不置灰**而是仍可点选——置灰会让用户完全不知道有这个选项，
            点进去才看到"先去配凭据"的指引比一个灰掉的单选更有效。 -->
       <label class="ssl-opt">
         <input type="radio" value="dns-01" v-model="method" />
-        <span><b>ACME dns-01</b><br /><span class="dim">{{ dns01Hint() }}</span></span>
+        <span><b>ACME dns-01</b><HintTip :text="dns01Hint()" label="ACME dns-01 说明" /></span>
       </label>
       <label v-if="method === 'http-01' || method === 'dns-01'" class="blk">
-        ACME 账户邮箱（必填，用于到期与异常通知）
+        ACME 账户邮箱<HintTip text="必填，用于到期与异常通知" label="ACME 账户邮箱说明" />
         <input v-model="email" type="email" placeholder="ops@example.com" autocomplete="email" />
       </label>
       <!-- 有凭据才显示选择器；没凭据时下方那条 dnsGate.reason 已经把该做的事说清了 -->

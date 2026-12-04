@@ -22,6 +22,7 @@
  */
 import { ref, computed, watch, nextTick, onBeforeUnmount } from 'vue'
 import Icon from '@/components/Icon.vue'
+import HintTip from '@/components/HintTip.vue'
 import { useAuthStore } from '@/stores/auth'
 import { API } from '@/api/endpoints'
 import { XTERM_FONT_FAMILY, termTheme, wsUrlFor } from '@/composables/terminalTheme'
@@ -191,7 +192,10 @@ onBeforeUnmount(teardown)
         </div>
         <div class="modal-foot">
           <div class="modal-actions term-actions">
-            <span class="term-hint">Esc 会发送给容器内程序；关闭请点右上角、遮罩或下方按钮</span>
+            <!-- 静态说明收进气泡（挂在「断开」按钮旁，逐字保留原文） -->
+            <HintTip class="term-hint"
+              text="Esc 会发送给容器内程序；关闭请点右上角、遮罩或下方按钮"
+              label="终端操作说明" />
             <button class="btn-ghost" @click="close">断开</button>
           </div>
         </div>
@@ -222,5 +226,6 @@ onBeforeUnmount(teardown)
   height: 100%; font-size: var(--fs-13); color: var(--c-text-dim);
 }
 .term-actions { align-items: center; }
-.term-hint { font-size: var(--fs-12); color: var(--c-text-dim); margin-right: auto; }
+/* 说明气泡靠左（margin-right:auto），「断开」按钮仍靠右 */
+.term-hint { margin-right: auto; }
 </style>

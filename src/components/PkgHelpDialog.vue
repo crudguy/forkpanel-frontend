@@ -18,6 +18,7 @@
  */
 import { computed, ref } from 'vue'
 import Icon from '@/components/Icon.vue'
+import HintTip from '@/components/HintTip.vue'
 import { useModal } from '@/composables/useModal'
 import PkgIcon from '@/components/PkgIcon.vue'
 import type { PackageCatalogEntry } from '@/api/types'
@@ -63,7 +64,11 @@ const { close } = useModal(() => props.open && !!props.info, box, () => emit('cl
         <div class="dlg-head">
           <PkgIcon :name="info.name" :label="info.label" :size="22" />
           <div class="hd-txt">
-            <div class="hd-name">{{ info.label }}</div>
+            <div class="hd-name">
+              {{ info.label }}
+              <!-- 块尾静态说明收进标题旁的宽气泡（逐字保留原文） -->
+              <HintTip wide label="软件说明补充">文中端口为软件默认值，实际以你的配置为准。安装、升级、卸载在「软件」页，启停和日志在「服务」页。</HintTip>
+            </div>
             <div class="hd-pkg mono">{{ info.name }}</div>
           </div>
           <span v-if="info.external" class="badge badge-warn nowrap"
@@ -81,9 +86,6 @@ const { close } = useModal(() => props.open && !!props.info, box, () => emit('cl
               <dd>{{ r.text }}</dd>
             </template>
           </dl>
-          <p class="foot dim">
-            文中端口为软件默认值，实际以你的配置为准。安装、升级、卸载在「软件」页，启停和日志在「服务」页。
-          </p>
         </div>
 
         <div class="dlg-foot">
@@ -139,16 +141,9 @@ const { close } = useModal(() => props.open && !!props.info, box, () => emit('cl
 .help-list dd {
   margin: 0; font-size: var(--fs-13-5); line-height: 1.65; color: var(--c-text);
 }
-.foot {
-  margin: 16px 0 0; padding-top: 10px;
-  border-top: 1px solid var(--c-border);
-  font-size: var(--fs-12); line-height: 1.6;
-}
-
 .dlg-foot {
   display: flex; justify-content: flex-end; gap: 8px;
   padding: 12px 16px; border-top: 1px solid var(--c-border);
 }
 .mono { font-family: var(--mono); }
-.dim { color: var(--c-text-dim); }
 </style>

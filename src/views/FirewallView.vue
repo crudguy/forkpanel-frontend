@@ -17,6 +17,7 @@ import { API } from '@/api/endpoints'
 import { useAuthStore } from '@/stores/auth'
 import { CAP, fwActionLabel, fwBackendLabel, fwProtocolLabel } from '@/api/types'
 import EmptyState from '@/components/EmptyState.vue'
+import HintTip from '@/components/HintTip.vue'
 import RiskBanner from '@/components/RiskBanner.vue'
 import Icon from '@/components/Icon.vue'
 import RefreshBtn from '@/components/RefreshBtn.vue'
@@ -405,11 +406,12 @@ onMounted(() => { load(); loadFail2ban() })
         </div>
         <!-- 命中 SSH 端口才展开：新端口是迁移目标。面板先迁移并放行它，再封禁旧端口。 -->
         <div v-if="migrationRequired" class="row migrate-row">
-          <label :class="{ 'has-err': !!fieldErrs.newPort }">新 SSH 端口（迁移目标）
+          <label :class="{ 'has-err': !!fieldErrs.newPort }"><span>新 SSH 端口（迁移目标）</span>
             <input v-model="newSshPort" class="fw-newport" placeholder="如 2222" inputmode="numeric"
               :aria-invalid="!!fieldErrs.newPort" @input="clearFieldErr('newPort')" />
             <span v-if="fieldErrs.newPort" class="field-err" role="alert">{{ fieldErrs.newPort }}</span>
           </label>
+          <!-- 失联后果（封禁含当前 SSH 端口）：必须常驻可见，不能收进气泡。 -->
           <p class="migrate-tip">本次封禁含当前 SSH 端口。请填一个不在封禁范围内、且不同于当前端口的新端口；面板会先迁移并放行它，再封禁旧端口，失败自动回滚。</p>
         </div>
         <!-- 仅归属不到某个输入框的错误（无权限等）走整段条；字段校验就近挂在上方各输入框下。 -->
@@ -428,6 +430,8 @@ onMounted(() => { load(); loadFail2ban() })
           <template v-else-if="defaultPolicy === 'drop' || defaultPolicy === 'reject'">入站默认策略：<b>拒绝（{{ defaultPolicy }}）</b>——只有下方显式放行的端口可访问。</template>
           <template v-else>入站默认策略：<b>读不到</b>——无法判断未列端口状态，请以服务器实际配置为准。</template>
         </p>
+        <!-- 「封禁优先于放行」是解释默认策略与规则列表优先级的要点，
+             必须常驻可见：用户会按列表顺序误判（FirewallView.lockout 行为测试钉住这点）。 -->
         <p class="exposure-hint">封禁优先于放行：要放行已封禁的端口，需先删除对应封禁规则。</p>
         <template v-if="listeningRows.length">
           <p class="exposure-hint">本机对外监听的端口（只读，不对应规则）：</p>
@@ -547,7 +551,7 @@ onMounted(() => { load(); loadFail2ban() })
               <label>统计窗口 <input v-model.number="paramsDraft.findtime" type="number" min="1" max="2592000" /></label>
               <button class="btn-primary btn-sm" type="button" :disabled="!canF2b || paramsBusy"
                 @click="saveParams(j)">保存</button>
-              <p class="tip">仅运行期生效；重启 fail2ban 后回落 jail.local。</p>
+              <HintTip text="仅运行期生效；重启 fail2ban 后回落 jail.local。" label="封禁参数生效范围说明" />
               <p v-if="paramsError" class="err" role="alert">{{ paramsError }}</p>
             </div>
             <div class="f2b-ips" v-if="j.banned_ips.length">
@@ -650,9 +654,11 @@ select.fw-action { width: 100%; flex: none; }
 .exposure-chip .mono { font-weight: 600; }
 
 /* 迁移新端口行：label 是 column flex，锁宽只能 width + flex:none（用 flex 缩写会把
-   basis 落到高度上，把输入框撑成 200px）。说明文字同排，窄屏自动折行。 */
+   basis 落到高度上，把输入框撑成 200px）。说明已收进字段名旁的 ⓘ，不再常驻占一行。 */
 .migrate-row { margin-top: 12px; }
 .migrate-row > label { width: 200px; flex: none; }
+/* 迁移提示与输入框同排（.row 是 flex）。用 flex-basis 而不是固定宽度：
+   窄屏下它会自动折行，且不会被拉成 200px 高（那是 column flex 下 basis 落高度上的坑）。 */
 .migrate-tip { flex: 1; min-width: 220px; margin: 0; font-size: var(--fs-13); color: var(--c-text-dim); line-height: 1.5; }
 
 /* ── fail2ban 入侵防御 ── */
@@ -665,7 +671,6 @@ select.fw-action { width: 100%; flex: none; }
 .f2b-params { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--c-border); display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .f2b-params label { display: inline-flex; align-items: center; gap: 5px; font-size: var(--fs-13); color: var(--c-text-dim); }
 .f2b-params input { width: 96px; }
-.f2b-params .tip { flex-basis: 100%; margin: 0; }
 .ip-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 8px; border: 1px solid var(--c-border-strong); border-radius: 999px; background: var(--c-bg); font-size: var(--fs-12); }
 .ip-x { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; border: 0; border-radius: 50%; background: transparent; color: var(--c-text-dim); cursor: pointer; }
 /* 命中区扩到 28×28（16 + 2×6），视觉圆圈仍是 16px；伪元素随按钮一起接收点击。 */

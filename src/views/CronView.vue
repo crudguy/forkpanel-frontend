@@ -13,6 +13,7 @@ import { useAsync } from '@/composables/useAsync'
 import { useAuthStore } from '@/stores/auth'
 import { CAP, cronKindLabel, cronRunStateBadge, fmtDateTime, timeMode, type CronRun } from '@/api/types'
 import EmptyState from '@/components/EmptyState.vue'
+import HintTip from '@/components/HintTip.vue'
 import Icon from '@/components/Icon.vue'
 import RefreshBtn from '@/components/RefreshBtn.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
@@ -736,8 +737,10 @@ async function deleteTemplate() {
           <div class="modal-head">
             <div class="modal-title">
               <h3 class="mono">{{ edit.id }}</h3>
-              <p class="modal-lead">修改将直接写入 crontab 并同步面板元数据</p>
             </div>
+            <HintTip wide label="编辑任务说明">
+              <p>修改将直接写入 crontab 并同步面板元数据</p>
+            </HintTip>
             <!-- 统一关闭按钮（此前是文字符号 ✕，字重与基线随字体漂移） -->
             <button class="modal-close" type="button" aria-label="关闭" @click="closeEditModal">
               <Icon name="close" :size="16" />
@@ -809,12 +812,17 @@ async function deleteTemplate() {
           <div class="modal-head">
             <div class="modal-title">
               <h3 class="mono">执行历史 · {{ historyJob.id }}</h3>
-              <p class="modal-lead">仅面板手动触发；系统 crontab 自动执行不经过面板，无法记录</p>
             </div>
+            <HintTip wide label="执行历史说明">
+              <p>最近 100 条；被日志清理策略删掉的输出会提示文件不存在。</p>
+            </HintTip>
             <button class="modal-close" type="button" aria-label="关闭" @click="closeHistoryModal">
               <Icon name="close" :size="16" />
             </button>
           </div>
+          <!-- 「系统 crontab 自动执行不经过面板」是解释「为什么这里没有记录」的**唯一**线索，
+               空历史时用户正是靠它才知道不是面板坏了 ⇒ 必须常驻可见。 -->
+          <p class="modal-lead">仅面板手动触发；系统 crontab 自动执行不经过面板，无法记录</p>
           <p v-if="historyErr" class="err-bar" role="alert">{{ historyErr }}</p>
           <div v-else-if="historyBusy" class="skeleton box" />
           <EmptyState v-else-if="!historyRuns.length" title="暂无执行记录"
@@ -831,7 +839,6 @@ async function deleteTemplate() {
               </tr>
             </tbody>
           </table>
-          <p class="tip">最近 100 条；被日志清理策略删掉的输出会提示文件不存在。</p>
           <div class="modal-foot">
             <div class="modal-actions">
               <button class="btn-ghost" @click="closeHistoryModal">关闭</button>
@@ -856,8 +863,10 @@ async function deleteTemplate() {
           <div class="modal-head">
             <div class="modal-title">
               <h3>任务模板</h3>
-              <p class="modal-lead">模板只是新建任务时的预置字段，改模板不会影响已创建的任务</p>
             </div>
+            <HintTip wide label="任务模板说明">
+              <p>模板只是新建任务时的预置字段，改模板不会影响已创建的任务</p>
+            </HintTip>
             <button class="modal-close" type="button" aria-label="关闭" @click="closeTplModal">
               <Icon name="close" :size="16" />
             </button>

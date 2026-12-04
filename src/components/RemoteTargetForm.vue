@@ -16,6 +16,7 @@
  *    这里只求少跑一趟 400。
  */
 import type { RemoteConfig } from '@/api/types'
+import HintTip from '@/components/HintTip.vue'
 
 const props = defineProps<{
   modelValue: RemoteConfig
@@ -57,7 +58,8 @@ function set<K extends keyof RemoteConfig>(k: K, v: RemoteConfig[K]) {
           <input :value="modelValue.bucket" :disabled="disabled" placeholder="my-bucket"
             @input="set('bucket', ($event.target as HTMLInputElement).value)" />
         </label>
-        <label>Key 前缀（可空）
+        <label>
+          <span>Key 前缀<HintTip text="可空" label="Key 前缀说明" /></span>
           <input :value="modelValue.prefix" :disabled="disabled" placeholder="panel/prod"
             @input="set('prefix', ($event.target as HTMLInputElement).value)" />
         </label>
@@ -67,7 +69,8 @@ function set<K extends keyof RemoteConfig>(k: K, v: RemoteConfig[K]) {
         </label>
       </template>
 
-      <label>{{ modelValue.kind === 's3' ? 'Access Key' : '用户名' }}（留空 = 匿名）
+      <label>
+        <span>{{ modelValue.kind === 's3' ? 'Access Key' : '用户名' }}<HintTip text="留空 = 匿名" label="用户名说明" /></span>
         <input :value="modelValue.user" :disabled="disabled" autocomplete="off"
           @input="set('user', ($event.target as HTMLInputElement).value)" />
       </label>

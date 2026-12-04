@@ -111,17 +111,19 @@ const { close: modalClose } = useModal(() => props.open, box, cancel)
   <div v-if="open" class="mask" @click.self="modalClose">
     <div ref="box" class="modal stack" role="dialog" aria-modal="true" aria-label="编辑资源限制">
       <div class="modal-head">
-        <h3 class="modal-title">编辑资源限制</h3>
+        <h3 class="modal-title">
+          编辑资源限制
+          <!-- 顶部整段说明收进标题旁的宽气泡：原 modal-lead 与原有的「可修改范围」
+               HintTip 合并成一段，逐字保留两处原文。 -->
+          <HintTip wide label="编辑资源限制说明">
+            <p>等价于 <code>docker update</code>：<b>不会重启容器</b>。CPU / 内存是热改 cgroup，重启策略只影响它下次退出时的行为。</p>
+            <p>镜像、端口映射、环境变量、卷挂载、启动命令创建后不可修改——Docker 没有对应命令。要改这些请删除容器后用新参数重建。</p>
+          </HintTip>
+        </h3>
         <button class="modal-close" type="button" aria-label="关闭" @click="modalClose">
           <Icon name="close" :size="16" />
         </button>
       </div>
-
-      <p class="modal-lead">
-        等价于 <code>docker update</code>：<b>不会重启容器</b>。CPU / 内存是热改
-        cgroup，重启策略只影响它下次退出时的行为。
-        <HintTip text="镜像、端口映射、环境变量、卷挂载、启动命令创建后不可修改——Docker 没有对应命令。要改这些请删除容器后用新参数重建。" label="可修改范围说明" />
-      </p>
 
       <p v-if="containerName" class="target">
         <span class="mono">{{ containerName }}</span>

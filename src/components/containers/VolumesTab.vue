@@ -9,8 +9,8 @@ import { ref, watch } from 'vue'
 import { api } from '@/api/client'
 import { API } from '@/api/endpoints'
 import EmptyState from '@/components/EmptyState.vue'
-import RefreshBtn from '@/components/RefreshBtn.vue'
 import RiskBanner from '@/components/RiskBanner.vue'
+import RefreshBtn from '@/components/RefreshBtn.vue'
 import SortTh from '@/components/SortTh.vue'
 import TablePager from '@/components/TablePager.vue'
 import { useRowLoad } from '@/composables/useRowLoad'
@@ -44,6 +44,11 @@ const { size, page, pageCount, pageRows, total, sortDir, toggleSort, changeSize,
     rows: volumes, defaultSize: 100, defaultSort: { key: 'name', dir: 'asc' }, columns: volumeSortCols,
     persistKey: 'containers.volumes',
   })
+
+/** 本 Tab 的能力边界说明（info 级）：**必须常驻**（RiskBanner）——
+ *  空环境里恰恰最需要解释「为什么没有创建入口」，收进气泡就只剩一片空白
+ *  （见 boundaryGuidance.behavior.test.ts）。文案单点定义，避免两处写两遍。 */
+const VOLUMES_NOTE = '面板只读列举 Docker 卷；创建 / 删除卷未接入面板——删除卷会丢失其内全部数据，该操作请到「终端」页用 docker CLI 执行。'
 </script>
 
 <template>
@@ -52,9 +57,10 @@ const { size, page, pageCount, pageRows, total, sortDir, toggleSort, changeSize,
       {{ error }}<button class="btn-ghost btn-sm err-retry" type="button" @click="load()">重试</button>
     </p>
 
-    <RiskBanner level="info"
-      text="面板只读列举 Docker 卷；创建 / 删除卷未接入面板——删除卷会丢失其内全部数据，该操作请到「终端」页用 docker CLI 执行。" />
-
+    <!-- 能力边界说明（info 级，非后果预警）：**必须常驻**（RiskBanner）。
+         空环境里恰恰最需要解释「为什么没有创建入口」，收进气泡就只剩一片空白
+         （见 boundaryGuidance.behavior.test.ts）。 -->
+    <RiskBanner level="info" :text="VOLUMES_NOTE" />
     <div v-if="loading && !volumes.length" class="skeleton shimmer box" />
     <div v-else-if="volumes.length" class="card flush toolbar-card">
       <div class="card-toolbar">
@@ -89,7 +95,8 @@ const { size, page, pageCount, pageRows, total, sortDir, toggleSort, changeSize,
         @update:page="gotoPage" @update:size="changeSize" />
     </div>
     <EmptyState v-else-if="!loading" title="暂无卷"
-      hint="daemon 未返回任何卷。卷随容器创建（docker run -v）或手动 docker volume create 产生。" />
+      hint="daemon 未返回任何卷。卷随容器创建（docker run -v）或手动 docker volume create 产生。">
+    </EmptyState>
   </div>
 </template>
 

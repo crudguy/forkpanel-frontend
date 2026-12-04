@@ -36,6 +36,7 @@ import { findServiceUnit, groupInstalled, groupInstallable, majorUpgradeDetail }
 import { matchFields } from '@/composables/listSearch'
 import PkgIcon from '@/components/PkgIcon.vue'
 import TabBar from '@/components/TabBar.vue'
+import HintTip from '@/components/HintTip.vue'
 import PageLayout from '@/components/PageLayout.vue'
 
 // Svc 直接取 types.ts 的 ServiceInfo（与服务详情页共用，避免两处各自定义漂移）；
@@ -740,6 +741,11 @@ async function doConfirmed() {
                  ② 总数已被下面每个类别标题的「已装 1/3 」分项表达，更直观且带分母。 -->
             <div class="sec-head">
               <Icon name="database" :size="16" /> 已安装软件
+              <!-- 文案刻意不提「白名单 / root / 任意代码执行」：那是实现侧的安全理由，
+                   用户只需知道"这里提供的是经过验证的常用软件"。
+                   说明段落收进标题旁的气泡（悬停展开），此处不再常驻占版面。 -->
+              <HintTip wide label="已安装软件说明"
+                text="这里只提供经过验证的常用运维软件。卸载会排队执行，进度见顶部任务条。" />
             </div>
             <template v-for="cat in visibleInstalledByCat" :key="cat.key">
               <div class="cat-head">
@@ -840,11 +846,6 @@ async function doConfirmed() {
                 </div>
               </div>
             </template>
-            <!-- 文案刻意不提「白名单 / root / 任意代码执行」：那是实现侧的安全理由，
-                 用户只需知道"这里提供的是经过验证的常用软件"。 -->
-            <p class="tip dim" style="margin-top:12px">
-              这里只提供经过验证的常用运维软件。卸载会排队执行，进度见顶部任务条。
-            </p>
           </div>
           <EmptyState v-else :title="q.trim() ? '没有匹配的已安装软件' : '暂无已安装软件'"
             :hint="q.trim() ? '清空搜索可查看全部已安装软件；下方「安装软件」仍按关键词筛选。' : '从下方「安装软件」中选择需要的组件'">

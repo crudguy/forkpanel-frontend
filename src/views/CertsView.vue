@@ -26,6 +26,7 @@ import SortTh from '@/components/SortTh.vue'
 import TablePager from '@/components/TablePager.vue'
 import HelpDrawer from '@/components/HelpDrawer.vue'
 import DnsCredSection from '@/components/DnsCredSection.vue'
+import HintTip from '@/components/HintTip.vue'
 import { toast } from '@/composables/useToast'
 import { sslGate } from '@/composables/sslGate'
 import { dns01Gate, providerLabel } from '@/composables/dnsCred'
@@ -382,18 +383,19 @@ const { close: closeDelCert } = useModal(() => !!delCert.value, delBox, () => (d
         <div class="radios">
           <label :class="{ on: sslModal.method === 'self-signed' }">
             <input type="radio" value="self-signed" v-model="sslModal.method" :disabled="!selfSignedSupported" />
-            <span><b>面板自签</b><br /><span class="dim">本地根 CA 签发，导入根证书即可信任，无需公网</span></span>
+            <span><b>面板自签</b><HintTip text="本地根 CA 签发，导入根证书即可信任，无需公网" label="面板自签说明" /></span>
           </label>
           <label :class="{ on: sslModal.method === 'http-01' }">
             <input type="radio" value="http-01" v-model="sslModal.method" :disabled="!sslSupported" />
-            <span><b>ACME http-01</b><br /><span class="dim">可信证书，需公网 80 端口可达 + certbot</span></span>
+            <span><b>ACME http-01</b><HintTip text="可信证书，需公网 80 端口可达 + certbot" label="ACME http-01 说明" /></span>
           </label>
           <!-- dns-01：内网机 / 只开 443 / 域名暂未指向本机时唯一可行。
                凭据没配好时不置灰——灰掉会让用户完全不知道有这个选项；
                点进来看到"先去配凭据"的指引比一个灰单选更有用。 -->
           <label :class="{ on: sslModal.method === 'dns-01' }">
             <input type="radio" value="dns-01" v-model="sslModal.method" />
-            <span><b>ACME dns-01</b><br /><span class="dim">用 DNS TXT 证明归属，<b>不要求 80 可达</b>；需先配 DNS 凭据</span></span>
+            <span><b>ACME dns-01</b><HintTip wide label="ACME dns-01 说明"
+              text="用 DNS TXT 证明归属，不要求 80 可达；需先配 DNS 凭据"><p>用 DNS TXT 证明归属，<b>不要求 80 可达</b>；需先配 DNS 凭据</p></HintTip></span>
           </label>
         </div>
         <!-- 有凭据才给选择器；没凭据时下面那条提示已把该做的事说清 -->

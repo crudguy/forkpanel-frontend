@@ -10,6 +10,7 @@
 import { computed, ref, watch } from 'vue'
 import { useModal } from '@/composables/useModal'
 import Icon from '@/components/Icon.vue'
+import HintTip from '@/components/HintTip.vue'
 import ExpandableTextarea from '@/components/ExpandableTextarea.vue'
 import {
   projectError,
@@ -117,26 +118,26 @@ function cancel() { emit('cancel') }
   <div v-if="open" class="mask" @click.self="modalClose">
     <div ref="box" class="modal stack wide" role="dialog" aria-modal="true" aria-label="导入编排">
       <div class="modal-head">
-        <h3 class="modal-title">导入编排</h3>
+        <h3 class="modal-title">
+          导入编排
+          <!-- 顶部整段说明收进标题旁的宽气泡（含 <code>/<b>，逐字保留原文） -->
+          <HintTip wide label="导入编排说明">
+            <p>粘贴 <code>docker-compose.yml</code>（可选 <code>.env</code>）。面板只保留 <b>镜像、端口、环境变量、卷、重启、内存上限</b> 等支持的字段，其余会列出并忽略；<b>特权模式、敏感挂载、host 网络等不会进入编排</b>。</p>
+          </HintTip>
+        </h3>
         <button class="modal-close" type="button" aria-label="关闭" @click="modalClose">
           <Icon name="close" :size="16" />
         </button>
       </div>
 
-      <p class="modal-lead">
-        粘贴 <code>docker-compose.yml</code>（可选 <code>.env</code>）。面板只保留
-        <b>镜像、端口、环境变量、卷、重启、内存上限</b> 等支持的字段，其余会列出并忽略；
-        <b>特权模式、敏感挂载、host 网络等不会进入编排</b>。
-      </p>
-
       <label>
-        <span>compose YAML<small>（必填）</small></span>
+        <span>compose YAML<HintTip text="必填" label="compose YAML 说明" /></span>
         <ExpandableTextarea v-model="yamlText" :rows="7" language="yaml"
           :placeholder="'version: \'3\'\nservices:\n  web:\n    image: nginx:1.27-alpine\n    ports:\n      - 8080:80'" />
       </label>
 
       <label>
-        <span>环境变量文件（.env）<small>（可选；KEY=VALUE 每行一个，合并到所有服务）</small></span>
+        <span>环境变量文件（.env）<HintTip text="可选；KEY=VALUE 每行一个，合并到所有服务" label="环境变量文件说明" /></span>
         <ExpandableTextarea v-model="envText" :rows="3" language="env"
           :placeholder="'TZ=Asia/Shanghai\nNGINX_PORT=80'" />
       </label>
@@ -202,7 +203,6 @@ function cancel() { emit('cancel') }
 <style scoped>
 label { display: flex; flex-direction: column; gap: 6px; font-size: var(--fs-13); margin-top: 10px; }
 label > span { display: flex; align-items: baseline; gap: 6px; color: var(--c-text); font-weight: 500; }
-label > span small { color: var(--c-text-dim); font-weight: 400; font-size: var(--fs-12); }
 .req > span::after { content: ' *'; color: var(--c-danger); }
 textarea, input {
   width: 100%; padding: 9px 11px; font-size: var(--fs-13); color: var(--c-text);

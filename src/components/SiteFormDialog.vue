@@ -797,8 +797,8 @@ function confSpecChanged(): boolean {
            前缀」与「deny/WAF 的正则规则」的优先级变得确定，不取决于书写顺序。 -->
       <div v-if="form.kind === 'routed'" class="routes" data-f="routes" :class="{ 'has-err': fieldErrs.routes }">
         <div class="routes-head">
-          <span class="routes-title">路由表<em>按前缀长度降序匹配；必须有一条 / 兜底</em><HintTip
-            :text="'典型用法：/ 静态（SPA）+ /api 反代到后端。\n静态路由可单独指定根目录；PHP 路由填入口脚本（如 /public/index.php），整个前缀交给框架自己路由。'"
+          <span class="routes-title">路由表<HintTip
+            text="按前缀长度降序匹配；必须有一条 / 兜底。\n典型用法：/ 静态（SPA）+ /api 反代到后端。\n静态路由可单独指定根目录；PHP 路由填入口脚本（如 /public/index.php），整个前缀交给框架自己路由。"
             label="路由表说明" /></span>
           <button type="button" class="btn-ghost btn-sm" @click="addRoute()">
             <Icon name="plus" :size="13" /> 添加路由
@@ -1171,10 +1171,8 @@ function confSpecChanged(): boolean {
       </div>
       <p v-if="dryRunErr" class="err-bar" role="alert">{{ dryRunErr }}</p>
       <!-- 「启用」开关已上移到「基础」分区（见 sec-basic）：它是站点级全局属性，
-           摆在弹窗最底部、Nginx 原文编辑器之后，既不属于任何导航分区也找不到。 -->
-      <p class="tip">
-        保存前会校验配置语法，校验失败不会影响正在运行的站点；反代后端只接受 <code>http(s)://地址:端口</code>。
-      </p>
+           摆在弹窗最底部、Nginx 原文编辑器之后，既不属于任何导航分区也找不到。
+           保存前的校验语义收进「保存并应用」按钮的悬停提示，不再常驻占一行。 -->
       <!-- 操作条吸底：弹窗比视口高时，按钮不会随内容滚走，矮窗口下也点得到。
            错误条**不再**挤在这里——它已上移到弹窗顶部吸顶（见上方 .form-msg），
            字段级错误则各自挂在出问题的输入框旁。 -->
@@ -1187,7 +1185,9 @@ function confSpecChanged(): boolean {
             :title="webSupported ? '只读取影响面，不落盘、不写库' : '未接入 Web 服务器，无可预演的下发动作'"
             @click="previewChanges">
             {{ dryRunBusy ? '预演中…' : '预演影响' }}</button>
-          <button class="btn-primary" :disabled="busy" @click="save">
+          <button class="btn-primary" :disabled="busy"
+            title="保存前会校验配置语法，校验失败不会影响正在运行的站点；反代后端只接受 http(s)://地址:端口。"
+            @click="save">
             {{ busy ? '保存中…' : (editing ? '保存并应用' : '创建并应用') }}</button>
         </div>
       </div>

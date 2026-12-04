@@ -87,16 +87,17 @@ const { close: modalClose } = useModal(() => props.open, box, cancel)
   <div v-if="open" class="mask" @click.self="modalClose">
     <div ref="box" class="modal stack wide dlg-form" role="dialog" aria-modal="true" aria-label="编排项目">
       <div class="modal-head">
-        <h3 class="modal-title">{{ isEdit() ? '编辑编排' : '新建编排' }}</h3>
+        <h3 class="modal-title">
+          {{ isEdit() ? '编辑编排' : '新建编排' }}
+          <!-- 顶部整段说明收进标题旁的宽气泡（含 <code>/<b>，逐字保留原文） -->
+          <HintTip wide label="编排项目说明">
+            <p>面板据此生成 <code>compose.yaml</code>。只支持下列字段——<b>特权模式、宿主敏感挂载、host 网络等不在可填范围内</b>（后端不会接受）。</p>
+          </HintTip>
+        </h3>
         <button class="modal-close" type="button" aria-label="关闭" @click="modalClose">
           <Icon name="close" :size="16" />
         </button>
       </div>
-
-      <p class="modal-lead">
-        面板据此生成 <code>compose.yaml</code>。只支持下列字段——
-        <b>特权模式、宿主敏感挂载、host 网络等不在可填范围内</b>（后端不会接受）。
-      </p>
 
       <label class="req">
         <span>项目名</span>
@@ -124,13 +125,13 @@ const { close: modalClose } = useModal(() => props.open, box, cancel)
           </div>
 
           <label>
-            <span>启动命令<small>（每行一个参数；含空格的参数写在一行里）</small></span>
+            <span>启动命令<HintTip text="每行一个参数；含空格的参数写在一行里" label="启动命令说明" /></span>
             <ExpandableTextarea v-model="d.commandText" :rows="2" language="plain" :placeholder="'nginx\n-g\ndaemon off;'" />
           </label>
 
           <div class="fields two">
             <label>
-              <span>端口<small>（逗号分隔）</small></span>
+              <span>端口<HintTip text="逗号分隔" label="端口说明" /></span>
               <input v-model="d.portsText" type="text" placeholder="8080:80, 443:443" autocomplete="off" />
             </label>
             <label>
@@ -146,19 +147,20 @@ const { close: modalClose } = useModal(() => props.open, box, cancel)
           </div>
 
           <label>
-            <span>环境变量<small>（逗号分隔 KEY=VALUE）</small></span>
+            <span>环境变量<HintTip text="逗号分隔 KEY=VALUE" label="环境变量说明" /></span>
             <input v-model="d.envText" type="text" placeholder="TZ=Asia/Shanghai, NGINX_PORT=80" autocomplete="off" />
           </label>
 
           <div class="fields two">
             <label>
-              <span>卷<small>（逗号分隔；具名卷或非敏感宿主路径）</small><HintTip
-                :text="'具名卷会带项目名前缀：这里写 data:/data，实际卷名是 <项目名>_data（compose 的默认行为）。'"
+              <!-- 括注与原有 HintTip 合并进同一个气泡（不新增第二个） -->
+              <span>卷<HintTip
+                text="逗号分隔；具名卷或非敏感宿主路径。具名卷会带项目名前缀：这里写 data:/data，实际卷名是 <项目名>_data（compose 的默认行为）。"
                 label="卷说明" /></span>
               <input v-model="d.volumesText" type="text" placeholder="data:/data" autocomplete="off" />
             </label>
             <label>
-              <span>内存上限<small>（如 512m）</small></span>
+              <span>内存上限<HintTip text="如 512m" label="内存上限说明" /></span>
               <input v-model="d.memLimit" type="text" placeholder="512m" autocomplete="off" />
             </label>
           </div>

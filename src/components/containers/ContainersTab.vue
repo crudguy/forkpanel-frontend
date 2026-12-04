@@ -215,6 +215,11 @@ async function saveRemark(c: Container, v: string) {
   await api.patch(API.containers.remark(c.name), { remark: v })
   c.remark = v
 }
+
+/** 进容器不可用时的原因说明（info 级）：**必须常驻**（RiskBanner）——
+ *  空环境里恰恰最需要解释「为什么没有创建入口」，收进气泡就只剩一片空白
+ *  （见 boundaryGuidance.behavior.test.ts）。文案单点定义，避免两处写两遍。 */
+const EXEC_NOTE = '进入容器执行命令（docker exec）需要 system.manage 权限与顶栏「管理模式」二次验证；当前账号可在「终端」页用 docker CLI 执行。'
 </script>
 
 <template>
@@ -224,11 +229,10 @@ async function saveRemark(c: Container, v: string) {
     </p>
 
     <!-- 进容器已接入（行内「终端」按钮）——这条只在**当前账号不可用**时出现，
-         解释原因与获得方式；有权限且有终端能力时不再占用首屏。 -->
-    <RiskBanner v-if="!canExec" level="info"
-      :text="'进入容器执行命令（docker exec）需要 system.manage 权限与顶栏「管理模式」二次验证；' +
-        '当前账号可在「终端」页用 docker CLI 执行。'" />
-
+         解释原因与获得方式；有权限且有终端能力时不再占用首屏。
+         ⚠ 必须常驻（info 级也不是「可选说明」）：空环境里恰恰最需要解释
+         「为什么没有创建入口」，收进气泡就只剩一片空白（见 boundaryGuidance 行为测试）。 -->
+    <RiskBanner v-if="!canExec" level="info" :text="EXEC_NOTE" />
     <div v-if="loading && !containers.length" class="skeleton shimmer box" />
     <div v-else-if="containers.length" class="card flush toolbar-card">
       <div class="card-toolbar">

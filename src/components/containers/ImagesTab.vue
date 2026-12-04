@@ -21,9 +21,9 @@ import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import CreateContainerDialog from '@/components/CreateContainerDialog.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import Icon from '@/components/Icon.vue'
+import RiskBanner from '@/components/RiskBanner.vue'
 import HintTip from '@/components/HintTip.vue'
 import PullImageDialog from '@/components/PullImageDialog.vue'
-import RiskBanner from '@/components/RiskBanner.vue'
 import SortTh from '@/components/SortTh.vue'
 import TablePager from '@/components/TablePager.vue'
 import { usePolling } from '@/composables/usePolling'
@@ -185,6 +185,11 @@ function shortId(id: string) {
   if (id.startsWith('sha256:')) return id.slice(7, 19)
   return id.length > 12 ? id.slice(0, 12) : id
 }
+
+/** 本 Tab 的能力边界说明（info 级）：**必须常驻**（RiskBanner）——
+ *  空环境里恰恰最需要解释「为什么没有创建入口」，收进气泡就只剩一片空白
+ *  （见 boundaryGuidance.behavior.test.ts）。文案单点定义，避免两处写两遍。 */
+const IMAGES_NOTE = '删除镜像已接入面板（docker rmi，不带 -f）：被容器引用的镜像会被拒绝，请先到「容器」Tab 删除相关容器；删除后如需再用须重新拉取。'
 </script>
 
 <template>
@@ -193,9 +198,10 @@ function shortId(id: string) {
       {{ error }}<button class="btn-ghost btn-sm err-retry" type="button" @click="load()">重试</button>
     </p>
 
-    <RiskBanner level="info"
-      text="删除镜像已接入面板（docker rmi，不带 -f）：被容器引用的镜像会被拒绝，请先到「容器」Tab 删除相关容器；删除后如需再用须重新拉取。" />
-
+    <!-- 能力边界说明（info 级，非后果预警）：**必须常驻**（RiskBanner）。
+         空环境里恰恰最需要解释「为什么没有创建入口」，收进气泡就只剩一片空白
+         （见 boundaryGuidance.behavior.test.ts）。 -->
+    <RiskBanner level="info" :text="IMAGES_NOTE" />
     <!-- ── 常用镜像（内置清单）：不依赖 images.length —— 一台刚装好的机器镜像数为 0，
          恰恰是最需要这份清单的时候 ── -->
     <div class="card flush popular-card">
@@ -290,7 +296,8 @@ function shortId(id: string) {
       <TablePager :total="total" :page="page" :size="size" :page-count="pageCount"
         @update:page="gotoPage" @update:size="changeSize" />
     </div>
-    <EmptyState v-else-if="!loading" title="没有镜像" hint="该 Docker 守护进程上没有任何镜像。" />
+    <EmptyState v-else-if="!loading" title="没有镜像" hint="该 Docker 守护进程上没有任何镜像。">
+    </EmptyState>
 
     <PullImageDialog :open="pullOpen" :busy="pullBusy" :preset="pullPreset"
       @confirm="onPull" @cancel="pullOpen = false" />

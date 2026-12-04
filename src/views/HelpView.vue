@@ -13,6 +13,7 @@
 import { computed } from 'vue'
 import PageLayout from '@/components/PageLayout.vue'
 import Icon from '@/components/Icon.vue'
+import HintTip from '@/components/HintTip.vue'
 import { useAuthStore } from '@/stores/auth'
 import { CLI_GLOBALS, CLI_GROUPS, FAQS, MODULE_DOCS, pickQuickTasks } from '@/composables/helpContent'
 import { whyDisabledForPath } from '@/composables/navPolicy'
@@ -25,14 +26,20 @@ const quick = computed(() => pickQuickTasks(auth.whyDisabled, (to) => whyDisable
 
 <template>
   <PageLayout>
-    <p class="intro dim">
-      这里汇总常用操作、模块说明、panel 终端命令与常见问题，可随时从侧边栏「帮助」回到本页。
-    </p>
+    <!-- 页首说明段落收进气泡：本页没有页内标题（标题由顶栏渲染），故挂一个最小锚点（ⓘ）。 -->
+    <div class="help-tip">
+      <HintTip wide label="帮助中心说明">
+        <p>这里汇总常用操作、模块说明、panel 终端命令与常见问题，可随时从侧边栏「帮助」回到本页。</p>
+      </HintTip>
+    </div>
 
     <!-- 常用操作：新手最常问的「这件事到底在哪做」，直达对应页面 -->
     <section class="card">
-      <div class="sec-head"><Icon name="bolt" :size="16" /> 常用操作</div>
-      <p class="lead dim">只列出当前账号可以进入的入口，点开即可操作。</p>
+      <div class="sec-head"><Icon name="bolt" :size="16" /> 常用操作
+        <HintTip wide label="常用操作说明">
+          <p>只列出当前账号可以进入的入口，点开即可操作。</p>
+        </HintTip>
+      </div>
       <div class="quick-grid">
         <RouterLink v-for="t in quick" :key="t.to" :to="t.to" class="quick">
           <Icon :name="t.icon" :size="18" class="quick-ico" />
@@ -50,8 +57,11 @@ const quick = computed(() => pickQuickTasks(auth.whyDisabled, (to) => whyDisable
 
     <!-- 模块速览：标签/图标/顺序直接取自导航项，这里只补说明 -->
     <section class="card">
-      <div class="sec-head"><Icon name="list" :size="16" /> 模块速览</div>
-      <p class="lead dim">每项说明「能做什么、什么时候用、要注意什么」；灰色菜单可悬停查看不可用原因。</p>
+      <div class="sec-head"><Icon name="list" :size="16" /> 模块速览
+        <HintTip wide label="模块速览说明">
+          <p>每项说明「能做什么、什么时候用、要注意什么」；灰色菜单可悬停查看不可用原因。</p>
+        </HintTip>
+      </div>
       <div class="mod-grid">
         <div v-for="m in MODULE_DOCS" :key="m.to" class="mod">
           <Icon :name="m.icon" :size="18" class="mod-ico" />
@@ -65,11 +75,11 @@ const quick = computed(() => pickQuickTasks(auth.whyDisabled, (to) => whyDisable
 
     <!-- 终端命令：覆盖面板自身的安装、配置、备份、安全与公网运维 -->
     <section class="card">
-      <div class="sec-head"><Icon name="terminal" :size="16" /> panel 终端命令</div>
-      <p class="lead dim">
-        以下命令在服务器终端执行；面板内置终端页与 SSH 权限等价。标 ⚠ 的操作会影响数据、
-        密钥或整台服务器，先读完「注意」再执行。每条都写明用途、适用场景、关键参数、前置条件与异常提示。
-      </p>
+      <div class="sec-head"><Icon name="terminal" :size="16" /> panel 终端命令
+        <HintTip wide label="panel 终端命令说明">
+          <p>以下命令在服务器终端执行；面板内置终端页与 SSH 权限等价。标 ⚠ 的操作会影响数据、密钥或整台服务器，先读完「注意」再执行。每条都写明用途、适用场景、关键参数、前置条件与异常提示。</p>
+        </HintTip>
+      </div>
       <div class="cli-globals">
         <div v-for="g in CLI_GLOBALS" :key="g" class="cli-global">{{ g }}</div>
       </div>
@@ -108,7 +118,8 @@ const quick = computed(() => pickQuickTasks(auth.whyDisabled, (to) => whyDisable
 </template>
 
 <style scoped>
-.intro { margin: 0 2px 16px; font-size: var(--fs-13); line-height: 1.7; }
+/* 页首说明已收进气泡：这里只留最小锚点（ⓘ），右对齐贴住页首。 */
+.help-tip { display: flex; justify-content: flex-end; }
 
 /* 常用操作：整卡可点，右侧箭头提示「会跳走」 */
 .quick-grid {
@@ -144,7 +155,6 @@ const quick = computed(() => pickQuickTasks(auth.whyDisabled, (to) => whyDisable
 .mod-label { font-weight: 600; font-size: var(--fs-13-5); }
 .mod-desc { font-size: var(--fs-12-5); color: var(--c-text-dim); line-height: 1.5; }
 
-.lead { margin: -6px 0 14px; font-size: var(--fs-12-5); line-height: 1.6; }
 .empty-tip { margin: 10px 0 0; }
 
 /* 终端命令：全局参数 → 分组 → 单条命令（用途 + 场景/参数/前置/注意） */

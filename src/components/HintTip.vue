@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 字段说明气泡：一串「怎么填 / 这是什么」的说明文字，默认折叠成标签旁的一个小图标，
+ * 字段/区块说明气泡：一串「怎么填 / 这是什么」的说明文字，默认折叠成标签旁的一个小图标，
  * 悬停（或键盘 focus）才展开。用途是**把常驻的说明段落从版面里收走**——
  * 表单里每个框下面都压两三行解释，十来个字段就能把一屏挤成一屏半，
  * 用户真正要动的输入框反而被推到滚动区外面。
@@ -10,6 +10,11 @@
  * - .field-err  字段错误 → **必须常驻**，挂在输入框正下方，不能藏。
  * - .hint-note.is-warn / is-danger  后果预警（会丢数据、会以 root 跑）→ **必须常驻**，
  *   把「删卷」「不加密存密钥」这类结论藏进悬停提示等于不想让人看见。
+ *
+ * 两种形态（同一组件，靠 prop 区分）：
+ * - 默认（窄）：贴在字段标签 / 按钮 / 徽章旁，一句话说明。
+ * - `wide`：贴在区块标题 / 弹窗标题旁，收的是一整段（可含 <b>/<code>/<ol>）。
+ *   宽气泡允许选中复制文字，并限高滚动——否则长段落会顶穿视口。
  *
  * 实现要点：
  * - 气泡 **Teleport 到 body + position:fixed**。弹窗内容区是 overflow:auto，
@@ -22,15 +27,19 @@
  * - 触发元素是 button（可 Tab 到达、可读屏），点它不让事件冒泡到外层 label，
  *   否则会顺带聚焦到输入框。
  */
-import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, useId, useSlots, watch } from 'vue'
 import Icon from '@/components/Icon.vue'
 
+const slots = useSlots()
+
 const props = withDefaults(defineProps<{
-  /** 说明正文。支持 \n 换行（渲染为 pre-line）。 */
+  /** 说明正文。支持 \n 换行（渲染为 pre-line）。传了 slot 时以 slot 为准。 */
   text?: string
   /** 读屏念的名字，如「监听端口说明」；缺省用「字段说明」。 */
   label?: string
-}>(), { text: '', label: '字段说明' })
+  /** 宽版：收一整段说明（可含富文本），气泡更宽、可选中文字、限高滚动。 */
+  wide?: boolean
+}>(), { text: '', label: '字段说明', wide: false })
 
 const tipId = `hint-tip-${useId()}`
 
@@ -40,7 +49,12 @@ const bubble = ref<HTMLElement | null>(null)
 const pos = ref({ top: 0, left: 0 })
 const side = ref<'top' | 'bottom'>('top')
 
-const hasText = computed(() => props.text.trim().length > 0)
+/* 渲染门控：**text prop 与默认 slot 任一存在就要渲染**。
+   只看 props.text 会让「纯 slot 写法」（宽版收一整段富文本）整个组件不渲染——
+   气泡点不出来，且 vue-tsc / build / 单测全都发现不了（模板合法、只是 v-if 不成立）。
+   slot 的存在性用 $slots.default 判断：Vue 编译后对未传内容的具名/默认插槽不建
+   实际节点，因此 $slots.default 的存在即等价于「调用方传了内容」。 */
+const hasText = computed(() => props.text.trim().length > 0 || !!slots.default)
 
 function place() {
   const a = anchor.value
@@ -115,7 +129,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <span v-if="hasText" class="hint-tip-wrap">
+  <span v-if="hasText" class="hint-tip-wrap" :class="{ 'is-wide': wide }">
     <button
       ref="anchor"
       class="hint-tip"
@@ -138,10 +152,10 @@ onBeforeUnmount(() => {
         :id="tipId"
         ref="bubble"
         class="hint-tip-bubble"
-        :class="`side-${side}`"
+        :class="[`side-${side}`, wide ? 'is-wide' : 'is-plain']"
         role="tooltip"
         :style="{ top: pos.top + 'px', left: pos.left + 'px' }"
-      >{{ text }}</div>
+      ><slot>{{ text }}</slot></div>
     </Teleport>
   </span>
 </template>
@@ -181,4 +195,22 @@ onBeforeUnmount(() => {
   white-space: pre-line;
   pointer-events: none;
 }
+/* 宽版（收一整段）：可宽可高，气泡可被选中复制；限高滚动避免顶穿视口。 */
+.hint-tip-bubble.is-wide {
+  max-width: min(560px, calc(100vw - 20px));
+  max-height: min(60vh, 460px);
+  overflow-y: auto;
+  pointer-events: auto;
+  white-space: normal;
+}
+.hint-tip-bubble.is-wide :deep(p) { margin: 0 0 8px; }
+.hint-tip-bubble.is-wide :deep(p:last-child) { margin-bottom: 0; }
+.hint-tip-bubble.is-wide :deep(code) {
+  padding: 1px 5px; border-radius: var(--radius-chip);
+  background: var(--c-hover);
+  font-family: var(--mono); font-size: var(--fs-12);
+}
+.hint-tip-bubble.is-wide :deep(ol),
+.hint-tip-bubble.is-wide :deep(ul) { margin: 6px 0; padding-left: 18px; }
+.hint-tip-bubble.is-wide :deep(li) { margin-bottom: 4px; }
 </style>

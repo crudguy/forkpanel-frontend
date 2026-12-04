@@ -279,10 +279,10 @@ usePolling({ fn: () => { if (canSys.value) void checkUpgrade() }, ms: 12 * 60 * 
         <div v-if="restartMenu" class="backdrop" aria-hidden="true" @click="restartMenu = false" />
         <div v-if="restartMenu" id="restart-menu" class="menu" :style="restartPos"
           role="group" aria-label="重启选项">
-          <button class="mi" @click="restartMenu = false; restartOpen = true">
+          <button class="mi" title="仅重启面板服务，不停机" @click="restartMenu = false; restartOpen = true">
             <Icon name="restart" :size="16" /> 重启面板
-            <span class="mi-sub">仅重启面板服务，不停机</span>
           </button>
+          <!-- 「所有服务中断」是后果结论，必须常驻；面板重启那条只是对照说明，收进 title -->
           <button class="mi danger" @click="restartMenu = false; rebootOpen = true">
             <Icon name="restart" :size="16" /> 重启服务器
             <span class="mi-sub">重启整台机器，所有服务中断</span>

@@ -27,6 +27,7 @@ import { useAuthStore } from '@/stores/auth'
 import type { SettingsReport, LlmTestResult, UpgradeCheck, AlertRule, AlertRulesResp } from '@/api/types'
 import { alertEventLabel } from '@/api/types'
 import Icon from '@/components/Icon.vue'
+import HintTip from '@/components/HintTip.vue'
 import SortTh from '@/components/SortTh.vue'
 import TablePager from '@/components/TablePager.vue'
 import { toast, toastError } from '@/composables/useToast'
@@ -123,6 +124,21 @@ const llmNarrative = ref(false)
 // 自由输入也能结合本机实况（脱敏）作答。仅当叙事开关已开时才有意义。
 const llmChatContext = ref(false)
 const showKey = ref(false)
+
+/* 两个开关的说明气泡文案。
+ * 披露正文由后端 NARRATIVE_NOTE / CHAT_CONTEXT_NOTE 单一维护、原样透传——
+ * 前端不改写，杜绝「文档说已脱敏、代码没脱敏」的漂移；前端只补一句状态摘要。
+ * 两段都收进气泡（悬停/聚焦展开），不再常驻占版面。 */
+const narrativeTip = computed(() => [
+  '关闭（默认）时仅内置规则诊断，不外发任何数据。',
+  report.value?.runtime.narrative_note ?? '',
+].filter(Boolean).join('\n\n'))
+const chatContextTip = computed(() => [
+  '开启后，自由输入的问题也会结合本机实况（脱敏）作答；默认关。',
+  report.value?.runtime.chat_context_note ?? '',
+].filter(Boolean).join('\n\n'))
+/** 「重启面板」按钮的悬停说明：重启会中断当前连接。 */
+const restartHint = '重启会中断当前连接；服务恢复后页面自动刷新。'
 
 // ── C10 测试连接：配模型时真实探测 /v1/chat/completions，否则 /v1/models ──
 // F-02①：Endpoint 锁定已保存值（改动须先保存）；api_key 框留空时后端回退到
@@ -490,14 +506,17 @@ onMounted(async () => {
     <!-- ── 面板设置（仅 settings.manage 可见）── -->
     <template v-if="canManage">
       <section v-show="activeTab === 'llm'" class="card">
-        <div class="sec-head"><Icon name="sparkles" :size="16" /> AI 助手 · LLM 接入</div>
+        <div class="sec-head">
+          <Icon name="sparkles" :size="16" /> AI 助手 · LLM 接入
+          <HintTip wide label="AI 助手说明">
+            <p>AI 助手的诊断内核是内置规则引擎，开箱即用，不依赖此处配置。这里配置的是<strong>可选的 LLM 接入</strong>；</p>
+            <p>叙事层已接线，但<strong>独立开关默认关闭</strong>——只有打开开关，诊断才会把（脱敏后的）数据发到上方配置的 Endpoint，否则一律回退纯规则报告。</p>
+          </HintTip>
+        </div>
         <!-- 诚实文案（P0-2 改写）：叙事层**已接线**，但独立开关缺省关。
              改之前这里写的是"尚未接线"（那时后端确实没有消费点）；现在反过来了：
-             配齐三键也**不会**自动外发，必须显式打开下面的开关。 -->
-        <p class="sec-sub">
-          AI 助手的诊断内核是内置规则引擎，开箱即用，不依赖此处配置。这里配置的是<strong>可选的 LLM 接入</strong>；
-          叙事层已接线，但<strong>独立开关默认关闭</strong>——只有打开开关，诊断才会把（脱敏后的）数据发到上方配置的 Endpoint，否则一律回退纯规则报告。
-        </p>
+             配齐三键也**不会**自动外发，必须显式打开下面的开关。
+             说明段落已收进标题旁的气泡（悬停展开），此处不再常驻占版面。 -->
         <div v-if="loading" class="dim">加载中…</div>
         <template v-else-if="report">
           <div class="form">
@@ -510,9 +529,12 @@ onMounted(async () => {
               <input v-model="llmModel" class="inp" type="text" placeholder="gpt-4o-mini / deepseek-chat …" />
             </label>
             <label class="field">
-              <span class="lbl">API Key <span :class="report.runtime.api_key_set ? 'set-ok' : 'dim'">
-                {{ report.runtime.api_key_set ? '已设置（加密存储，留空保持不变）' : '未设置' }}
-              </span></span>
+              <span class="lbl">API Key
+                <HintTip text="密钥经主密钥 AES-GCM 加密落库，界面与接口均不回显明文。" label="API Key 说明" />
+                <span :class="report.runtime.api_key_set ? 'set-ok' : 'dim'">
+                  {{ report.runtime.api_key_set ? '已设置（加密存储，留空保持不变）' : '未设置' }}
+                </span>
+              </span>
               <div class="key-row">
                 <input v-model="llmKey" class="inp" :type="showKey ? 'text' : 'password'"
                   :placeholder="report.runtime.api_key_set ? '••••••••（留空保持不变）' : 'sk-…'" autocomplete="off" />
@@ -525,19 +547,18 @@ onMounted(async () => {
               </div>
             </label>
             <div class="field">
-              <label class="chk-inline"><input v-model="llmNarrative" type="checkbox" /> LLM 叙事层</label>
-              <span class="dim">关闭（默认）时仅内置规则诊断，不外发任何数据</span>
+              <label class="chk-inline">
+                <input v-model="llmNarrative" type="checkbox" /> LLM 叙事层
+                <HintTip :text="narrativeTip" label="LLM 叙事层说明" wide />
+              </label>
             </div>
-            <!-- 披露文案由后端 NARRATIVE_NOTE 单一维护、原样渲染——前端不改写，
-                 杜绝「文档说已脱敏、代码没脱敏」的漂移。 -->
-            <p v-if="report.runtime.narrative_note" class="sec-note">{{ report.runtime.narrative_note }}</p>
             <div class="field">
-              <label class="chk-inline"><input v-model="llmChatContext" type="checkbox" /> 自由对话带上系统概要</label>
-              <span class="dim">开启后，自由输入的问题也会结合本机实况（脱敏）作答；默认关</span>
+              <label class="chk-inline">
+                <input v-model="llmChatContext" type="checkbox" /> 自由对话带上系统概要
+                <HintTip :text="chatContextTip" label="自由对话带上系统概要说明" wide />
+              </label>
             </div>
-            <p v-if="report.runtime.chat_context_note" class="sec-note">{{ report.runtime.chat_context_note }}</p>
           </div>
-          <p class="sec-note">密钥经主密钥 AES-GCM 加密落库，界面与接口均不回显明文。</p>
           <p v-if="formError" class="err" role="alert">{{ formError }}</p>
 
           <!-- C10 测试连接：结果必须**落在按钮下方**（出错处），而不是飘一条 toast 就没了。 -->
@@ -555,29 +576,31 @@ onMounted(async () => {
             <button class="btn-primary" :disabled="saving" @click="save">
               <Icon name="check" :size="15" /> {{ saving ? '保存中…' : '保存' }}
             </button>
-            <button class="btn-ghost" :disabled="testing || saving" title="只请求已保存的 API Endpoint；密钥框留空即用已保存密钥测试" @click="testConn">
+            <button class="btn-ghost" :disabled="testing || saving"
+              title="改动地址、模型或密钥后，先「保存」再「测试连接」。只请求已保存的 API Endpoint；密钥框留空即用已保存密钥测试"
+              @click="testConn">
               <Icon name="bolt" :size="15" /> {{ testing ? '测试中…' : '测试连接' }}
             </button>
           </div>
-          <!-- 只留「先后顺序」这一条用户会踩错的规则。测试连接的具体行为
-               （只请求已保存地址、留空沿用旧密钥）改由按钮 title 承担，不再两处讲。 -->
-          <p class="sec-note">改动地址、模型或密钥后，先「保存」再「测试连接」。</p>
         </template>
         <p v-else-if="formError" class="err">{{ formError }}</p>
       </section>
 
       <section v-if="report" v-show="activeTab === 'maint'" class="card">
-        <div class="sec-head"><Icon name="gear" :size="16" /> 面板维护</div>
-        <p class="sec-sub">
-          重启、升级与公网 IP 核准是本页仅有的系统级操作；部署级参数（监听、会话、审计、备份等）
-          在面板内<strong>不可改</strong>，需按下方提示编辑 config.toml 后重启生效——
-          那类只读数值不再在此罗列，安装落点见「系统 → 目录」页。
-        </p>
+        <div class="sec-head">
+          <Icon name="gear" :size="16" /> 面板维护
+          <HintTip wide label="面板维护说明">
+            <p>重启、升级与公网 IP 核准是本页仅有的系统级操作；部署级参数（监听、会话、审计、备份等）
+              在面板内<strong>不可改</strong>，需按下方提示编辑 config.toml 后重启生效——</p>
+            <p>那类只读数值不再在此罗列，安装落点见「系统 → 目录」页。</p>
+            <p v-if="report.deployment.hint">{{ report.deployment.hint }}</p>
+          </HintTip>
+        </div>
 
         <!-- 操作行：重启是 owner 专属（后端 can_restart 判定），admin 只看到说明。 -->
         <div class="restart-row">
           <button v-if="installation?.can_restart" class="btn-ghost btn-sm" type="button"
-            :disabled="restarting" @click="restartOpen = true">
+            :disabled="restarting" :title="restartHint" @click="restartOpen = true">
             {{ restarting ? '重启中…' : '重启面板' }}
           </button>
           <button v-if="canCheckUpdate" class="btn-ghost btn-sm" type="button"
@@ -588,7 +611,7 @@ onMounted(async () => {
             :disabled="upgrading" @click="upgradeOpen = true">
             {{ upgrading ? '升级中…' : '执行升级' }}
           </button>
-          <span class="dim tiny">{{ installation?.can_restart ? '重启会中断当前连接；服务恢复后页面自动刷新。' : '仅 owner 可重启面板。' }}</span>
+          <span v-if="!installation?.can_restart" class="dim tiny">仅 owner 可重启面板。</span>
         </div>
         <!-- 公网 IP：展示性事实（config.toml [info]）；「核准 IP」重新探测一次并写回。
              owner 专属——写的是面板自身部署文件，与重启同档；admin 只读值。 -->
@@ -613,41 +636,52 @@ onMounted(async () => {
           Web 升级不可用：{{ installation.upgrade_blocked_reason }}
         </p>
 
-        <p class="sec-note">{{ report.deployment.hint }}</p>
+        <!-- 部署级参数说明（report.deployment.hint）已并入上方「面板维护」标题旁的气泡，
+             原样透传后端文案，不在此处重复常驻。 -->
 
         <!-- 仅本机监听时的可达性引导：这段是"为什么局域网连不上"的唯一答案。
              此前后端一直返回 localhost_only，但页面从不展示它，用户只会看到
              "IP:端口 打不开"，既不知因也不知怎么改。 -->
         <div v-if="report.deployment.localhost_only" class="reach-hint">
-          <div class="rh-head"><Icon name="globe" :size="15" /> 为什么局域网里其他设备连不上？</div>
-          <p>
-            面板以 root 运行且只提供明文 HTTP，监听所有网卡等于把管理入口和口令暴露在网络上。
-            因此默认（也是推荐）<b>只监听本机</b>，通过外部通道访问。
-          </p>
-          <ul>
-            <li>
-              <b>临时远程（推荐，无需改配置）</b>：建立 SSH 端口转发
-              <code class="mono">ssh -L &lt;端口&gt;:127.0.0.1:&lt;端口&gt; &lt;user&gt;@&lt;server&gt;</code>，
-              再访问 <code class="mono">http://127.0.0.1:&lt;端口&gt;</code>。
-            </li>
-            <li>
-              <b>长期对外</b>：用「公网访问」向导或站点反代，由外部服务终结 HTTPS，面板仍只监听本机。
-            </li>
-            <li>
-              <b>确需局域网直连</b>：编辑 <code class="mono">/etc/forkpanel/config.toml</code>，把 <code class="mono">[server]</code> 下的
-              <code class="mono">localhost_only</code> 设为 <code class="mono">false</code>、<code class="mono">bind</code> 设为
-              <code class="mono">"0.0.0.0"</code>，再执行 <code class="mono">systemctl restart panel</code>。
-              <b>只改 bind 不生效</b>（会被 localhost_only 覆盖）。仅在可信内网使用。
-            </li>
-          </ul>
+          <!-- 标题行常驻（这是"为什么连不上"的唯一入口，不能整块藏起来）；
+               三段正文收进气泡：悬停/聚焦展开，宽版可滚可复制代码。 -->
+          <div class="rh-head">
+            <Icon name="globe" :size="15" /> 为什么局域网里其他设备连不上？
+            <HintTip wide label="局域网访问说明">
+              <p>
+                面板以 root 运行且只提供明文 HTTP，监听所有网卡等于把管理入口和口令暴露在网络上。
+                因此默认（也是推荐）<b>只监听本机</b>，通过外部通道访问。
+              </p>
+              <ul>
+                <li>
+                  <b>临时远程（推荐，无需改配置）</b>：建立 SSH 端口转发
+                  <code class="mono">ssh -L &lt;端口&gt;:127.0.0.1:&lt;端口&gt; &lt;user&gt;@&lt;server&gt;</code>，
+                  再访问 <code class="mono">http://127.0.0.1:&lt;端口&gt;</code>。
+                </li>
+                <li>
+                  <b>长期对外</b>：用「公网访问」向导或站点反代，由外部服务终结 HTTPS，面板仍只监听本机。
+                </li>
+                <li>
+                  <b>确需局域网直连</b>：编辑 <code class="mono">/etc/forkpanel/config.toml</code>，把 <code class="mono">[server]</code> 下的
+                  <code class="mono">localhost_only</code> 设为 <code class="mono">false</code>、<code class="mono">bind</code> 设为
+                  <code class="mono">"0.0.0.0"</code>，再执行 <code class="mono">systemctl restart panel</code>。
+                  <b>只改 bind 不生效</b>（会被 localhost_only 覆盖）。仅在可信内网使用。
+                </li>
+              </ul>
+            </HintTip>
+          </div>
         </div>
 
         <!-- 外部告警事件规则：未配置通道时如实禁写，不假装规则已生效 -->
         <div class="alert-rules-block">
-          <div class="sec-head"><Icon name="bell" :size="16" /> 外部告警规则</div>
+          <div class="sec-head">
+            <Icon name="bell" :size="16" /> 外部告警规则
+          </div>
           <p v-if="alertRulesErr" class="err-bar" role="alert">
             <Icon name="alert" :size="15" class="ic" /><span>{{ alertRulesErr }}</span>
           </p>
+          <!-- 「未配置通道 ⇒ 规则不生效、且保存按钮被禁用」是解释按钮为何不可点的
+               唯一线索，必须常驻（收进气泡会让用户以为面板坏了）。 -->
           <p v-if="!alertRulesConfigured && !alertRulesLoading" class="sec-note">
             未配置外部告警通道，规则暂不生效。
           </p>
@@ -677,7 +711,10 @@ onMounted(async () => {
     <!-- 能力矩阵：功能模块的开关状态总览（菜单为什么置灰、功能为什么 501），
          挂在锚点 #caps 上，可由 /settings#caps 手动深链直达。 -->
     <section id="caps" v-show="activeTab === 'caps'" class="card">
-      <div class="sec-head"><Icon name="shield" :size="16" /> 能力矩阵（{{ supportedCount }} / {{ caps.length }} 可用）</div>
+      <div class="sec-head">
+        <Icon name="shield" :size="16" /> 能力矩阵（{{ supportedCount }} / {{ caps.length }} 可用）
+        <HintTip text="不可用项会在对应菜单自动置灰。原因码来自后端能力探测。" label="能力矩阵说明" />
+      </div>
       <table class="fixed" v-table-nav>
         <!-- 列宽：原因为唯一弹性列（ellipsis + title 悬停）。 -->
         <colgroup>
@@ -693,17 +730,19 @@ onMounted(async () => {
           </tr>
         </tbody>
       </table>
-      <p class="tip">不可用项会在对应菜单自动置灰。原因码来自后端能力探测。</p>
     </section>
 
     <!-- 角色管理（RBAC，需 user.manage） -->
     <section v-if="canRoles" v-show="activeTab === 'roles'" class="card">
-      <div class="sec-head"><Icon name="users" :size="16" /> 角色与权限（RBAC）</div>
-      <p class="sec-note">
-        内置角色的权限由<strong>代码</strong>定义，不可改也不可删。自定义角色的权限必须是
-        <strong>你自己拥有权限的子集</strong>——否则任何拿到用户管理权的人都能造出一个权限更大的角色
-        再把自己升上去。另：角色权限变更对<strong>已登录会话</strong>需重新登录才生效（权限在登录时快照）。
-      </p>
+      <div class="sec-head">
+        <Icon name="users" :size="16" /> 角色与权限（RBAC）
+        <HintTip wide label="角色与权限说明">
+          <p>内置角色的权限由<strong>代码</strong>定义，不可改也不可删。自定义角色的权限必须是
+            <strong>你自己拥有权限的子集</strong>——否则任何拿到用户管理权的人都能造出一个权限更大的角色
+            再把自己升上去。</p>
+          <p>另：角色权限变更对<strong>已登录会话</strong>需重新登录才生效（权限在登录时快照）。</p>
+        </HintTip>
+      </div>
       <!-- 我的权限徽章（原独立只读卡并入）：就是上文"自身权限的子集"那个自身权限，
            放在创建表单旁边作对照，不再单独占一张卡。 -->
       <div class="myperms">
@@ -771,6 +810,7 @@ onMounted(async () => {
       <div v-if="editRole" class="form edit-role">
         <div class="sec-head">
           <Icon name="edit" :size="15" /> 编辑角色 <code class="mono">{{ editRole }}</code> 的权限
+          <HintTip text="改完对已登录会话不生效，需要该账号重新登录（权限在登录时快照）。" label="保存权限说明" />
         </div>
         <p v-if="editErr" class="err" role="alert">{{ editErr }}</p>
         <PermMatrix v-model="editPerms" :all="knownPerms" :granted="auth.me?.permissions ?? []"
@@ -781,7 +821,6 @@ onMounted(async () => {
             {{ roleBusy ? '保存中…' : '保存权限' }}
           </button>
         </div>
-        <p class="sec-note">改完对已登录会话不生效，需要该账号重新登录（权限在登录时快照）。</p>
       </div>
 
       <div class="form" style="margin-top:12px">
@@ -836,9 +875,10 @@ onMounted(async () => {
 .alert-rule-table input[type="number"] { width: 100%; }
 
 /* 「为什么连不上」引导块：仅 localhost_only 时出现。用 warn 底色而非再嵌一张卡片，
-   与上方只读键值表区分开——它是操作指引，不是配置项。 */
+   与上方只读键值表区分开——它是操作指引，不是配置项。
+   正文已收进标题旁的气泡，这里只剩标题行（入口必须常驻）。 */
 .reach-hint {
-  margin-top: 10px; padding: 12px 14px;
+  margin-top: 10px; padding: 10px 14px;
   background: color-mix(in srgb, var(--c-warn) 10%, transparent);
   border: 1px solid color-mix(in srgb, var(--c-warn) 30%, transparent);
   border-radius: var(--radius-sm);
@@ -846,13 +886,7 @@ onMounted(async () => {
 }
 .rh-head {
   display: flex; align-items: center; gap: 6px;
-  font-weight: 600; color: var(--c-text); margin-bottom: 6px;
-}
-.reach-hint p { margin: 0 0 8px; }
-.reach-hint ul { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; }
-.reach-hint code {
-  font-family: var(--mono); background: color-mix(in srgb, var(--c-border) 60%, transparent);
-  padding: 1px 4px; border-radius: var(--radius-chip);
+  font-weight: 600; color: var(--c-text);
 }
 .form { display: flex; flex-direction: column; gap: 10px; margin-bottom: 8px; }
 .field { display: flex; flex-direction: column; gap: 5px; }

@@ -27,6 +27,7 @@ import { serviceActionDisabled } from '@/composables/serviceActionState'
 import { findPkgByUnit, pkgAboutRows } from '@/composables/pkgUnitLookup'
 import EmptyState from '@/components/EmptyState.vue'
 import Icon from '@/components/Icon.vue'
+import HintTip from '@/components/HintTip.vue'
 import RefreshBtn from '@/components/RefreshBtn.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import LinedTextarea from '@/components/LinedTextarea.vue'
@@ -541,7 +542,14 @@ onUnmounted(() => { closeFollow(); if (logScrollTimer) clearTimeout(logScrollTim
           <!-- 配置 -->
           <div v-else class="m-config">
             <div class="cfg-target">
-              <span class="seg-label">写入目标</span>
+              <span class="seg-label">写入目标
+                <!-- 「drop-in 文件尚不存在」的说明收进气泡：它解释的是"保存后会发生什么"，
+                     属可选补充而非后果预警（真正会丢配置的那条 warn-tip 仍常驻）。
+                     只在 drop-in 目标且文件确实不存在时出现，故随条件一起挂。 -->
+                <HintTip v-if="cfgTarget === 'dropin' && !cfg?.exists"
+                  text="该 drop-in 文件尚不存在，保存后将创建（systemd 会把它与单元文件合并生效）。"
+                  label="drop-in 文件说明" />
+              </span>
               <div class="seg">
                 <button class="seg-btn" :class="{ active: cfgTarget === 'dropin' }"
                   @click="cfgTarget = 'dropin'">drop-in <span class="rec">推荐</span></button>
@@ -556,9 +564,6 @@ onUnmounted(() => { closeFollow(); if (logScrollTimer) clearTimeout(logScrollTim
             <p v-else-if="cfgError && !cfg" class="err">{{ cfgError }}</p>
             <template v-else-if="cfg">
               <p class="tip dim cfg-path">{{ cfg.path }}</p>
-              <p v-if="cfgTarget === 'dropin' && !cfg.exists" class="tip">
-                该 drop-in 文件尚不存在，保存后将创建（systemd 会把它与单元文件合并生效）。
-              </p>
               <p v-if="cfgTarget === 'unit' && !cfg.writable" class="tip warn-tip">
                 ⚠ 该文件位于发行版目录，修改可能在软件包升级时被覆盖。建议改用上方的「drop-in」。
               </p>

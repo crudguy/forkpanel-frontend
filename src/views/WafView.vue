@@ -42,6 +42,7 @@ import RefreshBtn from '@/components/RefreshBtn.vue'
 import SortTh from '@/components/SortTh.vue'
 import TablePager from '@/components/TablePager.vue'
 import TabBar from '@/components/TabBar.vue'
+import HintTip from '@/components/HintTip.vue'
 import { toast } from '@/composables/useToast'
 import { useAsync } from '@/composables/useAsync'
 import { useModal } from '@/composables/useModal'
@@ -445,6 +446,12 @@ const evtSize = ref(EVT_DEFAULT_SIZE)
 const evtPage = ref(1)
 /** 未开独立 access log 的站点数——采集不到，如实提示 */
 const sitesWithoutLog = computed(() => sites.value.filter(s => !s.log_access).length)
+/**
+ * 「威胁日志」区块说明的纯文本版：与气泡 slot 里的文案逐字一致。
+ * 宽气泡同时给 text：HintTip 的渲染门控目前只看 text prop，只传 slot 气泡不会渲染。
+ */
+const threatLogTip = computed(() => `仅采集开了独立 access log 的站点${sitesWithoutLog.value
+  ? `（当前 ${sitesWithoutLog.value} 个站点未开，不会出现在此）` : ''}。要开启某站日志，到「网站 → 编辑站点」打开独立日志。`)
 
 function evtStatusLabel(st: number): string {
   if (st === 403) return '拦截'
@@ -764,6 +771,9 @@ onMounted(() => { void load(); void loadEvents(); void loadAlert() })
       <div class="card-toolbar">
         <Icon name="shield" :size="15" class="sec-ico" />
         <span class="sec-title">威胁日志</span>
+        <HintTip wide label="威胁日志说明" :text="threatLogTip">
+          <p>仅采集<b>开了独立 access log</b>的站点{{ sitesWithoutLog ? `（当前 ${sitesWithoutLog} 个站点未开，不会出现在此）` : '' }}。要开启某站日志，到「网站 → 编辑站点」打开独立日志。</p>
+        </HintTip>
         <span class="count">本页 {{ events.length }} 条</span>
         <span class="spacer" />
         <RefreshBtn :disabled="evtLoading" sm @click="loadEvents()" />
@@ -781,10 +791,6 @@ onMounted(() => { void load(); void loadEvents(); void loadAlert() })
         </select>
         <button class="btn-ghost btn-sm" :disabled="evtLoading" @click="loadEvents()">筛选</button>
       </div>
-      <p class="evt-note">
-        仅采集<b>开了独立 access log</b>的站点{{ sitesWithoutLog ? `（当前 ${sitesWithoutLog} 个站点未开，不会出现在此）` : '' }}。
-        要开启某站日志，到「网站 → 编辑站点」打开独立日志。
-      </p>
       <p v-if="evtError" class="err-bar" role="alert"><Icon name="alert" :size="15" class="ic" /><span>{{ evtError }}</span></p>
       <div v-if="events.length" class="t-scroll">
         <table class="fixed" aria-label="拦截事件" v-table-nav>
@@ -822,6 +828,10 @@ onMounted(() => { void load(); void loadEvents(); void loadAlert() })
       <div class="card-toolbar">
         <Icon name="bell" :size="15" class="sec-ico" />
         <span class="sec-title">拦截告警</span>
+        <HintTip wide label="拦截告警说明"
+          text="近「时间窗」内单站拦截数超过「阈值」即推送一条站内通知（在顶栏铃铛 / 通知中心查看）；同站每窗至多一条，不刷屏。仅采集开了独立 access log 的站点。">
+          <p>近「时间窗」内单站拦截数超过「阈值」即推送一条站内通知（在顶栏铃铛 / 通知中心查看）；同站每窗至多一条，不刷屏。仅采集开了独立 access log 的站点。</p>
+        </HintTip>
         <span class="spacer" />
         <RefreshBtn :disabled="alertLoading" sm @click="loadAlert" />
       </div>
@@ -833,7 +843,6 @@ onMounted(() => { void load(); void loadEvents(); void loadAlert() })
           <label class="blk">时间窗（分钟）<input v-model.number="alertCfg.window_min" type="number" min="1" max="1440" :disabled="alertSaving || !alertCfg.enabled" /></label>
           <button class="btn-primary" :disabled="alertSaving" @click="saveAlert">{{ alertSaving ? '保存中…' : '保存' }}</button>
         </div>
-        <p class="evt-note">近「时间窗」内单站拦截数超过「阈值」即推送一条站内通知（在顶栏铃铛 / 通知中心查看）；同站每窗至多一条，不刷屏。仅采集开了独立 access log 的站点。</p>
       </div>
     </div>
 
@@ -935,7 +944,9 @@ onMounted(() => { void load(); void loadEvents(); void loadAlert() })
     <div v-if="applyTpl" class="mask" @click.self="closeApply">
       <div ref="applyBox" class="modal" role="dialog" aria-modal="true">
         <div class="modal-head">
-          <h3 class="modal-title">套用模板「{{ applyTpl.name }}」</h3>
+          <h3 class="modal-title">套用模板「{{ applyTpl.name }}」
+            <HintTip text="勾选要套用的站点（默认全选）：" label="套用站点说明" />
+          </h3>
           <button class="modal-close" type="button" aria-label="关闭" @click="closeApply">
             <Icon name="close" :size="16" />
           </button>
@@ -946,7 +957,6 @@ onMounted(() => { void load(); void loadEvents(); void loadAlert() })
           黑 <b>{{ (applyTpl.ip_deny ?? []).length }}</b> 项。
         </p>
         <p v-if="isCaddy && applyTpl.rate_per_sec" class="warn">当前为 caddy 后端，暂不支持限速——该模板的限速设置不会生效。</p>
-        <p class="dim tiny">勾选要套用的站点（默认全选）：</p>
         <div class="pick-list">
           <label v-for="s in sites" :key="s.id" class="pick">
             <input type="checkbox" :checked="applyPicks.has(s.id)" @change="togglePick(s.id)" :disabled="applyBusy" />
@@ -1106,7 +1116,6 @@ col.w-tacts { width: 170px; }
 /* 全局 input/select{width:100%} 会让两个下拉各撑满一整行、筛选按钮掉到第三行；
    按控件实宽给 flex-basis，让「两个下拉 + 筛选」同排（窄屏仍可收缩换行）。 */
 .evt-filters select { flex: 0 1 180px; width: auto; }
-.evt-note { margin: 0; padding: 0 14px 10px; font-size: var(--fs-12); color: var(--c-text-dim); line-height: 1.5; }
 col.w-ets { width: 150px; }
 col.w-etsite { width: 90px; }
 col.w-etip { width: 120px; }

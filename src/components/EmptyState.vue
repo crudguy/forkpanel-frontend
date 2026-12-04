@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { unsupportedReason, type CapabilityMap } from '@/api/types'
+import HintTip from '@/components/HintTip.vue'
 /**
  * 空状态 / 不可用状态。
  *
@@ -38,10 +39,19 @@ const reasonText = computed(() => {
 
 <template>
   <div class="empty">
+    <!-- ⚠ #note 插槽在 .title **之外**：插进 .title 里会让 .title 的 textContent
+         多出气泡图标节点，破坏「标题文本精确匹配」的断言（ExposeWizardView 行为测试
+         就是按 .empty .title 的完整文本判定的）。气泡是浮层，不影响 .title 的文本。 -->
     <p class="title">{{ title }}</p>
+    <div v-if="$slots.note" class="note-slot"><slot name="note" /></div>
     <p v-if="hint" class="hint">{{ hint }}</p>
-    <p v-if="reason" class="reason">原因：{{ reasonText }}</p>
-    <p v-if="needsRestart" class="tip">能力在面板启动时探测；若组件是刚安装的，需重启面板后才会重新检测。</p>
+    <p v-if="reason" class="reason">
+      原因：{{ reasonText }}
+      <!-- 「重启面板后才会重新检测」是静态补充说明，收进气泡（逐字保留原文） -->
+      <HintTip v-if="needsRestart"
+        text="能力在面板启动时探测；若组件是刚安装的，需重启面板后才会重新检测。"
+        label="重启提示" />
+    </p>
     <div v-if="$slots.cta" class="cta"><slot name="cta" /></div>
   </div>
 </template>
@@ -49,8 +59,9 @@ const reasonText = computed(() => {
 <style scoped>
 .empty { padding: 32px; text-align: center; border: 1px dashed var(--c-border); border-radius: var(--radius); }
 .title { margin: 0 0 6px; font-size: var(--fs-14); }
+/* 说明气泡的落位：居中，与标题同排。气泡本身是 Teleport 浮层，这里只占锚点。 */
+.note-slot { display: flex; justify-content: center; margin: -2px 0 6px; }
 .hint { margin: 0; font-size: var(--fs-13); color: var(--c-text-dim); }
 .reason { margin: 6px 0 0; font-size: var(--fs-12); color: var(--c-warn); font-family: var(--mono); }
-.tip { margin: 4px 0 0; font-size: var(--fs-13); color: var(--c-text-dim); }
 .cta { margin-top: 14px; display: flex; justify-content: center; }
 </style>

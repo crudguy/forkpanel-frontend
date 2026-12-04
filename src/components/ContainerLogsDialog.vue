@@ -18,6 +18,7 @@ import { API } from '@/api/endpoints'
 import { useModal } from '@/composables/useModal'
 import { usePolling } from '@/composables/usePolling'
 import Icon from '@/components/Icon.vue'
+import HintTip from '@/components/HintTip.vue'
 import { toast } from '@/composables/useToast'
 
 const props = defineProps<{
@@ -87,14 +88,17 @@ usePolling({ fn: refresh, ms: 3000, enabled: () => auto.value && props.open })
   <div v-if="open" class="mask" @click.self="modalClose">
     <div ref="box" class="modal stack" role="dialog" aria-modal="true" :aria-label="`容器日志 ${containerName}`">
       <div class="modal-head">
-        <h3 class="modal-title">容器日志</h3>
+        <h3 class="modal-title">
+          容器日志
+          <!-- 顶部整段说明收进标题旁的宽气泡（含 <code>/<b>，逐字保留原文） -->
+          <HintTip wide label="容器日志说明">
+            <p>容器 <code>{{ containerName }}</code> 的最近日志（只读快照，<b>不实时跟随</b>；勾选自动刷新可近似轮询）。</p>
+          </HintTip>
+        </h3>
         <button class="modal-close" type="button" aria-label="关闭" @click="modalClose">
           <Icon name="close" :size="16" />
         </button>
       </div>
-      <p class="modal-lead">
-        容器 <code>{{ containerName }}</code> 的最近日志（只读快照，<b>不实时跟随</b>；勾选自动刷新可近似轮询）。
-      </p>
 
       <div class="bar">
         <label class="bar-item">

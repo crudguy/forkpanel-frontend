@@ -17,6 +17,7 @@
 import { ref, watch } from 'vue'
 import { useModal } from '@/composables/useModal'
 import Icon from '@/components/Icon.vue'
+import HintTip from '@/components/HintTip.vue'
 
 const props = defineProps<{
   open: boolean
@@ -59,16 +60,17 @@ const { close: modalClose } = useModal(() => props.open, box, cancel)
     <div ref="box" class="modal stack" role="dialog" aria-modal="true">
       <div class="modal-head">
         <!-- 已安装的软件也能打开此弹窗（换版本），此时标题要说清是"切换"而非"安装" -->
-        <h3 class="modal-title">{{ installed ? '切换版本' : '安装' }} {{ label || name }}</h3>
+        <h3 class="modal-title">
+          {{ installed ? '切换版本' : '安装' }} {{ label || name }}
+          <!-- 顶部整段说明收进标题旁的宽气泡（文案随 installed 变化，逐字保留原文） -->
+          <HintTip wide label="版本选择说明" :text="installed
+            ? '选择要切换到的版本，当前版本已在下拉中标注；默认选中可用的最新版本。'
+            : '选择要安装的版本，默认选中软件源里可用的最新版本。'" />
+        </h3>
         <button class="modal-close" type="button" aria-label="关闭" @click="modalClose">
           <Icon name="close" :size="16" />
         </button>
       </div>
-      <p class="modal-lead">
-        {{ installed
-          ? '选择要切换到的版本，当前版本已在下拉中标注；默认选中可用的最新版本。'
-          : '选择要安装的版本，默认选中软件源里可用的最新版本。' }}
-      </p>
 
       <label>
         <span>版本</span>

@@ -59,15 +59,17 @@ const { close: modalClose } = useModal(() => props.open, box, cancel)
   <div v-if="open" class="mask" @click.self="modalClose">
     <div ref="box" class="modal stack" role="dialog" aria-modal="true" aria-label="拉取镜像">
       <div class="modal-head">
-        <h3 class="modal-title">拉取 / 更新镜像</h3>
+        <h3 class="modal-title">
+          拉取 / 更新镜像
+          <!-- 顶部整段说明收进标题旁的宽气泡（含 <b>/<code>，逐字保留原文） -->
+          <HintTip wide label="拉取镜像说明">
+            <p>按 <b>仓库:标签</b> 拉取镜像（标签默认 <code>latest</code>），同名同标签会被更新。拉取需要下载和写盘，仅容器管理权限可执行。</p>
+          </HintTip>
+        </h3>
         <button class="modal-close" type="button" aria-label="关闭" @click="modalClose">
           <Icon name="close" :size="16" />
         </button>
       </div>
-      <p class="modal-lead">
-        按 <b>仓库:标签</b> 拉取镜像（标签默认 <code>latest</code>），同名同标签会被更新。
-        拉取需要下载和写盘，仅容器管理权限可执行。
-      </p>
 
       <div class="fields">
         <label class="req">

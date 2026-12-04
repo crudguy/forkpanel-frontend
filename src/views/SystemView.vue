@@ -19,6 +19,7 @@ import { smoothSeriesPath } from '@/composables/smoothPath'
 import { axisTicks, nearestIndex, tipLeft, valueY } from '@/composables/chartGuides'
 import EmptyState from '@/components/EmptyState.vue'
 import Icon from '@/components/Icon.vue'
+import HintTip from '@/components/HintTip.vue'
 
 interface Sample {
   ts: number
@@ -51,6 +52,13 @@ const history = ref<{ granularity: string; samples: HistRow[]; unavailable?: str
 let histSeq = 0
 /** 页面准入：能力位 + 权限点（轮询 enabled 用；导航已按同口径门控） */
 const canView = computed(() => auth.supported(CAP.METRICS_READ) && auth.can('system.view'))
+/**
+ * 三个宽气泡的纯文本版：与气泡 slot 里的文案逐字一致。
+ * 宽气泡同时给 text：HintTip 的渲染门控目前只看 text prop，只传 slot 气泡不会渲染。
+ */
+const realtimeTip = computed(() => `最近 60 秒，每 ${interval.value}ms 刷新；悬停查看数值，点击曲线可定位到该时刻的日志。\n虚线：60% 偏热 · 85% 危险`)
+const netTip = '入 / 出速率，单位 Mbps；悬停查看数值，点击可下钻日志。历史视图目前只提供 CPU / 内存 / 负载。'
+const historyTip = computed(() => `1m 每点代表 1 分钟，可回看 7 天；1h 每点代表 1 小时，可回看 90 天。悬停查看数值，点击可下钻日志。\nCPU / 内存 / 负载 · ${gran.value === '1m' ? '每点 1 分钟' : '每点 1 小时'}；负载纵轴自适应`)
 
 
 function mergeRealtime(samples: Sample[]) {
@@ -266,6 +274,10 @@ const tip = computed<{ time: string; lines: TipLine[] } | null>(() => {
     <!-- 实时曲线：CPU / 内存 / 负载 / 磁盘 四系列 -->
     <div class="sec-head block">
       <Icon name="chart" :size="16" /> 实时曲线
+      <HintTip wide label="实时曲线说明" :text="realtimeTip">
+        <p>最近 60 秒，每 {{ interval }}ms 刷新；悬停查看数值，点击曲线可定位到该时刻的日志。</p>
+        <p>虚线：60% 偏热 · 85% 危险</p>
+      </HintTip>
       <span class="legend">
         <i class="lg" :style="{ background: COLOR.cpu }" /> CPU {{ (last?.cpu ?? 0).toFixed(0) }}%
         <i class="lg" :style="{ background: COLOR.mem }" /> 内存 {{ memPct.toFixed(0) }}%
@@ -273,7 +285,6 @@ const tip = computed<{ time: string; lines: TipLine[] } | null>(() => {
         <i class="lg" :style="{ background: COLOR.disk }" /> 磁盘 {{ diskPct.toFixed(0) }}%
       </span>
     </div>
-    <p class="sec-note">最近 60 秒，每 {{ interval }}ms 刷新；悬停查看数值，点击曲线可定位到该时刻的日志。</p>
     <div v-if="buf.length" class="card chart">
       <div class="plot">
         <div class="axis-y">
@@ -306,19 +317,20 @@ const tip = computed<{ time: string; lines: TipLine[] } | null>(() => {
       <p v-if="pinned?.kind === 'rt'" class="drill">
         <RouterLink :to="{ path: '/logs', query: { at: String(pinned.ts) } }">查看 {{ hms(pinned.ts) }} 前后 5 分钟日志</RouterLink>
       </p>
-      <p class="threshold-note">虚线：60% 偏热 · 85% 危险</p>
     </div>
     <EmptyState v-else title="暂无采样数据" hint="采集启动后会自动出现" />
 
     <!-- 网络吞吐：入/出双线（量纲为速率，与主曲线分开以免混淆） -->
     <div class="sec-head block">
       <Icon name="network" :size="16" /> 网络吞吐
+      <HintTip wide label="网络吞吐说明" :text="netTip">
+        <p>入 / 出速率，单位 Mbps；悬停查看数值，点击可下钻日志。历史视图目前只提供 CPU / 内存 / 负载。</p>
+      </HintTip>
       <span class="legend">
         <i class="lg" :style="{ background: NET.in }" /> 入站 {{ mbps(last?.net_in_bps ?? 0) }} Mbps
         <i class="lg" :style="{ background: NET.out }" /> 出站 {{ mbps(last?.net_out_bps ?? 0) }} Mbps
       </span>
     </div>
-    <p class="sec-note">入 / 出速率，单位 Mbps；悬停查看数值，点击可下钻日志。历史视图目前只提供 CPU / 内存 / 负载。</p>
     <div v-if="buf.length" class="card chart">
       <div class="plot">
         <div class="axis-y">
@@ -351,12 +363,15 @@ const tip = computed<{ time: string; lines: TipLine[] } | null>(() => {
     <!-- 历史趋势：持久化长时趋势（nano 档位不落盘） -->
     <div class="sec-head block">
       <Icon name="clock" :size="16" /> 历史趋势
+      <HintTip wide label="历史趋势说明" :text="historyTip">
+        <p>1m 每点代表 1 分钟，可回看 7 天；1h 每点代表 1 小时，可回看 90 天。悬停查看数值，点击可下钻日志。</p>
+        <p>CPU / 内存 / 负载 · {{ gran === '1m' ? '每点 1 分钟' : '每点 1 小时' }}；负载纵轴自适应</p>
+      </HintTip>
       <span class="gran">
         <button class="chip" :class="{ on: gran === '1m' }" @click="gran = '1m'; loadHistory()">1m</button>
         <button class="chip" :class="{ on: gran === '1h' }" @click="gran = '1h'; loadHistory()">1h</button>
       </span>
     </div>
-    <p class="sec-note">1m 每点代表 1 分钟，可回看 7 天；1h 每点代表 1 小时，可回看 90 天。悬停查看数值，点击可下钻日志。</p>
     <EmptyState v-if="historyUnavailable"
       title="nano 档位不提供历史曲线"
       hint="升级档位后即可查看长时趋势" />
@@ -388,7 +403,6 @@ const tip = computed<{ time: string; lines: TipLine[] } | null>(() => {
       <p v-if="pinned?.kind === 'hist'" class="drill">
         <RouterLink :to="{ path: '/logs', query: { at: String(pinned.ts) } }">查看 {{ mdhm(pinned.ts) }} 前后 5 分钟日志</RouterLink>
       </p>
-      <p class="dim pad">CPU / 内存 / 负载 · {{ gran === '1m' ? '每点 1 分钟' : '每点 1 小时' }}；负载纵轴自适应</p>
     </div>
     <EmptyState v-else title="历史数据为空" hint="运行片刻后即可查看" />
 
@@ -415,7 +429,6 @@ const tip = computed<{ time: string; lines: TipLine[] } | null>(() => {
 .threshold.hot { stroke: var(--chart-hot); }
 .threshold.danger { stroke: var(--c-danger); }
 .cursor { stroke: var(--c-text-dim); stroke-width: 1; stroke-dasharray: 2 2; }
-.threshold-note { margin: 4px 0 0 40px; font-size: var(--fs-12); color: var(--c-text-dim); }
 .tip { position: absolute; top: 4px; transform: translateX(-50%); min-width: 118px;
   padding: 6px 8px; background: var(--c-surface); border: 1px solid var(--c-border);
   border-radius: var(--radius-xs); pointer-events: none; }
@@ -425,13 +438,6 @@ const tip = computed<{ time: string; lines: TipLine[] } | null>(() => {
 .tip-name { display: inline-flex; align-items: center; gap: 5px; color: var(--c-text-dim); }
 .tip-dot { width: 7px; height: 7px; border-radius: 999px; display: inline-block; background: var(--dot); }
 .tip-line b { color: var(--c-text); font-weight: 600; }
-.pad { padding: 4px 2px 0; margin: 0; }
-/* 模块说明：与图例/曲线配套，避免与页面副标重复 */
-.sec-note { margin: 6px 2px 12px; font-size: var(--fs-12-5); line-height: 1.7; color: var(--c-text-dim); }
-.sec-note b { color: var(--c-text); font-weight: 600; }
-.sec-note code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  background: color-mix(in srgb, var(--c-border) 60%, transparent);
-  padding: 1px 5px; border-radius: var(--radius-chip); color: var(--c-text); }
 .legend { margin-left: auto; display: inline-flex; gap: 14px; align-items: center;
   font-size: var(--fs-12); color: var(--c-text-dim); font-weight: 500; }
 .lg { width: 10px; height: 10px; border-radius: 3px; display: inline-block; margin-right: 5px;

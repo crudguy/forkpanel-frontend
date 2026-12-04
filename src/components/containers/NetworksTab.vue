@@ -10,8 +10,8 @@ import { ref, watch } from 'vue'
 import { api } from '@/api/client'
 import { API } from '@/api/endpoints'
 import EmptyState from '@/components/EmptyState.vue'
-import RefreshBtn from '@/components/RefreshBtn.vue'
 import RiskBanner from '@/components/RiskBanner.vue'
+import RefreshBtn from '@/components/RefreshBtn.vue'
 import SortTh from '@/components/SortTh.vue'
 import TablePager from '@/components/TablePager.vue'
 // 驱动列的展示规则（docker 对内置 none 网络输出字面串 `null`，`|| '—'` 兜不住）：
@@ -57,6 +57,11 @@ function shortId(id: string) {
   if (id.startsWith('sha256:')) return id.slice(7, 19)
   return id.length > 12 ? id.slice(0, 12) : id
 }
+
+/** 本 Tab 的能力边界说明（info 级）：**必须常驻**（RiskBanner）——
+ *  空环境里恰恰最需要解释「为什么没有创建入口」，收进气泡就只剩一片空白
+ *  （见 boundaryGuidance.behavior.test.ts）。文案单点定义，避免两处写两遍。 */
+const NETWORKS_NOTE = '面板只读列举 Docker 网络；创建 / 删除网络、容器接入 / 断开网络未接入面板——这些会改变网络连通性的操作，请到「终端」页用 docker CLI 执行。'
 </script>
 
 <template>
@@ -65,9 +70,10 @@ function shortId(id: string) {
       {{ error }}<button class="btn-ghost btn-sm err-retry" type="button" @click="load()">重试</button>
     </p>
 
-    <RiskBanner level="info"
-      text="面板只读列举 Docker 网络；创建 / 删除网络、容器接入 / 断开网络未接入面板——这些会改变网络连通性的操作，请到「终端」页用 docker CLI 执行。" />
-
+    <!-- 能力边界说明（info 级，非后果预警）：**必须常驻**（RiskBanner）。
+         空环境里恰恰最需要解释「为什么没有创建入口」，收进气泡就只剩一片空白
+         （见 boundaryGuidance.behavior.test.ts）。 -->
+    <RiskBanner level="info" :text="NETWORKS_NOTE" />
     <div v-if="loading && !networks.length" class="skeleton shimmer box" />
     <div v-else-if="networks.length" class="card flush toolbar-card">
       <div class="card-toolbar">
@@ -104,7 +110,8 @@ function shortId(id: string) {
         @update:page="gotoPage" @update:size="changeSize" />
     </div>
     <EmptyState v-else-if="!loading" title="暂无网络"
-      hint="daemon 未返回任何网络（异常：连默认的 bridge 网络都不存在），可点「刷新」重试。" />
+      hint="daemon 未返回任何网络（异常：连默认的 bridge 网络都不存在），可点「刷新」重试。">
+    </EmptyState>
   </div>
 </template>
 

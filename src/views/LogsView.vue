@@ -21,6 +21,7 @@ import { API } from '@/api/endpoints'
 import { useAuthStore } from '@/stores/auth'
 import { CAP, fmtDateTime, fmtDateTimeSec, fmtLogStamp } from '@/api/types'
 import EmptyState from '@/components/EmptyState.vue'
+import HintTip from '@/components/HintTip.vue'
 import Icon from '@/components/Icon.vue'
 import RefreshBtn from '@/components/RefreshBtn.vue'
 
@@ -501,9 +502,11 @@ const canView = computed(() => auth.enabled(CAP.LOGS_READ, 'log.view'))
       </p>
       <p v-if="olderUntil && lines.length" class="note">
         已向前翻页 · 当前最早一条 {{ fmtDateTimeSec(lines[0].ts) }}
-        <span v-if="lines.length >= OLDER_KEEP_MAX" class="dim">
-          （列表已保留 {{ OLDER_KEEP_MAX }} 行上限，继续向前翻会丢弃较新部分；刷新即回到最新视图）
-        </span>
+        <!-- 保留上限的括注说明收进气泡：它解释的是"为什么会这样"（列表只留 N 行），
+             不是数据会丢的结论——刷新即回到最新视图，故可折叠。 -->
+        <HintTip v-if="lines.length >= OLDER_KEEP_MAX"
+          :text="`（列表已保留 ${OLDER_KEEP_MAX} 行上限，继续向前翻会丢弃较新部分；刷新即回到最新视图）`"
+          label="翻页保留上限说明" />
       </p>
       <p v-if="noMoreOlder" class="note">已到该日志源的最早记录（或 journald 保留期起点），没有更早的内容了。</p>
       <p v-if="follow" class="live"><span class="dot live-dot" /> 实时跟随中…（新行自动追加）</p>
@@ -530,7 +533,10 @@ const canView = computed(() => auth.enabled(CAP.LOGS_READ, 'log.view'))
           </div>
           <p v-else class="muted">该日志源无时间戳，无法生成时间分布</p>
           <div v-if="stats.top_patterns.length" class="pats">
-            <div class="pats-title">高频消息模式（数字/引号内容已归一）</div>
+            <div class="pats-title">高频消息模式
+              <!-- 标题旁的括注说明收进气泡：「归一」是什么意思点开就知道，不必占一整行 -->
+              <HintTip text="（数字/引号内容已归一）" label="高频消息模式说明" />
+            </div>
             <div v-for="(p, i) in stats.top_patterns" :key="i" class="pat">
               <span class="pat-n">{{ p.count }}×</span>
               <!-- pattern 通常很长且被 ellipsis 截断，完整值走 title 悬停 -->

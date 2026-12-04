@@ -14,6 +14,7 @@ import { nextTick, ref, computed } from 'vue'
 import { errorText } from '@/api/client'
 import { toast } from '@/composables/useToast'
 import Icon from './Icon.vue'
+import HintTip from './HintTip.vue'
 
 const props = withDefaults(defineProps<{
   /** 当前备注（空串 = 无） */
@@ -105,7 +106,8 @@ async function save() {
         @keydown.esc.prevent="cancel" @keydown.enter.shift.exact.prevent="save" @blur="save" @input="grow" />
       <div class="iremark-meta">
         <span v-if="err" class="iremark-err">{{ err }}</span>
-        <span v-else class="iremark-hint">Shift + Enter 或点击空白处保存</span>
+        <!-- 保存方式说明收进气泡（错误文案仍常驻） -->
+        <HintTip v-else text="Shift + Enter 或点击空白处保存" label="备注保存方式说明" />
         <span class="iremark-count" :class="{ over: count > max }">{{ count }}/{{ max }}</span>
       </div>
     </template>

@@ -27,6 +27,7 @@ import { focusCreateCard } from '@/composables/emptyStateCta'
 import { useAuthStore } from '@/stores/auth'
 import { CAP } from '@/api/types'
 import EmptyState from '@/components/EmptyState.vue'
+import HintTip from '@/components/HintTip.vue'
 import Icon from '@/components/Icon.vue'
 import HelpBtn from '@/components/HelpBtn.vue'
 import RefreshBtn from '@/components/RefreshBtn.vue'
@@ -909,6 +910,9 @@ async function exportCsv() {
       <div ref="editBox" class="modal" role="dialog" aria-modal="true">
         <div class="modal-head">
           <h3 class="modal-title">编辑连接「{{ editTarget.name }}」</h3>
+          <HintTip wide label="编辑连接说明">
+            <p>用户名 / 口令留空表示不修改（为安全起见不回显当前值）。</p>
+          </HintTip>
           <button class="modal-close" type="button" aria-label="关闭" @click="closeEdit">
             <Icon name="close" :size="16" />
           </button>
@@ -935,7 +939,6 @@ async function exportCsv() {
             <input v-model="editForm.default_db" :disabled="editSaving" />
           </label>
         </div>
-        <p class="dim tiny">用户名 / 口令留空表示不修改（为安全起见不回显当前值）。</p>
         <!-- 自检失败原因就地展示：按钮 title 要悬停才看得到，模态里更该直接可读 -->
         <p v-if="editTest?.status === 'fail'" class="err-bar form-msg" role="alert">
           <Icon name="alert" :size="15" class="ic" /><span>连通性自检失败：{{ editTest.msg }}</span>

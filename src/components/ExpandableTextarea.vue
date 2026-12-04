@@ -12,6 +12,7 @@
 import { nextTick, ref } from 'vue'
 import { useModal } from '@/composables/useModal'
 import LinedTextarea from '@/components/LinedTextarea.vue'
+import HintTip from '@/components/HintTip.vue'
 import type { SyntaxLang } from '@/composables/syntaxHighlight'
 
 const model = defineModel<string>({ default: '' })
@@ -103,7 +104,8 @@ function open() {
             @keydown.meta.enter.prevent="modalClose"
           />
           <div class="expand-foot">
-            <span class="expand-tip">Esc 取消 · Ctrl/⌘ + Enter 完成</span>
+            <!-- 快捷键提示收进气泡：挂在本栏左侧，图标按钮常驻；按钮组仍靠右 -->
+            <HintTip class="expand-tip" text="Esc 取消 · Ctrl/⌘ + Enter 完成" label="放大编辑快捷键说明" />
             <button class="btn-ghost btn-sm" type="button" @click="fullscreen = !fullscreen">
               {{ fullscreen ? '退出全屏' : '全屏' }}
             </button>
@@ -169,10 +171,6 @@ function open() {
   background: var(--c-surface-2);
   border-top: 1px solid var(--c-border);
 }
-.expand-tip {
-  flex: 1;
-  min-width: 0;
-  font-size: var(--fs-12);
-  color: var(--c-text-dim);
-}
+/* 说明气泡占据左侧剩余空间，按钮组仍靠右 */
+.expand-tip { flex: 1; min-width: 0; }
 </style>

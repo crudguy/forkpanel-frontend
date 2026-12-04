@@ -18,6 +18,7 @@ import { CAP, fmtHms, fmtSize, type SystemSnapshot } from '@/api/types'
 import { usePolling } from '@/composables/usePolling'
 import EmptyState from '@/components/EmptyState.vue'
 import Icon from '@/components/Icon.vue'
+import HintTip from '@/components/HintTip.vue'
 import PageLayout from '@/components/PageLayout.vue'
 
 const auth = useAuthStore()
@@ -35,6 +36,13 @@ const C = {
 const perCore = computed<number[]>(() => snap.value?.cpu.per_core_pct ?? [])
 /** 核数即每核数组长度（Linux 采集恒下发每核；缺失时按 0 处理，负载退回绝对数） */
 const cores = computed(() => perCore.value.length)
+/**
+ * 「每核柱状…」说明的纯文本版：宽气泡以 slot 渲染（富文本），
+ * 这里再给一份纯文本作 HintTip 的 text 兜底（组件契约：传了 slot 时以 slot 为准）。
+ */
+const cpuNoteText = computed(() => `每核柱状为实时使用率；${cores.value
+  ? `负载读数以核心数（${cores.value}）为基准，≥1 表示饱和（红色警示）。`
+  : '核数未下发，负载只显示原始值。'} 每 2 秒刷新快照。`)
 const loads = computed<number[]>(() => {
   const c = snap.value?.cpu
   return [c?.load1 ?? 0, c?.load5 ?? 0, c?.load15 ?? 0]
@@ -117,7 +125,13 @@ onMounted(tick)
       </p>
 
       <!-- CPU 详情：每核 + 负载 -->
-      <div class="sec-head"><Icon name="cpu" :size="16" /> CPU 使用率（每核）</div>
+      <div class="sec-head">
+        <Icon name="cpu" :size="16" /> CPU 使用率（每核）
+        <!-- 说明段落收进气泡：slot 走富文本，text 另给一份纯文本作组件渲染门控的兜底 -->
+        <HintTip wide label="CPU 使用率说明" :text="cpuNoteText">
+          <p>每核柱状为实时使用率；<template v-if="cores">负载读数以核心数（{{ cores }}）为基准，≥1 表示饱和（红色警示）。</template><template v-else>核数未下发，负载只显示原始值。</template> 每 2 秒刷新快照。</p>
+        </HintTip>
+      </div>
       <div class="card cpu-detail">
         <div class="cores">
           <div v-for="(p, i) in perCore" :key="i" class="core"
@@ -132,10 +146,6 @@ onMounted(tick)
             <div class="prog"><div class="fill" :style="{ width: loadRatio(l) + '%', background: loadColor(l) }" /></div>
           </div>
         </div>
-        <p class="sec-note">
-          每核柱状为实时使用率；<template v-if="cores">负载读数以核心数（{{ cores }}）为基准，≥1 表示饱和（红色警示）。</template><template v-else>核数未下发，负载只显示原始值。</template>
-          每 2 秒刷新快照。
-        </p>
       </div>
 
       <!-- 内存与交换 -->

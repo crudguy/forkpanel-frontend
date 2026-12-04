@@ -36,6 +36,7 @@ import {
 import SortTh from '@/components/SortTh.vue'
 import TablePager from '@/components/TablePager.vue'
 import TabBar from '@/components/TabBar.vue'
+import HintTip from '@/components/HintTip.vue'
 import { useTableControls, type SortColumn } from '@/composables/useTableControls'
 import { toast } from '@/composables/useToast'
 
@@ -212,6 +213,12 @@ const editPlan = ref<{
 /** 表单下方的白话摘要：让「每天 03:00」可见，不必读懂表达式。 */
 const createScheduleText = computed(() => scheduleDescription(form.value.cron_expr))
 const editScheduleText = computed(() => editPlan.value ? scheduleDescription(editPlan.value.cron) : '')
+/**
+ * 新建 / 编辑两个宽气泡的纯文本版：与气泡 slot 里的文案逐字一致。
+ * 宽气泡同时给 text：HintTip 的渲染门控目前只看 text prop，只传 slot 气泡不会渲染。
+ */
+const createScheduleTip = computed(() => `${createScheduleText.value}。产物保存在面板备份目录下；开启远端副本时必须同时开启静态加密，否则后端会拒绝。`)
+const editScheduleTip = computed(() => `${editScheduleText.value}。改执行时间 / 启用立即生效，历史产物关联不变；远端副本与计划字段一次保存。`)
 
 function openEditPlan(p: Plan) {
   error.value = ''
@@ -588,6 +595,9 @@ const selName = ref('')
              列表卡在零计划时不渲染——挂到列表上会随空列表一起消失。 -->
         <div class="sec-head">
           <Icon name="disk" :size="16" /> 新建备份计划
+          <HintTip wide label="新建备份计划说明" :text="createScheduleTip">
+            <p><b>{{ createScheduleText }}</b>。产物保存在面板备份目录下；<b>开启远端副本时必须同时开启静态加密</b>，否则后端会拒绝。</p>
+          </HintTip>
           <span class="spacer" />
           <HelpBtn title="备份说明" aria-label="备份说明" :expanded="helpOpen" @click="helpOpen = true" />
         </div>
@@ -624,10 +634,8 @@ const selName = ref('')
         <RiskBanner v-if="form.encrypt" level="danger" title="这个计划会加密产物，主密钥必须单独存"
           text="主密钥不存入数据库。丢失后，本计划的备份将永远无法解密——请按页首第 ② 步导出并验证异地副本。" />
         <!-- 新建卡只留「会导致提交被拒」的硬约束。远端凭据与「部分成功」的语义、
-             数据库按引擎导出的差异都在「备份说明」抽屉里（同一句不在两处说）。 -->
-        <p class="tip">
-          <b>{{ createScheduleText }}</b>。产物保存在面板备份目录下；<b>开启远端副本时必须同时开启静态加密</b>，否则后端会拒绝。
-        </p>
+             数据库按引擎导出的差异都在「备份说明」抽屉里（同一句不在两处说）。
+             说明段落已收进上方区块标题旁的气泡（悬停展开），此处不再常驻占版面。 -->
       </section>
 
     <!-- 首屏必须先给骨架：此前本页 `useAsync()` 只解构了 `{ error, run }`，
@@ -701,6 +709,9 @@ const selName = ref('')
         <div class="sec-head">
           <Icon name="edit" :size="16" />
           编辑计划 #{{ editPlan.plan.id }}（{{ editPlan.plan.kind }}/{{ editPlan.plan.target }}）
+          <HintTip wide label="编辑计划说明" :text="editScheduleTip">
+            <p><b>{{ editScheduleText }}</b>。改执行时间 / 启用立即生效，历史产物关联不变；远端副本与计划字段一次保存。</p>
+          </HintTip>
           <span class="spacer" />
           <button class="btn-ghost btn-sm" :disabled="busy || !editPlan.remote.kind" @click="testRemote"
             title="用当前编辑的远端配置上传一个探针对象再删除，验证目标与凭据是否可用">
@@ -727,8 +738,6 @@ const selName = ref('')
           <RemoteTargetForm v-model="editPlan.remote" :disabled="!canManage"
             :has-secret="editPlan.plan.remote_has_secret" inline />
         </div>
-
-        <p class="tip"><b>{{ editScheduleText }}</b>。改执行时间 / 启用立即生效，历史产物关联不变；远端副本与计划字段一次保存。</p>
       </section>
 
       <section class="card" v-if="curArtifacts">
@@ -999,7 +1008,6 @@ const selName = ref('')
 /* 远端地址可能很长：允许断行，避免把整张表撑出横向滚动。
    字号走 main.css 公共 .tiny（--fs-12）——这里只补本处额外的两项。 */
 .tiny { margin-top: 2px; word-break: break-all; }
-.tip code { font-size: var(--fs-12); }
 /* 勾选项与其它字段统一为两段式：字段名在上、控件在下。控件行 .chk-ctl 与
    输入框同高（38px）且垂直居中放 checkbox——之前把 checkbox+文字塞进单行
    label 的三种对齐（贴底/贴顶/拉伸）都少了上面那行字段名，怎么挪都别扭。 */
@@ -1009,8 +1017,9 @@ const selName = ref('')
    给固定窄列，把横向空间让给真正需要宽度的字段；
    ⚠ 覆盖全局 .row > label 的 flex:1 / min-width:140px，故 specificity 更高。 */
 .row > label.chk-field { flex: 0 0 96px; min-width: 0; }
-/* RiskBanner 默认 margin 是「0 0 14px」（上间距交给上游），其下一段 tip 也留
-   14px；这里给新建表单行补同量下间距，避免红条紧贴表单、上下节奏断裂。
+/* RiskBanner 默认 margin 是「0 0 14px」（上间距交给上游）；这里给新建表单行补同量
+   下间距，避免红条紧贴表单、上下节奏断裂。说明段落已收进标题旁的气泡，红条之后
+   不再有段落，故红条的下外边距直接充当卡内留白。
    只作用于新建区，编辑弹窗的 .row 后面不是 RiskBanner，不受影响。 */
 .create-row { margin-bottom: 14px; }
 /* 备份计划表显式列宽（与站点/进程页统一范式：table-layout:fixed + colgroup）。

@@ -36,6 +36,7 @@ import { API } from '@/api/endpoints'
 import { useAuthStore } from '@/stores/auth'
 import { CAP } from '@/api/types'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
+import HintTip from '@/components/HintTip.vue'
 import Icon from '@/components/Icon.vue'
 import HelpBtn from '@/components/HelpBtn.vue'
 import TabBar from '@/components/TabBar.vue'
@@ -272,7 +273,11 @@ watch(() => route.query.tab, (v) => {
 
       <!-- daemon_unreachable：可视化修复（按钮代替"复制命令去执行"） -->
       <div v-else-if="unavailableReason === 'daemon_unreachable'" class="diag-actions">
-        <p class="dim">点击下方按钮依次修复即可管理容器：</p>
+        <!-- 说明段落收进气泡：修法说明与权限原因都挂在按钮组旁，不常驻占两行。 -->
+        <HintTip wide label="修复操作说明">
+          <p>点击下方按钮依次修复即可管理容器：</p>
+          <p v-if="!canService && !canJoin">需要服务管理（service.manage）与容器管理（container.manage）权限才能执行修复操作。</p>
+        </HintTip>
         <button class="btn-primary" :disabled="fixBusy || !canService"
           :title="canService ? '' : '需要 service.manage 权限'" @click="startOpen = true">
           <Icon name="play" :size="15" /> 启动 Docker 服务
@@ -284,9 +289,6 @@ watch(() => route.query.tab, (v) => {
         <button class="btn-ghost" :disabled="fixBusy || !canService" @click="restartOpen = true">
           <Icon name="restart" :size="15" /> 重启面板
         </button>
-        <span v-if="!canService && !canJoin" class="dim">
-          需要服务管理（service.manage）与容器管理（container.manage）权限才能执行修复操作。
-        </span>
         <p v-if="fixError" class="err">{{ fixError }}</p>
       </div>
 
@@ -418,7 +420,6 @@ watch(() => route.query.tab, (v) => {
 .diag-head :deep(.icon) { color: var(--c-primary); }
 .diag-hint { color: var(--c-text-dim); font-size: var(--fs-13); line-height: 1.7; margin: 0 0 14px; }
 .diag-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.diag-actions .dim { font-size: var(--fs-12); }
 /* 页签与「?」同一行：中间放 .spacer（flex:1）把帮助按钮推到最右。
    .tabs-slot 是必需的——TabBar 根自带 `align-self: flex-start`，直接当 flex item
    时它会贴顶而不是与「?」居中对齐；套一层普通 flex 块就绕开了那条内部样式。 */

@@ -871,7 +871,8 @@ function full(p: string) {
         <strong>{{ editing.name }}</strong>
         <span class="spacer" />
         <button class="btn-ghost" @click="cancelOpen(); editing = null">取消</button>
-        <button v-if="canWrite" class="btn-primary" :disabled="editing.hasMore" @click="save">保存</button>
+        <button v-if="canWrite" class="btn-primary" :disabled="editing.hasMore" @click="save"
+          title="保存时会校验修改时间，若文件已被他人改动将拒绝覆盖">保存</button>
       </header>
       <p v-if="editing.hasMore" class="warn" role="alert">
         该文件大于 2MB，编辑器仅载入了前半部分内容。保存已禁用，以免覆盖并截断原文件。请用「下载」取到完整文件后在本地编辑。
@@ -883,7 +884,6 @@ function full(p: string) {
         :filename="editing.dir + '/' + editing.name"
         aria-label="文件内容"
       />
-      <p class="tip">保存时会校验修改时间，若文件已被他人改动将拒绝覆盖</p>
     </div>
 
     <ConfirmDialog

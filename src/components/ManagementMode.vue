@@ -15,6 +15,7 @@ import { errorText } from '@/api/client'
 import { toast } from '@/composables/useToast'
 import { useModal } from '@/composables/useModal'
 import Icon from '@/components/Icon.vue'
+import HintTip from '@/components/HintTip.vue'
 import { useRouter } from 'vue-router'
 
 const auth = useAuthStore()
@@ -109,12 +110,15 @@ onUnmounted(() => {
       <div v-if="open" class="mask" @click.self="close">
         <div ref="box" class="modal stack" role="dialog" aria-modal="true" aria-label="管理模式">
           <div class="modal-head">
-            <h3 class="modal-title">管理模式</h3>
+            <h3 class="modal-title">
+              管理模式
+              <!-- 顶部整段说明收进标题旁的宽气泡（逐字保留原文） -->
+              <HintTip wide label="管理模式说明">重新输入动态口令，开启 15 分钟高权限会话。</HintTip>
+            </h3>
             <button class="modal-close" type="button" aria-label="关闭" @click="close">
               <Icon name="close" :size="16" />
             </button>
           </div>
-          <p class="modal-lead">重新输入动态口令，开启 15 分钟高权限会话。</p>
           <form @submit.prevent="submit">
             <label class="blk">
               <span>动态口令</span>

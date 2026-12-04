@@ -752,7 +752,7 @@ onMounted(() => { void load(); void loadCatalog(); void loadSystemUsers() })
           <div ref="modalBody" class="modal-body" @scroll="onBodyScroll">
             <!-- ① 基础：这是什么应用、跑在哪个端口。关键三项集中在首屏。 -->
             <section class="sector" id="sec-basic">
-              <h4 class="sector-h">基础<small>名称 · 端口 · 运行时</small></h4>
+              <h4 class="sector-h">基础<HintTip text="名称 · 端口 · 运行时" label="基础说明" /></h4>
               <label class="blk" :class="{ 'has-err': fieldErrs.name }" data-f="name">
                 <span class="blk-lb">名称<HintTip :text="nameHintText" label="名称说明" /></span>
                 <input v-model="form.name" :disabled="!!editing" placeholder="my-blog"
@@ -785,7 +785,7 @@ onMounted(() => { void load(); void loadCatalog(); void loadSystemUsers() })
 
             <!-- ② 进程配置：进程怎么起、以什么身份起、崩了要不要拉起来。 -->
             <section class="sector" id="sec-process">
-              <h4 class="sector-h">进程配置<small>工作目录 · 启动命令 · 运行用户</small></h4>
+              <h4 class="sector-h">进程配置<HintTip text="工作目录 · 启动命令 · 运行用户" label="进程配置说明" /></h4>
 
               <label class="blk full" :class="{ 'has-err': fieldErrs.workdir }" data-f="workdir">
                 <span class="blk-lb">工作目录<HintTip :text="workdirHintText" label="工作目录说明" /></span>
@@ -837,7 +837,7 @@ onMounted(() => { void load(); void loadCatalog(); void loadSystemUsers() })
 
             <!-- ③ 网站托管：托管决定是否装单元运行；域名决定是否建反代站（留空 = 仅内网）。 -->
             <section class="sector" id="sec-hosting">
-              <h4 class="sector-h">网站托管<small>域名 · 反代站点</small></h4>
+              <h4 class="sector-h">网站托管<HintTip text="域名 · 反代站点" label="网站托管说明" /></h4>
 
               <label class="blk" :class="{ 'has-err': fieldErrs.domains }" data-f="domains">
                 <span class="blk-lb">域名<HintTip :text="domainsHintText" label="域名说明" /></span>
@@ -856,7 +856,7 @@ onMounted(() => { void load(); void loadCatalog(); void loadSystemUsers() })
                  面板**不加密存储**这些值，一 textarea 反而容易让人误以为可以放密码。 -->
             <section class="sector" id="sec-env">
               <h4 class="sector-h env-h">
-                <span class="sector-h-t">环境变量<small>可选</small></span>
+                <span class="sector-h-t">环境变量<HintTip text="可选" label="环境变量说明" /></span>
                 <button class="btn-ghost btn-sm" @click="addEnvRow"><Icon name="plus" :size="13" /> 添加</button>
               </h4>
               <div class="env-box">
@@ -1079,8 +1079,6 @@ onMounted(() => { void load(); void loadCatalog(); void loadSystemUsers() })
 .app-modal .modal-body .sector > .hint-note { margin-bottom: 0; }
 .app-modal .modal-body .sector-h { grid-column: 1 / -1; margin: 0; color: var(--c-text);
   font-size: var(--fs-14); font-weight: 700; }
-.app-modal .modal-body .sector-h small { margin-left: 8px; font-size: var(--fs-12);
-  font-weight: 400; color: var(--c-text-dim); }
 /* 窄窗（横向空间被 rail 吃掉）与矮窗（纵向双层滚动路径太长）：rail 转顶部横向页签 */
 @media (max-width: 720px), (max-height: 600px) {
   .modal.wide.app-modal > .modal-mid { flex-direction: column; }
