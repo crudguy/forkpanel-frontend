@@ -8,8 +8,8 @@
  *
  * 判据（全部指向被检查的那份文件，断言前剔注释）：
  *   ① THEME_OPTIONS 恰好三态且含 system，每项 icon 都在 Icon.vue 的图标表里
- *   ② getTheme 走白名单校验且 dark 兜底；setTheme 更新单例并 apply；
- *      themeMode 全局只定义一份；cycleTheme（盲切快捷钮专用）不得复活
+ *   ② getTheme 走白名单校验且 dark 兜底；applyThemeMode 更新单例 / 写本机并 apply，
+ *      setTheme 校验后调它并通知服务端；themeMode 只定义一份；cycleTheme 不得复活
  *   ③ MainLayout 里主题入口**恰好一处**（用户菜单三段控件）：不得回退二态，
  *      也不得再加回顶栏循环快捷钮（三态循环无法指定目标档，纯重复）
  *   ④ LoginView 有三态入口，且控件在 .login 根层、所有 v-if 表单之外
@@ -112,10 +112,21 @@ const getBlock = blockAt(themeTs, 'function getTheme')
 if (!getBlock || !/isThemeMode/.test(getBlock) || !/:\s*'dark'/.test(getBlock)) {
   errors.push('getTheme 缺「白名单校验 + dark 兜底」：脏 localStorage 会变成无人匹配的 data-theme')
 }
+// 045 起 setTheme（用户操作，额外 PATCH）与 applyThemeMode（服务端写回，只落本机）
+// 分成两层：两层各自的三件套都要钉，不能因为拆函数就放宽成「theme.ts 里出现过即可」。
 const setBlock = blockAt(themeTs, 'function setTheme')
+const applyBlock = blockAt(themeTs, 'function applyThemeMode')
 if (!setBlock || !/isThemeMode\(mode\)/.test(setBlock) ||
-    !/themeMode\.value\s*=\s*mode/.test(setBlock) || !/applyTheme\(\)/.test(setBlock)) {
-  errors.push('setTheme 没有「校验 + 更新单例 + 重新应用」三件套：UI 选中态会与 DOM 分叉')
+    !/applyThemeMode\(mode\)/.test(setBlock) ||
+    !/emitDisplayPref\(\{\s*theme:\s*mode\s*\}\)/.test(setBlock)) {
+  errors.push('setTheme 缺「校验 + 调 applyThemeMode + 通知服务端」三件套')
+}
+if (!applyBlock || !/themeMode\.value\s*=\s*mode/.test(applyBlock) ||
+    !/localStorage\.setItem\(KEY, mode\)/.test(applyBlock) || !/applyTheme\(\)/.test(applyBlock)) {
+  errors.push('applyThemeMode 缺「写本机 + 更新单例 + 重新应用」三件套：UI 选中态会与 DOM 分叉')
+}
+if (!/import \{ emitDisplayPref \} from '\.\/displayPrefSink'/.test(themeTs)) {
+  errors.push('theme.ts 没引入显示偏好出口：切主题不会写服务端')
 }
 // cycleTheme 的唯一消费方（顶栏循环快捷钮）已删：留着它就是无消费方的死导出，
 // 还会诱导人再造一个「循环」入口。要恢复循环交互，须同时改本守卫与该行注释。

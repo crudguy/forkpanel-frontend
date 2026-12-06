@@ -14,6 +14,7 @@
  * 存储失败（隐私模式 / 配额）一律静默：偏好丢了只是回到默认值，不该弹错误。
  */
 import { ref, watch, type Ref } from 'vue'
+import { emitDisplayPref } from './displayPrefSink'
 
 export type TableDensity = 'compact' | 'default' | 'comfy'
 
@@ -46,7 +47,8 @@ function readDensity(): TableDensity {
 const density = ref<TableDensity>(readDensity())
 
 function apply(d: TableDensity) {
-  document.documentElement.dataset.density = d
+  // auth store 在 node 环境下也会 import 到这里（045 偏好同步），没有 document。
+  if (typeof document !== 'undefined') document.documentElement.dataset.density = d
 }
 apply(density.value)
 
@@ -59,11 +61,30 @@ watch(density, (d) => {
   }
 })
 
+/** 用户操作：改密度 + 通知服务端。独立导出，供同步模块与视图共用同一入口。 */
+export function setDensity(d: TableDensity) {
+  if (!(VALID as string[]).includes(d)) return
+  density.value = d
+  emitDisplayPref({ density: d })
+}
+
 export function useTableDensity() {
-  function setDensity(d: TableDensity) {
-    density.value = d
-  }
   return { density, setDensity }
+}
+
+/** 本机显式选过密度吗？null = 从未表态（值为默认），供服务端回填判断。 */
+export function storedDensity(): TableDensity | null {
+  try {
+    const v = localStorage.getItem(K_DENSITY)
+    return (VALID as string[]).includes(v ?? '') ? (v as TableDensity) : null
+  } catch {
+    return null
+  }
+}
+
+/** 服务端值写回本机：必须经 setter（watch 负责写 localStorage + data-density）。 */
+export function applyDensity(d: TableDensity) {
+  if ((VALID as string[]).includes(d)) density.value = d
 }
 
 // ────────────────── 列显隐（按表持久化）──────────────────
@@ -77,17 +98,61 @@ interface ColsEntry {
 // 否则 A 处勾选、B 处读到的还是旧值。
 const colsCache = new Map<string, ColsEntry>()
 
-function loadHidden(key: string, defaults: string[]): string[] {
+/** 所有表 key → 隐藏列集合的本机快照。列显隐/服务端同步都走这一份，避免散落。 */
+const hiddenColsMap = new Map<string, string[]>()
+
+/** 读某表已隐藏的列；返回 null = 本机从未为这张表设置过。 */
+export function readHiddenCols(key: string): string[] | null {
+  if (hiddenColsMap.has(key)) return [...hiddenColsMap.get(key)!]
   try {
     const raw = localStorage.getItem(`${K_COLS}.${key}`)
-    if (raw == null) return [...defaults]
+    if (raw == null) return null
     const arr: unknown = JSON.parse(raw)
-    if (!Array.isArray(arr)) return [...defaults]
+    if (!Array.isArray(arr)) return null
     return arr.filter((x): x is string => typeof x === 'string')
   } catch {
-    // 存量脏值（手改 / 旧版本格式）不能让整张表报错：回落默认列集
-    return [...defaults]
+    return null
   }
+}
+
+/** 写某表隐藏列（内存缓存 + localStorage）。 */
+export function writeHiddenCols(key: string, hidden: string[]) {
+  hiddenColsMap.set(key, [...hidden])
+  try {
+    localStorage.setItem(`${K_COLS}.${key}`, JSON.stringify(hidden))
+  } catch {
+    /* 隐私模式 / 配额满：不记忆而已，本次会话仍生效 */
+  }
+}
+
+function loadHidden(key: string, defaults: string[]): string[] {
+  return readHiddenCols(key) ?? [...defaults]
+}
+
+/** 本机已显式设置过的所有表列显隐（供服务端回填）。 */
+export function storedHiddenCols(): Record<string, string[]> {
+  const out: Record<string, string[]> = {}
+  for (const [k, v] of hiddenColsMap) out[k] = [...v]
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i)
+      if (!k || !k.startsWith(`${K_COLS}.`)) continue
+      const table = k.slice(K_COLS.length + 1)
+      if (table in out) continue
+      const v = readHiddenCols(table)
+      if (v) out[table] = v
+    }
+  } catch {
+    /* 读不到就算了 */
+  }
+  return out
+}
+
+/** 服务端值写回本机：更新缓存 + localStorage + 已挂载表的 ref。 */
+export function applyHiddenCols(key: string, hidden: string[]) {
+  writeHiddenCols(key, hidden)
+  const entry = colsCache.get(key)
+  if (entry) entry.hidden.value = [...hidden]
 }
 
 /**
@@ -109,11 +174,10 @@ export function useTableCols(key: string, defaultHidden: string[] = []) {
   const { hidden, defaults } = entry
 
   function persist(v: string[]) {
-    try {
-      localStorage.setItem(`${K_COLS}.${key}`, JSON.stringify(v))
-    } catch {
-      /* 同上：写失败只是不记忆，不打扰 */
-    }
+    writeHiddenCols(key, v)
+    // 后端按**字段**合并（hidden_cols 整列替换，不按表 key 深合并），所以这里
+    // 必须发整张 map；只发当前表会把服务端别的表的偏好一次冲掉。
+    emitDisplayPref({ hidden_cols: storedHiddenCols() })
   }
 
   function shown(id: string): boolean {
@@ -137,10 +201,15 @@ export function useTableCols(key: string, defaultHidden: string[] = []) {
 /** 与 main.css 里 `@media (max-width: 720px)` 同一个值——**两处必须一起改**。 */
 const NARROW_MQ = '(max-width: 720px)'
 
-const narrow = ref(window.matchMedia(NARROW_MQ).matches)
+// jsdom / node 环境没有 matchMedia：缺它时按宽屏解析，不让 import 直接抛
+// （auth store 也会 import 本模块，54 个视图单测曾因此整片转红）。
+const narrowMq = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+  ? window.matchMedia(NARROW_MQ)
+  : null
+const narrow = ref(narrowMq?.matches ?? false)
 // 在模块作用域只挂一次监听（应用生命周期内常驻）：若放视图里，每个视图都要自己
 // addEventListener + 在卸载时 removeEventListener，漏摘就是常驻内存的僵尸回调。
-window.matchMedia(NARROW_MQ).addEventListener('change', (e) => {
+narrowMq?.addEventListener('change', (e) => {
   narrow.value = e.matches
 })
 

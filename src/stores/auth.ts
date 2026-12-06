@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { api } from '@/api/client'
 import { syncTimePrefFromServer } from '@/composables/useTimePref'
+import { setDisplayPrefsEnabled, syncDisplayPrefsFromServer } from '@/composables/useDisplayPrefs'
 import { API } from '@/api/endpoints'
 import { CAP, unsupportedReason, type CapabilityMap, type Limits, type PlatformInfo } from '@/api/types'
 
@@ -87,6 +88,17 @@ export const useAuthStore = defineStore('auth', () => {
       // 与「前端压根没写这块」区分开。
       try { await syncTimePrefFromServer() }
       catch (e) { console.warn('[panel] 用户偏好加载失败，沿用本机设置：', e) }
+      // 045：5 项显示偏好按账号隔离。必须先开出口——同步过程里服务端 null 的字段
+      // 要把本机旧值回填一次（回填本身要能 PATCH）。服务端有值的字段走 apply*，
+      // 不触发出口，所以同步不会把刚下发的值原样写回去。
+      setDisplayPrefsEnabled(true)
+      try { await syncDisplayPrefsFromServer() }
+      catch (e) {
+        // 没拉到服务端快照就关掉 PATCH 出口：此时本机 map 可能是上一个人的，
+        // 继续写会把服务端已有字段整列冲掉（后端按字段替换，不做 map 深合并）。
+        setDisplayPrefsEnabled(false)
+        console.warn('[panel] 显示偏好加载失败，沿用本机设置：', e)
+      }
     } finally {
       loading.value = false
     }
@@ -130,6 +142,8 @@ export const useAuthStore = defineStore('auth', () => {
     capabilities.value = {}
     limits.value = null
     platform.value = null
+    // 关掉 PATCH 出口：登录页切主题等未登录操作只写本机，不产生无谓的 401。
+    setDisplayPrefsEnabled(false)
   }
 
   /** nano 档位：SSE 不可用，退化为轮询（实测：低配机器上长连接是负担） */

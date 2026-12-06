@@ -342,8 +342,8 @@ async function batchDelete() {
         <span class="spacer" />
         <input v-model="q" class="filter" type="search" autocomplete="off" placeholder="搜索名称或域名…" aria-label="搜索站点" />
         <!-- A3 列显隐：10 列塞不进内容区，默认收起 4 个次要列（完整取值走行展开）。
-             偏好记在本机（useTableCols），不同账号/不同机器互不影响——它是"我这台设备
-             怎么看"，不是面板级共享配置，故不占用后端 settings。
+             偏好按账号存服务端 user_preferences（045），本机 localStorage 只作未登录时的
+             暂存；换人登录不会继承上一个人的列配置，也不再是面板级共享配置。
              进卡后 sites.length 已由卡片保证，只剩窄屏这一处不出入口：此时次要列由 JS
              统一强制隐藏（见 NARROW_HIDDEN），勾选框会呈现"勾了也不生效"的假象。 -->
         <ColumnPicker v-if="!narrow" :cols="SITE_COLS" :hidden="hiddenCols" label="站点列表"

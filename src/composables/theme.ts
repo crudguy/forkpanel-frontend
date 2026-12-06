@@ -10,6 +10,7 @@
  * （2026-11-17）——三态循环等于盲切，用户无法指定目标档，与菜单里的同一偏好重复。
  */
 import { ref } from 'vue'
+import { emitDisplayPref } from './displayPrefSink'
 
 export type ThemeMode = 'dark' | 'light' | 'system'
 
@@ -40,6 +41,16 @@ export function getTheme(): ThemeMode {
 /** 模块级单例：两处 UI 共享；切主题只经 setTheme 写入。 */
 export const themeMode = ref<ThemeMode>(getTheme())
 
+/** 本机是否显式选过主题？null = 从未表态（localStorage 没有合法值）。 */
+export function storedTheme(): ThemeMode | null {
+  try {
+    const v = localStorage.getItem(KEY)
+    return isThemeMode(v) ? v : null
+  } catch {
+    return null
+  }
+}
+
 /** jsdom / 老浏览器没有 matchMedia：缺它时按暗色解析，不让启动崩。 */
 function systemQuery(): MediaQueryList | null {
   return typeof window !== 'undefined' && typeof window.matchMedia === 'function'
@@ -50,10 +61,11 @@ function systemQuery(): MediaQueryList | null {
 export function applyTheme() {
   const t = themeMode.value
   const sys = systemQuery()?.matches ? 'light' : 'dark'
-  document.documentElement.dataset.theme = t === 'system' ? sys : t
+  if (typeof document !== 'undefined') document.documentElement.dataset.theme = t === 'system' ? sys : t
 }
 
-export function setTheme(mode: ThemeMode) {
+/** 写本机（含 localStorage + <html data-theme>）。服务端值写回也走这里，但不触发 PATCH。 */
+export function applyThemeMode(mode: ThemeMode) {
   if (!isThemeMode(mode)) return
   themeMode.value = mode
   try {
@@ -62,6 +74,13 @@ export function setTheme(mode: ThemeMode) {
     /* 隐私模式 / 配额满：写不进去时本次会话仍生效（已 apply），不打扰用户 */
   }
   applyTheme()
+}
+
+/** 用户操作：写本机 + 通知服务端。非法值不产生请求。 */
+export function setTheme(mode: ThemeMode) {
+  if (!isThemeMode(mode)) return
+  applyThemeMode(mode)
+  emitDisplayPref({ theme: mode })
 }
 
 if (typeof window !== 'undefined') {
