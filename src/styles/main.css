@@ -920,7 +920,11 @@ td.col-actions .btn-sm { padding: 4px 7px; }
   position: fixed; top: 70px; left: 50%; transform: translateX(-50%);
   z-index: 100; pointer-events: none;
   display: flex; flex-direction: column-reverse; align-items: center; gap: 8px;
-  width: max-content; max-width: min(560px, 92vw);
+  /* ⚠ 宽度必须稳定，不能用 max-content：离场元素会设 position:absolute 脱离流，
+     host 一靠子元素撑宽就塌成 0，离场那条被 left:0;right:0 拉成 0 宽 ⇒ 只剩
+     padding/border 的竖条、文字逐字换行，居中位置也丢。固定宽度 + 每条 toast
+     自己 fit-content 居中，稳态与离场态几何才一致。 */
+  width: min(560px, 92vw);
 }
 .toast {
   display: flex; align-items: flex-start; gap: 8px; pointer-events: auto;
@@ -928,6 +932,10 @@ td.col-actions .btn-sm { padding: 4px 7px; }
   font-size: var(--fs-13); line-height: 1.55; color: var(--c-text);
   background: var(--c-surface-2); border: 1px solid var(--c-border);
   box-shadow: 0 12px 32px rgba(0, 0, 0, .28); cursor: pointer;
+  /* host 定宽 flex column：每条按内容宽居中。离场变 position:absolute 后，
+     width:fit-content + margin-inline:auto 让它在 left:0;right:0 之间仍按内容宽
+     居中，不会被拉成 host 全宽 / 塌成 0 宽；max-width:100% 保留窄屏换行。 */
+  width: fit-content; max-width: 100%; margin-inline: auto;
 }
 .toast .ic { flex: none; margin-top: 1px; }
 .toast .tx { min-width: 0; word-break: break-word; }
@@ -952,7 +960,9 @@ td.col-actions .btn-sm { padding: 4px 7px; }
 .toast-info .ic { color: var(--c-primary); }
 
 /* 出入场（ToastHost 用 <TransitionGroup name="toast">）；
-   leave 时脱离文档流(list conspirators 会跳) 以便其余项走 .toast-move 平滑补位 */
+   leave 时脱离文档流，其余项才能走 .toast-move 平滑补位（否则会跳一下）。
+   ⚠ left:0;right:0 只有在 host 定宽 + .toast 有 width:fit-content /
+     margin-inline:auto 时才安全：否则离场元素宽度会被绑到已塌成 0 的 host 上。 */
 .toast-enter-from { opacity: 0; transform: translateY(-10px) scale(.97); }
 .toast-enter-active { transition: opacity .2s ease, transform .2s cubic-bezier(.2, .8, .3, 1); }
 .toast-leave-active { transition: opacity .16s ease, transform .16s ease; position: absolute; left: 0; right: 0; }
