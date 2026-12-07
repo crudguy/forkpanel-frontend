@@ -107,6 +107,10 @@ export const UI_GUARDS = [
   // deploy-hook、后端四步编排、前端五档/进度、两份 openapi 与 types 必须整条接通。
   // 任一处漂移都不会被 tsc/build/单测抓到（尤其路径漂移＝签发成功但仍自签）。
   'check-expose-acme.mjs',
+  // 2026-12-07 跨仓路径：本地两仓并列、后端仓 CI 把前端仓检成子目录、前端仓 CI
+  // 只检出自己——三种布局下后端仓位置都不同。写死兄弟目录会让后端仓 CI 直接
+  // ENOENT，前端仓 CI 则退成 describe.skip 恒绿。钉住唯一探测模块与两端 CI 接线。
+  'check-cross-repo-paths.mjs',
 ]
 
 let failed = 0

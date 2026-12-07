@@ -17,9 +17,14 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { backendRootOrExit } from './backend-root.mjs'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
-const read = (rel) => readFileSync(join(ROOT, rel), 'utf8')
+// 后端仓位置随 CI checkout 布局变化，不写死兄弟目录；探测不到即判红。
+const BE = backendRootOrExit('终端 CSP nonce 守卫')
+const read = (base, rel) => readFileSync(join(base, rel), 'utf8')
+const fe = (rel) => read(ROOT, rel)
+const be = (rel) => read(BE, rel)
 const errors = []
 
 function stripComments(s) {
@@ -51,12 +56,12 @@ function stripComments(s) {
   return out.join('')
 }
 
-const mwFull = stripComments(read('../forkpanel-backend/crates/panel-api/src/middleware.rs'))
+const mwFull = stripComments(be('crates/panel-api/src/middleware.rs'))
 // 测试模块里会出现 "unsafe-inline" 字样（作为"不许出现"的断言文本），检查生产代码时须剔除。
 const mw = mwFull.split('#[cfg(test)]')[0]
-const theme = stripComments(read('src/composables/terminalTheme.ts'))
-const terminalView = stripComments(read('src/views/TerminalView.vue'))
-const execDialog = stripComments(read('src/components/containers/ContainerExecDialog.vue'))
+const theme = stripComments(fe('src/composables/terminalTheme.ts'))
+const terminalView = stripComments(fe('src/views/TerminalView.vue'))
+const execDialog = stripComments(fe('src/components/containers/ContainerExecDialog.vue'))
 
 // ── 活性自检 ──
 if (!mw.includes('pub async fn security_headers')) errors.push('哨兵失效：middleware.rs 找不到 security_headers')

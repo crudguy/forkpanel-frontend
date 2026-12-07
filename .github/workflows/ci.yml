@@ -17,6 +17,17 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # ⭐ 跨仓源码守卫要读后端仓的 Rust 源码与契约（终端 CSP nonce、公网访问
+      # 自动证书、cron 三头对齐）。此前本仓 CI 只检出前端仓：两个 UI 守卫直接
+      # ENOENT，cron 守卫落到 describe.skip —— 跳过被当成通过是恒绿缺口。
+      # 检出到 workspace 根下的 forkpanel-backend/，并用 PANEL_BACKEND_ROOT
+      # 显式指定；三处跨仓入口统一走 scripts/backend-root.mjs 探测，不再猜布局。
+      - name: 检出后端仓（跨仓守卫需要）
+        uses: actions/checkout@v4
+        with:
+          repository: crudguy/forkpanel-backend
+          path: forkpanel-backend
+
       - uses: pnpm/action-setup@v4
         with:
           # 与 pnpm-lock.yaml（lockfileVersion 9.0）兼容；若将来锁文件格式升级，同步改这里
@@ -34,6 +45,8 @@ jobs:
       # 「本地绿、CI 红」或「CI 跑的是另一套」
       - name: 门禁（make check）
         run: make check
+        env:
+          PANEL_BACKEND_ROOT: ${{ github.workspace }}/forkpanel-backend
 
   audit:
     name: 依赖安全审计（pnpm audit）

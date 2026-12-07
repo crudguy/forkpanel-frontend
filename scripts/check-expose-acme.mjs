@@ -17,9 +17,11 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { backendRootOrExit } from './backend-root.mjs'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
-const BE = join(ROOT, '../forkpanel-backend')
+// 后端仓位置随 CI checkout 布局变化，不写死兄弟目录；探测不到即判红。
+const BE = backendRootOrExit('公网访问自动证书守卫')
 const read = (base, rel) => readFileSync(join(base, rel), 'utf8')
 const fe = (rel) => read(ROOT, rel)
 const be = (rel) => read(BE, rel)

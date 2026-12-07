@@ -10,16 +10,18 @@
  * 把字段从真实 struct / schema / 表单里删掉，本守卫必须转红。
  */
 import { describe, it, expect } from 'vitest'
-import { existsSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { backendRoot } from '../../scripts/backend-root.mjs'
 
-const BE = new URL('../../../forkpanel-backend/crates/panel-api/src/routes/cron.rs', import.meta.url)
-const CONTRACT = new URL('../../../forkpanel-backend/docs/api/openapi.yaml', import.meta.url)
-const VIEW = new URL('./CronView.vue', import.meta.url)
-
-const available = existsSync(BE) && existsSync(CONTRACT) && existsSync(VIEW)
-const be = available ? readFileSync(BE, 'utf8') : ''
-const contract = available ? readFileSync(CONTRACT, 'utf8') : ''
-const view = available ? readFileSync(VIEW, 'utf8') : ''
+// ⭐ 后端仓位置随 checkout 布局变化（本地两仓并列 / 两端 CI 互为子目录），统一走
+// scripts/backend-root.mjs 探测。此前写死三级上跳路径在前端仓 CI 里指向
+// workspace 之外 ⇒ available=false ⇒ 整层跳过，三头对齐守卫恒绿。
+// 现在探测不到直接抛错判红：跳过绝不能被计成通过。
+const BE_ROOT = backendRoot()
+const be = readFileSync(join(BE_ROOT, 'crates/panel-api/src/routes/cron.rs'), 'utf8')
+const contract = readFileSync(join(BE_ROOT, 'docs/api/openapi.yaml'), 'utf8')
+const view = readFileSync(new URL('./CronView.vue', import.meta.url), 'utf8')
 
 /** 去行注释：注释里提到的字段名不能算作真实定义。 */
 function noComments(s: string): string {
@@ -74,9 +76,7 @@ function objectKeys(src: string, anchor: string): string[] {
   return [...body.matchAll(/(?:^|[,{\n])\s*(\w+)\s*:/gm)].map(x => x[1]).sort()
 }
 
-const describeGuard = available ? describe : describe.skip
-
-describeGuard('cron 三头对齐：后端 / 契约 / 前端字段集合必须一致', () => {
+describe('cron 三头对齐：后端 / 契约 / 前端字段集合必须一致', () => {
   it('列表 DTO：JobDto = CronJob schema = 前端 Job interface', () => {
     expect(yamlSchema(contract, 'CronJob')).toEqual(rustStruct(be, 'JobDto'))
     expect(tsInterface(view, 'Job')).toEqual(rustStruct(be, 'JobDto'))
