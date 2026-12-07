@@ -412,7 +412,13 @@ onMounted(load)
               <label class="radio"><input v-model="tlsMode" type="radio" value="self_signed" /> 自签证书</label>
               <label class="radio"><input v-model="tlsMode" type="radio" value="custom" /> 用已有证书</label>
             </div>
-            <span v-if="!canAcme" class="hint warn-hint">当前环境未安装 certbot，自动申请证书不可用。</span>
+            <!-- certbot 缺失是**阻断态**，不是可收起的说明：必须直接给出可复制的
+                 安装命令与「重启面板服务」，否则用户只看到一句「不可用」无处下手。 -->
+            <div v-if="!canAcme" class="hint warn-hint certbot-hint">
+              当前环境未安装 certbot，自动申请证书不可用。安装后重启面板服务：
+              <code>sudo apt install -y certbot &amp;&amp; sudo systemctl restart panel</code>
+              <span>（RHEL/Fedora：dnf install -y certbot；Alpine：apk add certbot；也可在【服务 / 软件包】页安装。）</span>
+            </div>
             <span v-else-if="tlsMode === 'self_signed'" class="hint warn-hint">
               自签证书没有可信第三方背书，浏览器会显示"非私密连接"。仅适合临时或内网自用。
             </span>
@@ -511,6 +517,8 @@ onMounted(load)
 .lbl em { font-style: normal; font-weight: 400; font-size: var(--fs-12); color: var(--c-text-dim); margin-left: 6px; }
 .hint { font-size: var(--fs-12); color: var(--c-text-dim); line-height: 1.6; }
 .warn-hint { color: var(--c-warn); }
+.certbot-hint { display: flex; flex-direction: column; gap: 4px; }
+.certbot-hint code { font-family: var(--mono); font-size: var(--fs-12); word-break: break-all; }
 textarea { font-family: var(--mono); resize: vertical; }
 .radios { display: flex; gap: 16px; flex-wrap: wrap; }
 .radio { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-13); cursor: pointer; }

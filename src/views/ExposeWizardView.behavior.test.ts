@@ -426,7 +426,7 @@ describe('自动申请证书：一次点开启，进度可见且不假报成功'
     expect(button(m, '开启公网访问').disabled, '任务没结束前不许重复提交').toBe(true)
   })
 
-  it('能力位无 certbot → acme 单选项置灰，默认回退到自签而非明文', async () => {
+  it('能力位无 certbot → acme 置灰、默认回退自签，并给出可复制的安装指引', async () => {
     m = await mountView({
       component: ExposeWizardView,
       routes: routesFor(),
@@ -437,6 +437,13 @@ describe('自动申请证书：一次点开启，进度可见且不假报成功'
     const self = m.host.querySelector<HTMLInputElement>('input[type="radio"][value="self_signed"]')
     expect(self?.checked, '回退必须仍是加密档').toBe(true)
     expect(m.host.querySelector<HTMLInputElement>('input[type="radio"][value="none"]')?.checked).toBe(false)
+    // 真机 DOM：只写「不可用」不说怎么装，用户就得自己猜命令和系统差异。
+    const text = m.host.textContent ?? ''
+    for (const cmd of ['当前环境未安装 certbot', 'apt install -y certbot', 'dnf install -y certbot',
+                       'apk add certbot', 'systemctl restart panel']) {
+      expect(text, `certbot 指引缺 ${cmd}`).toContain(cmd)
+    }
+    expect(m.host.querySelector('.certbot-hint'), '指引必须真的渲染出来').not.toBeNull()
   })
 })
 

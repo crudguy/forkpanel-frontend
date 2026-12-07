@@ -2,13 +2,15 @@
 /**
  * 公网访问「一次开启全自动」跨仓接线守卫。
  *
- * 为什么需要：这条链横跨 7 份文件——脚本（nginx/证书路径）、panel-os（路径抽象
- * 与 certbot argv）、panel-api（编排任务）、前端向导（档位/进度）、两份 openapi、
- * types.ts。任一处漂移都不会被 tsc / build / 单测抓到：
+ * 为什么需要：这条链横跨脚本、panel-os（路径与 certbot argv）、panel-api
+ * （handler + 共享编排）、panel-cli、前端向导、两份 openapi、types.ts、部署文档。
+ * 任一处漂移都不会被 tsc / build / 单测抓到：
  *   · 脚本 CERT_DIR 与 paths::expose_cert_dir() 不一致 ⇒ CA 证书写到 A 处，
  *     nginx 却从 B 处读，签发「成功」但浏览器仍看到自签告警；
  *   · 前端删掉 no_tls 下发 ⇒ 又变回「选不启用 HTTPS、实际强制自签」的假控制；
- *   · 后端少写 deploy-hook ⇒ 90 天后证书静默过期。
+ *   · 后端少写 deploy-hook ⇒ 90 天后证书静默过期；
+ *   · CLI 自己另写一份四步编排（或干脆只打印「请用网页」）⇒ 命令行用户拿不到
+ *     同一条链路，两边修 bug 时必然分叉（本守卫 §⑦ 专门钉这个）。
  * 所以路径必须做**相等断言**，接线必须做**存在 + 精确计数**断言。
  *
  * ⚠ 恒绿纪律：先活性自检（每份文件都要命中自己的哨兵），再断言；判据剔注释
@@ -56,6 +58,9 @@ function stripComments(s) {
   return out.join('')
 }
 
+/** Rust 源码：剔注释 + 砍掉 #[cfg(test)] 起的整段（测试字符串不许喂饱判据）。 */
+function rustProd(s) { return stripComments(s).split('#[cfg(test)]')[0] }
+
 /** shell 只剔 `#` 开头的整行注释；不剔字符串，脚本里的证书路径是普通赋值。 */
 function stripShellComments(s) {
   return s.split('\n').filter(l => !l.trimStart().startsWith('#')).join('\n')
@@ -63,6 +68,9 @@ function stripShellComments(s) {
 
 function count(s, needle) { return s.split(needle).length - 1 }
 function must(s, needle, who) { if (!s.includes(needle)) errors.push(`${who} 缺 ${needle}`) }
+function mustNot(s, needle, who, why) {
+  if (s.includes(needle)) errors.push(`${who} 不该出现 ${needle}：${why}`)
+}
 function exactly(s, needle, n, who) {
   const got = count(s, needle)
   if (got !== n) errors.push(`${who}：${needle} 应恰好 ${n} 处，实际 ${got} 处`)
@@ -70,10 +78,14 @@ function exactly(s, needle, n, who) {
 
 // ── 读文件 + 活性自检 ───────────────────────────────────────────────────
 const script = stripShellComments(be('deploy/expose-public.sh'))
-const paths = stripComments(be('crates/panel-os/src/paths.rs')).split('#[cfg(test)]')[0]
-const tls = stripComments(be('crates/panel-os/src/tls.rs')).split('#[cfg(test)]')[0]
+const paths = rustProd(be('crates/panel-os/src/paths.rs'))
+const tls = rustProd(be('crates/panel-os/src/tls.rs'))
 const hookTpl = stripShellComments(be('deploy/expose-cert-deploy-hook.sh'))
-const api = stripComments(be('crates/panel-api/src/routes/expose.rs')).split('#[cfg(test)]')[0]
+const api = rustProd(be('crates/panel-api/src/routes/expose.rs'))
+const shared = rustProd(be('crates/panel-api/src/expose_acme.rs'))
+const cli = rustProd(be('crates/panel-cli/src/cmd/security.rs'))
+const cliMain = rustProd(be('crates/panel-cli/src/main.rs'))
+const doc = be('docs/deployment.md')
 const view = stripComments(fe('src/views/ExposeWizardView.vue'))
 const types = stripComments(fe('src/api/types.ts'))
 const feYaml = fe('src/api/openapi.yaml')
@@ -85,6 +97,10 @@ const sentinels = [
   [tls, 'pub fn acme_http01_args_with_hook', 'tls.rs'],
   [hookTpl, 'TARGET=__TARGET__', 'expose-cert-deploy-hook.sh'],
   [api, 'pub async fn apply(', 'expose.rs'],
+  [shared, 'pub async fn run(plan: &Plan, r: &dyn Reporter)', 'expose_acme.rs'],
+  [cli, 'pub(crate) fn expose(', 'cmd/security.rs'],
+  [cliMain, 'Cmd::Expose {', 'main.rs'],
+  [doc, '### 2.5 公网远程访问', 'docs/deployment.md'],
   [view, 'const tlsMode = ref<TlsMode>', 'ExposeWizardView.vue'],
   [types, 'export interface ExposeApplyReq', 'types.ts'],
   [feYaml, 'ExposeApplyReq:', '前端 openapi.yaml'],
@@ -116,9 +132,9 @@ if (!scriptCert || !scriptWebroot || !rustCert || !rustWebroot || !rustHook) {
 }
 const marker = /^MARKER=/m.test(script) && /\.self-signed-by-forkpanel/.test(script)
 if (!marker) errors.push('脚本缺自签 MARKER 记号')
-must(api, '.self-signed-by-forkpanel', 'expose.rs 的 hook/切换逻辑')
-must(api, 'deploy_hook_source', 'expose.rs')
-must(api, 'include_str!("../../../../deploy/expose-cert-deploy-hook.sh")', 'expose.rs（hook 模板编译期内嵌）')
+must(shared, '.self-signed-by-forkpanel', 'expose_acme.rs 的 hook/切换逻辑')
+must(shared, 'deploy_hook_source', 'expose_acme.rs')
+must(shared, 'include_str!("../../../deploy/expose-cert-deploy-hook.sh")', 'expose_acme.rs（hook 模板编译期内嵌）')
 for (const [needle, who] of [
   ['RENEWED_LINEAGE', '读续期产物'],
   ['cp "$RENEWED_LINEAGE/fullchain.pem"', '同步证书链'],
@@ -135,30 +151,46 @@ for (const [needle, who] of [
 // ── ② certbot argv 必须挂 deploy-hook ─────────────────────────────────
 must(tls, '"--deploy-hook", hook', 'tls.rs')
 exactly(tls, 'pub fn acme_http01_args_with_hook', 1, 'tls.rs')
-must(api, 'issue_acme_with_hook(', 'expose.rs')
+must(shared, 'issue_acme_with_hook(', 'expose_acme.rs（共享编排）')
 
-// ── ③ 后端编排：五档、任务、四步、无 TLS 接线 ─────────────────────────
+// ── ③ 后端：handler 接线 + 共享四步编排 ───────────────────────────────
 for (const [needle, who] of [
-  ['pub(crate) fn tls_choice', '五档唯一判据'],
-  ['"必须明确选择一种 HTTPS 方式', '拒绝空档'],
+  ['pub(crate) fn tls_choice', '五档薄包装'],
+  ['crate::expose_acme::choose_tls(', '共享五档判据的调用点'],
   ['cap_keys::SSL_ACME', 'certbot 能力门'],
   ['panel_task::TaskKind::CertIssue', '任务中心提交'],
   ['"mode": "task"', '异步响应'],
   ['mode: "sync"', '同步响应'],
   ['args.push("--no-tls".into())', '无 TLS 真实下发'],
   ['sites::ssl::cert_paths_for(state, &domains)', 'cert_id 路径反查'],
-  ['write_deploy_hook(&hook, &cert_dir)', '写续期钩子'],
-  ['switch_to_ca_cert(&cert_dir, &cert_pem, &key_pem)', '切换证书'],
-  ['反向代理已经装好', '失败中间态说明'],
+  ['crate::expose_acme::run(&plan, &TaskReporter(progress))', 'Web 任务体委派共享编排'],
+  ['impl crate::expose_acme::Reporter for TaskReporter', '任务进度适配'],
 ]) {
   must(api, needle, `expose.rs（${who}）`)
 }
-exactly(api, 'progress.set(5,', 1, 'expose.rs 四步')
-exactly(api, 'progress.set(30,', 1, 'expose.rs 四步')
-exactly(api, 'progress.set(45,', 1, 'expose.rs 四步')
-exactly(api, 'progress.set(80,', 1, 'expose.rs 四步')
+// 编排本体不许在 handler 里重复实现（否则 CLI 与 Web 会分叉）。
+mustNot(api, 'issue_acme_with_hook(', 'expose.rs', '四步编排已收敛到 expose_acme.rs')
+mustNot(api, 'switch_to_ca_cert(', 'expose.rs', '四步编排已收敛到 expose_acme.rs')
 
-// ── ④ 脚本：真·无 TLS + challenge 放行 + 不覆盖别人放的证书 ────────────
+for (const [needle, who] of [
+  ['pub fn choose_tls', '五档唯一判据'],
+  ['"必须明确选择一种 HTTPS 方式', '拒绝空档'],
+  ['"证书链与私钥必须成对提供', '半套证书必须拒'],
+  ['pub fn validate_email', '邮箱校验'],
+  ['write_deploy_hook(&hook, &cert_dir)', '写续期钩子'],
+  ['switch_to_ca_cert(&cert_dir, &cert_pem, &key_pem)', '切换证书'],
+  ['反向代理已经装好', '失败中间态说明'],
+  ['run_sync_in_blocking(panel_os::Bin::Bash', '经唯一出口调脚本'],
+]) {
+  must(shared, needle, `expose_acme.rs（${who}）`)
+}
+exactly(shared, 'pub async fn run(', 1, 'expose_acme.rs 唯一编排入口')
+exactly(shared, 'r.set(5,', 1, 'expose_acme.rs 四步')
+exactly(shared, 'r.set(30,', 1, 'expose_acme.rs 四步')
+exactly(shared, 'r.set(45,', 1, 'expose_acme.rs 四步')
+exactly(shared, 'r.set(80,', 1, 'expose_acme.rs 四步')
+
+// ── ④ 脚本：真·无 TLS + challenge 放行 + 不覆盖别人放的证书 + 文案不误导 ──
 for (const [needle, who] of [
   ['--no-tls)', '参数解析'],
   ['NO_TLS=1', '变量'],
@@ -166,11 +198,15 @@ for (const [needle, who] of [
   ['/.well-known/acme-challenge/', 'HTTP-01 挑战路径'],
   ['已有证书不是本脚本签发的', 'MARKER 复用保护'],
   ['rm -f "$TLS_DROPIN"', 'no-tls 移除 PANEL_TLS'],
+  ['sudo panel expose --acme', '命令行自动证书入口'],
+  ['只负责反代', '脚本能力边界说明'],
 ]) {
   must(script, needle, `expose-public.sh（${who}）`)
 }
+mustNot(script, '本脚本是命令行侧的等价路径', 'expose-public.sh usage',
+  '脚本并不做 CA 签发，旧文案会让命令行用户以为跑脚本就等于自动申请证书')
 
-// ── ⑤ 前端：档位、显式下发、异步进度 ──────────────────────────────────
+// ── ⑤ 前端：档位、显式下发、异步进度、certbot 缺失可自助修复 ──────────
 for (const [needle, who] of [
   ['value="acme"', '自动申请证书单选项'],
   ['value="none"', '不启用单选项'],
@@ -184,6 +220,11 @@ for (const [needle, who] of [
   ['API.certs.list()', '证书列表懒加载'],
   ["const scheme = tlsMode.value === 'none' ? 'http' : 'https'", '摘要协议跟档位'],
   ['formDisabled', '任务中防重复提交'],
+  ['class="hint warn-hint certbot-hint"', 'certbot 缺失指引必须可见'],
+  ['apt install -y certbot', 'Debian/Ubuntu 安装命令'],
+  ['dnf install -y certbot', 'RHEL/Fedora 安装命令'],
+  ['apk add certbot', 'Alpine 安装命令'],
+  ['systemctl restart panel', '装完重启面板服务'],
 ]) {
   must(view, needle, `ExposeWizardView.vue（${who}）`)
 }
@@ -212,6 +253,53 @@ for (const [needle, who] of [
   must(types, needle, `types.ts（${who}）`)
 }
 
+// ── ⑦ CLI：三个新参数 + 共享编排 + certbot 指引 ────────────────────────
+for (const [needle, who] of [
+  ['acme: bool', '--acme 开关'],
+  ['email: Option<String>', '--email 参数'],
+  ['no_tls: bool', '--no-tls 开关'],
+  ['acme, email, no_tls } =>', 'Cmd::Expose 解构新字段'],
+  ['cmd::security::expose(cmd::security::ExposeOpts {', '委派入口收进具名结构体'],
+  ['acme, email, no_tls,\n', 'Cmd::Expose 全字段下发'],
+]) {
+  must(cliMain, needle, `main.rs（${who}）`)
+}
+exactly(cliMain, 'acme: bool', 1, 'main.rs')
+exactly(cliMain, 'no_tls: bool', 1, 'main.rs')
+
+for (const [needle, who] of [
+  ['pub(crate) struct ExposeOpts', '十个入参收进具名结构体'],
+  ['pub(crate) fn expose(opts: ExposeOpts)', '结构体签名'],
+  ['expose_acme::choose_tls(expose_acme::TlsFlags {', '五档走共享判据'],
+  ['rt.block_on(expose_acme::run(&plan, &CliReporter))', '真正执行共享编排'],
+  ['impl expose_acme::Reporter for CliReporter', 'CLI 进度出口'],
+  ['panel_os::tls::acme_available()', '跑之前查 certbot'],
+  ['TlsChoice::NoTls => args.push("--no-tls".into())', 'no_tls 真实下发'],
+  ['apt install -y certbot', 'Debian/Ubuntu 安装命令'],
+  ['dnf install -y certbot', 'RHEL/Fedora 安装命令'],
+  ['apk add certbot', 'Alpine 安装命令'],
+  ['systemctl restart panel', '装完重启面板服务'],
+]) {
+  must(cli, needle, `cmd/security.rs（${who}）`)
+}
+mustNot(cli, 'issue_acme_with_hook(', 'cmd/security.rs', 'CLI 不许自己重写 certbot 签发')
+mustNot(cli, '--deploy-hook', 'cmd/security.rs', 'CLI 不许自己重写续期钩子')
+mustNot(cli, 'if fullchain.is_some() != key.is_some()', 'cmd/security.rs', '不许再留一份独立证书成对判定')
+exactly(cli, 'expose_acme::run(', 1, 'cmd/security.rs 共享编排调用点')
+exactly(api, 'crate::expose_acme::run(', 1, 'expose.rs 共享编排调用点')
+
+// ── ⑧ 部署文档：certbot 前置条件与两个入口都要写全 ────────────────────
+for (const [needle, who] of [
+  ['sudo panel expose --acme', '命令行自动证书入口'],
+  ['apt install -y certbot', 'Debian/Ubuntu 安装命令'],
+  ['dnf install -y certbot', 'RHEL/Fedora 安装命令'],
+  ['apk add certbot', 'Alpine 安装命令'],
+  ['systemctl restart panel', '装完重启面板服务'],
+  ['【公网访问】页', '网页入口'],
+]) {
+  must(doc, needle, `docs/deployment.md（${who}）`)
+}
+
 if (errors.length) {
   for (const e of errors) console.error(`  ✗ ${e}`)
   console.error(`FAIL：公网访问自动申请证书接线守卫 ${errors.length} 项未通过`)
@@ -219,8 +307,10 @@ if (errors.length) {
 }
 console.log('== 公网访问自动申请证书接线守卫 ==')
 console.log('  ✓ [1] 脚本 CERT_DIR / WEBROOT 与 panel-os::paths 严格相等，hook 路径固定')
-console.log('  ✓ [2] certbot argv 挂 deploy-hook，后端四步编排与失败中间态齐全')
-console.log('  ✓ [3] 脚本真·无 TLS、challenge 放行、不覆盖外部证书')
-console.log('  ✓ [4] 前端五档显式下发、任务进度、证书列表、摘要协议一致')
+console.log('  ✓ [2] certbot argv 挂 deploy-hook，共享层四步编排与失败中间态齐全')
+console.log('  ✓ [3] 脚本真·无 TLS、challenge 放行、不覆盖外部证书，usage 不再误导')
+console.log('  ✓ [4] 前端五档显式下发、任务进度、证书列表、certbot 安装指引')
 console.log('  ✓ [5] 两份 openapi.yaml 逐字节一致且 types.ts 同步')
-console.log('PASS：一次开启全自动链路完整')
+console.log('  ✓ [6] CLI 三个新参数接线，与 Web 共用同一份 run()，不另写编排')
+console.log('  ✓ [7] 部署文档写全 certbot 安装 / 重启 / 两个入口')
+console.log('PASS：一次开启全自动链路完整（Web + CLI）')
