@@ -106,6 +106,15 @@ for (const name of ['check-terminal-nonce.mjs', 'check-expose-acme.mjs']) {
   must(/\bbe\('/.test(s), `${name} 没有后端仓读取入口 be('...')`)
 }
 
+// ── ③b 跨仓读取失败必须可诊断，不许退回 ENOENT 堆栈 ─────────────────────
+// 前端仓 CI 检出的是后端仓 main；本仓新判据若读后端新文件，后端提交未 push 时
+// 就是旧树。此时**判红是对的**（缺文件＝扫描前提不成立），但失败原因必须直接
+// 点明版本落后与推送顺序，否则用户只看到一段 Node 堆栈，会当成偶发抖动重试。
+const acmeGuard = stripComments(read('scripts/check-expose-acme.mjs'))
+must(acmeGuard.includes('beOrExit'), 'check-expose-acme.mjs 缺后端仓读取的 fail-closed 包装')
+must(acmeGuard.includes('版本落后'), 'check-expose-acme.mjs 缺「后端仓版本落后」诊断')
+must(acmeGuard.includes('先推送后端仓'), 'check-expose-acme.mjs 缺跨仓发布顺序指引')
+
 // ── ④ 硬编码路径：定义处恰好 1 处，别处 0 处 ────────────────────────────
 // 自身排除：本文件的注释与正则会提到该片段；下面的「扫描数 ≥40」补上活性。
 const files = readdirSync(join(ROOT, 'scripts'))
@@ -152,6 +161,7 @@ console.log('== 跨仓守卫路径接线守卫 ==')
 console.log(`  ✓ [1] 探测命中 ${BE}，四个哨兵齐全`)
 console.log('  ✓ [2] 四种 checkout 布局候选齐全，env 优先且失败 fail-closed')
 console.log('  ✓ [3] 两个跨仓守卫均走公共探测模块')
+console.log('  ✓ [3b] 跨仓读取失败给出版本落后诊断，不退回 ENOENT 堆栈')
 console.log(`  ✓ [4] 扫描 ${files.length} 个脚本：定义处 1 处、别处 0 处硬编码`)
 console.log('  ✓ [5] 前端仓 CI 检出后端仓并显式传根目录；本守卫已挂进清单')
 console.log('  ✓ [6] cron 三头守卫改走同一探测，不再整层跳过')

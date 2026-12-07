@@ -16,7 +16,7 @@
  * ⚠ 恒绿纪律：先活性自检（每份文件都要命中自己的哨兵），再断言；判据剔注释
  *   并截断 Rust 的 #[cfg(test)] 模块，防止测试里的字符串冒充生产实现。
  */
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { backendRootOrExit } from './backend-root.mjs'
@@ -26,7 +26,25 @@ const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const BE = backendRootOrExit('公网访问自动证书守卫')
 const read = (base, rel) => readFileSync(join(base, rel), 'utf8')
 const fe = (rel) => read(ROOT, rel)
-const be = (rel) => read(BE, rel)
+
+/**
+ * 跨仓读取：后端仓文件不存在时给可诊断的失败，不甩 ENOENT 堆栈。
+ * 前端仓 CI 检出的是后端仓 main 分支：后端新提交还没 push，这里读到的就是旧树。
+ * 判红必须保留（缺文件＝扫描前提不成立，静默跳过会恒绿），但要把发布顺序
+ * 直接写进失败原因，否则「先推前端仓」只会看到一段看不懂的 Node 堆栈。
+ */
+function beOrExit(rel) {
+  const p = join(BE, rel)
+  if (!existsSync(p)) {
+    console.error(`  ✗ 后端仓缺 ${rel}：检出的后端仓版本落后或 PANEL_BACKEND_ROOT 指错（${BE}）`)
+    console.error('    前端仓 CI 检出的是后端仓 main 分支；后端新提交尚未 push 时这里仍是旧树。')
+    console.error('    请先推送后端仓对应提交，再推送前端仓；已推送则复核 PANEL_BACKEND_ROOT。')
+    console.error('FAIL：公网访问自动证书守卫扫描前提不成立（跨仓版本不同步）')
+    process.exit(1)
+  }
+  return readFileSync(p, 'utf8')
+}
+const be = (rel) => beOrExit(rel)
 const errors = []
 
 function stripComments(s) {
