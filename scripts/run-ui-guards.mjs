@@ -103,6 +103,10 @@ export const UI_GUARDS = [
   // 2026-12-07 终端 CSP nonce：strict style-src 会拦 xterm 动态样式（没光标/没颜色），
   // 前后端 + 两个终端组件必须整条接通，缺一处功能就没了而 tsc/build/单测全绿
   'check-terminal-nonce.mjs',
+  // 2026-12-07 公网访问「一次开启全自动」：脚本证书路径 ↔ panel-os::paths、certbot
+  // deploy-hook、后端四步编排、前端五档/进度、两份 openapi 与 types 必须整条接通。
+  // 任一处漂移都不会被 tsc/build/单测抓到（尤其路径漂移＝签发成功但仍自签）。
+  'check-expose-acme.mjs',
 ]
 
 let failed = 0

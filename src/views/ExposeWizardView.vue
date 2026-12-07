@@ -10,7 +10,7 @@
  * 拒在已裸奔时再装反代、端口探测不可信即拒）仍由脚本自己做，前端不重写、
  * 不"优化"、不替用户放宽。
  *
- * ## 三个刻意的设计
+ * ## 四个刻意的设计
  *
  * 1. **不做表单级校验复制**。域名与 CIDR 的合法性唯一事实源是后端
  *    `panel_core::expose`（与 CLI、与脚本同源）。前端只在「空值就别提交」这种
@@ -25,8 +25,13 @@
  * 3. **开启与撤销都要先看后果**。开启 = 把 root 面板挂到公网上（来源限制是唯一
  *    的闸门），撤销 = 可能让自己正在用的入口失效。两者都走 ConfirmDialog 复述
  *    后果，不用 `window.confirm`。
+ *
+ * 4. **自动申请证书是一整条链，不是跳转指引**。选「自动申请证书」后一次点开启，
+ *    后端任务会依次装反代（临时自签）→ 写 certbot 续期钩子 → HTTP-01 签发 →
+ *    覆盖 nginx 引用的证书并重载。前端拿 `task_id` 追进度；不再要求用户先去
+ *    「网站」建站、再去「证书」申请、最后回来暴露公网。
  */
-import { ref, onMounted, computed } from 'vue'
+import { ref, onMounted, onUnmounted, computed, watch } from 'vue'
 import { api, errorText } from '@/api/client'
 import { API } from '@/api/endpoints'
 import { useAuthStore } from '@/stores/auth'
@@ -34,7 +39,7 @@ import { useAuthStore } from '@/stores/auth'
 // 那两个此前一直无人 import，调用点各自写内联字面量类型，于是后端改响应字段时
 // 前端不会有任何类型报错——接上才能让契约真正生效。
 import { CAP, unsupportedReason, type ExposeStatus, type ExposeApplyReq,
-         type ExposeApplyResp, type ExposeRemoveResp } from '@/api/types'
+         type ExposeApplyResp, type ExposeRemoveResp, type Cert } from '@/api/types'
 import EmptyState from '@/components/EmptyState.vue'
 import RiskBanner from '@/components/RiskBanner.vue'
 import Icon from '@/components/Icon.vue'
@@ -48,7 +53,7 @@ const auth = useAuthStore()
 const status = ref<ExposeStatus | null>(null)
 const error = ref('')
 /** 表单字段级校验错误：就近显示在对应输入框下；error 只留给服务端整段错误。 */
-const fieldErrors = ref<Partial<Record<'domain' | 'allow' | 'cert', string>>>({})
+const fieldErrors = ref<Partial<Record<'domain' | 'allow' | 'cert' | 'email', string>>>({})
 const busy = ref(false)
 
 // ── 表单状态 ──
@@ -56,13 +61,38 @@ const domain = ref('')
 /** 出口 IP / 网段，多行。刻意用 textarea 而非标签输入：用户通常从别处粘一串。 */
 const allowText = ref('')
 
-/** TLS 方式：none=不启用 HTTPS / self_signed=现场自签 / custom=已有证书 */
-type TlsMode = 'none' | 'self_signed' | 'custom'
-const tlsMode = ref<TlsMode>('none')
+/** TLS 方式：acme=自动申请 CA 可信证书 / none=真·明文 HTTP /
+ *  self_signed=现场自签 / custom=已有证书。五档互斥，后端是唯一判定点。 */
+type TlsMode = 'acme' | 'none' | 'self_signed' | 'custom'
+/** 本页默认必须是可信 HTTPS：安全页把「明文 HTTP」设为首选等于默认不加密。
+ *  机器没装 certbot 时回退到自签（仍加密），绝不回退到明文。 */
+const canAcme = computed(() => auth.supported(CAP.SSL_ACME))
+const tlsMode = ref<TlsMode>(auth.supported(CAP.SSL_ACME) ? 'acme' : 'self_signed')
+watch(canAcme, (ok) => { if (!ok && tlsMode.value === 'acme') tlsMode.value = 'self_signed' })
+const acmeEmail = ref('')
 /** 用 X-Forwarded 场景才会用到，默认信任脚本的默认行为 */
 const noFirewall = ref(false)
 const fullchain = ref('')
 const key = ref('')
+/** 「用已有证书」可从证书列表选；不选时仍保留手填路径（兼容外部证书）。
+ *  列表只在切到 custom 档时懒加载，避免本页无权限读证书时整页报错。 */
+const certs = ref<Cert[]>([])
+const certId = ref(0)
+const certListLoaded = ref(false)
+const certListError = ref('')
+
+async function loadCerts() {
+  if (certListLoaded.value) return
+  certListLoaded.value = true
+  certListError.value = ''
+  try {
+    certs.value = await api.get<Cert[]>(API.certs.list())
+  } catch (e) {
+    certs.value = []
+    certListError.value = errorText(e)
+  }
+}
+watch(tlsMode, (v) => { if (v === 'custom') void loadCerts() })
 
 async function load() {
   error.value = ''
@@ -96,7 +126,8 @@ const confirmRemove = ref(false)
 /** 提交前的后果摘要：让用户在点确认前看清"将把什么挂到公网"。 */
 const applySummary = computed(() => {
   const list = parsedAllow()
-  const tlsLabel = tlsMode.value === 'self_signed' ? '自签证书（浏览器会告警）'
+  const tlsLabel = tlsMode.value === 'acme' ? '自动申请 CA 可信证书'
+    : tlsMode.value === 'self_signed' ? '自签证书（浏览器会告警）'
     : tlsMode.value === 'custom' ? '已有证书'
     : '不启用 HTTPS'
   // 协议必须跟着 TLS 选项走：选了「不启用」却仍写 https://，会让用户误以为
@@ -105,22 +136,120 @@ const applySummary = computed(() => {
   const plainRisk = tlsMode.value === 'none'
     ? '⚠ 未启用 HTTPS：账号口令与会话 Cookie 将明文传输，请只在可信网络使用。'
     : ''
+  const acmeNote = tlsMode.value === 'acme'
+    ? '系统会一次完成反代安装、CA 证书签发与自动续期登记；需先确认域名已解析到本机、公网可访问 80 端口。'
+    : ''
   return `将把面板通过 ${scheme}://${domain.value || '（未填域名）'} 对外提供访问`
     + `（TLS：${tlsLabel}），只允许来源：${list.join('、') || '（未填）'}。`
-    + `名单之外的请求一律拒绝；面板将不再只监听回环地址。${plainRisk}`
+    + `名单之外的请求一律拒绝；面板将不再只监听回环地址。${plainRisk}${acmeNote}`
 })
 
 function prepareApply() {
-  if (!canManage.value) return
+  if (!canManage.value || tracking.value) return
   fieldErrors.value = {}
   if (!domain.value.trim()) { fieldErrors.value.domain = '请填写对外域名'; return }
   if (!parsedAllow().length) { fieldErrors.value.allow = '至少要给一个来源网段——留空等于把 root 面板开放给全网'; return }
-  if (tlsMode.value === 'custom' && (!fullchain.value.trim() || !key.value.trim())) {
+  if (tlsMode.value === 'acme') {
+    if (!canAcme.value) { fieldErrors.value.email = '当前环境未安装 certbot，无法自动申请证书；请改用自签证书或已有证书'; return }
+    if (!acmeEmail.value.trim()) { fieldErrors.value.email = '请填写邮箱（CA 用它发送证书到期通知）'; return }
+  }
+  // 从列表选了证书就不必手填；否则仍要求两个路径成对（后端也会再校验一次）。
+  if (tlsMode.value === 'custom' && !certId.value && (!fullchain.value.trim() || !key.value.trim())) {
     fieldErrors.value.cert = '证书链与私钥必须成对填写（或改用自签）'; return
   }
   error.value = ''
   confirmApply.value = true
 }
+
+// ── 异步任务进度（自动申请证书走任务中心，可能跑几十秒）────────────────
+const taskId = ref<number | null>(null)
+const taskState = ref('')
+const taskPct = ref(0)
+const taskMsg = ref('')
+const taskLogs = ref<string[]>([])
+const tracking = ref(false)
+let es: EventSource | null = null
+let pollTimer: ReturnType<typeof setInterval> | undefined
+
+function closeTracking() {
+  if (es) { es.close(); es = null }
+  if (pollTimer !== undefined) { clearInterval(pollTimer); pollTimer = undefined }
+  tracking.value = false
+}
+onUnmounted(closeTracking)
+
+/** 单帧解析：坏帧直接丢弃，不阻断后续事件（与软件页 SSE 同口径）。 */
+function parseEv<T>(raw: unknown): T | null {
+  if (typeof raw !== 'string') return null
+  try { return JSON.parse(raw) as T } catch { return null }
+}
+
+function startTracking(id: number) {
+  closeTracking()
+  taskId.value = id
+  taskState.value = 'queued'
+  taskPct.value = 0
+  taskMsg.value = '任务已提交，等待执行'
+  taskLogs.value = []
+  tracking.value = true
+  if (typeof EventSource !== 'undefined') {
+    const source = new EventSource(API.events.tasks())
+    es = source
+    source.addEventListener('progress', (ev: Event) => {
+      const d = parseEv<{ id: number; percent: number; message: string | null }>((ev as MessageEvent).data)
+      if (!d || d.id !== id) return
+      taskPct.value = d.percent
+      if (d.message) taskMsg.value = d.message
+    })
+    source.addEventListener('log', (ev: Event) => {
+      const d = parseEv<{ id: number; line: string }>((ev as MessageEvent).data)
+      if (d && d.id === id) taskLogs.value.push(d.line)
+    })
+    source.addEventListener('finished', (ev: Event) => {
+      const d = parseEv<{ id: number; state: string }>((ev as MessageEvent).data)
+      if (d && d.id === id) void finishTracking(d.state)
+    })
+    source.onerror = () => { /* EventSource 自带重连；终态另有轮询兜底 */ }
+  }
+  pollTimer = setInterval(() => void pollTask(id), 4000)
+}
+
+/** SSE 断线 / 丢事件时的终态兜底。 */
+async function pollTask(id: number) {
+  if (!tracking.value) return
+  try {
+    const t = await api.get<{ state: string; progress: number }>(API.tasks.get(id))
+    if (taskId.value !== id || !tracking.value) return
+    taskPct.value = t.progress ?? taskPct.value
+    if (t.state !== 'queued' && t.state !== 'running') await finishTracking(t.state)
+  } catch {
+    // 没有任务查看权限时不每 4 秒刷一次 403：停轮询并给一条可执行的提示。
+    if (tracking.value) {
+      taskMsg.value = '任务进度暂不可读，请稍后点刷新查看公网访问状态'
+      closeTracking()
+    }
+  }
+}
+
+async function finishTracking(state: string) {
+  if (!tracking.value) return
+  taskState.value = state
+  closeTracking()
+  if (state === 'ok') {
+    outputTitle.value = `已在 ${domain.value.trim()} 开启公网访问（可信证书已生效）`
+    output.value = taskLogs.value.join('\n') || '反代、CA 证书签发与自动续期登记均已完成。'
+    toast('公网访问已开启，可信证书已生效')
+  } else {
+    outputTitle.value = '自动申请证书未完成'
+    output.value = taskLogs.value.join('\n')
+      || `任务状态：${state}。反向代理可能已安装但仍使用临时自签证书，请到任务中心查看失败原因后重试。`
+    error.value = ''
+  }
+  await load()
+}
+
+/** 跟踪中的任务没结束前不许再点「开启」，避免同一个副作用跑两遍。 */
+const formDisabled = computed(() => busy.value || tracking.value || !canManage.value)
 
 async function doApply() {
   confirmApply.value = false
@@ -131,12 +260,24 @@ async function doApply() {
     domain: want,
     allow: parsedAllow(),
     self_signed: tlsMode.value === 'self_signed',
-    fullchain: tlsMode.value === 'custom' ? fullchain.value.trim() : null,
-    key: tlsMode.value === 'custom' ? key.value.trim() : null,
+    fullchain: tlsMode.value === 'custom' && !certId.value ? fullchain.value.trim() : null,
+    key: tlsMode.value === 'custom' && !certId.value ? key.value.trim() : null,
     no_firewall: noFirewall.value,
+    // 五档显式下发：后端拒绝「一档都不给」，不再让脚本默认值替用户做决定。
+    no_tls: tlsMode.value === 'none',
+    acme: tlsMode.value === 'acme',
+    email: tlsMode.value === 'acme' ? acmeEmail.value.trim() : null,
+    cert_id: tlsMode.value === 'custom' && certId.value ? certId.value : null,
   }
   try {
     const r = await api.post<ExposeApplyResp>(API.system.expose.apply(), body)
+    if (r.task_id) {
+      // 异步档：不 toast 成功、不 load 状态，等任务终态再说（否则就是假成功）。
+      outputTitle.value = '正在开启公网访问并申请证书'
+      output.value = ''
+      startTracking(r.task_id)
+      return
+    }
     // 兜底：响应体缺 `domain`（字段改名 / 降级响应）时回落到用户填的值，
     // 否则标题会渲染成「已在 undefined 开启公网访问」。
     // 与紧邻的 `r.output ?? ''` 同口径——同一函数内不该一处兜一处不兜。
@@ -228,7 +369,7 @@ onMounted(load)
         <RiskBanner level="warn" title="撤销前请确认你还有别的入口"
           text="撤销会移除本页写入的配置。如果你此刻正是通过这个公网域名操作面板，撤销后当前页面会失效，请先准备好 SSH 隧道或本机访问。" />
         <div class="row">
-          <button class="btn-ghost danger" :disabled="busy || !canManage"
+          <button class="btn-ghost danger" :disabled="formDisabled"
             :title="canManage ? '' : '无 system.manage 权限'"
             @click="confirmRemove = true">撤销公网访问</button>
         </div>
@@ -261,18 +402,43 @@ onMounted(load)
           </label>
 
           <div class="field">
-            <span class="lbl">HTTPS</span>
+            <span class="lbl">HTTPS<HintTip wide label="HTTPS 方式说明">
+              <p><b>自动申请证书</b>一次完成反代安装、CA 证书签发与续期登记，不必先建站点再到证书页申请。</p>
+              <p>自签证书浏览器会告警；「不启用」是真·明文 HTTP，仅限可信网络。</p>
+            </HintTip></span>
             <div class="radios">
+              <label class="radio"><input v-model="tlsMode" type="radio" value="acme" :disabled="!canAcme" /> 自动申请证书（推荐）</label>
               <label class="radio"><input v-model="tlsMode" type="radio" value="none" /> 不启用</label>
               <label class="radio"><input v-model="tlsMode" type="radio" value="self_signed" /> 自签证书</label>
               <label class="radio"><input v-model="tlsMode" type="radio" value="custom" /> 用已有证书</label>
             </div>
-            <span v-if="tlsMode === 'self_signed'" class="hint warn-hint">
+            <span v-if="!canAcme" class="hint warn-hint">当前环境未安装 certbot，自动申请证书不可用。</span>
+            <span v-else-if="tlsMode === 'self_signed'" class="hint warn-hint">
               自签证书没有可信第三方背书，浏览器会显示"非私密连接"。仅适合临时或内网自用。
             </span>
           </div>
 
+          <template v-if="tlsMode === 'acme'">
+            <label class="field" :class="{ 'has-err': !!fieldErrors.email }">
+              <span class="lbl">证书通知邮箱 <em>必填</em><HintTip
+                text="CA 用它发送证书到期与找回通知。"
+                label="证书通知邮箱说明" /></span>
+              <input v-model="acmeEmail" type="email" placeholder="admin@example.com" autocomplete="off" />
+              <span v-if="fieldErrors.email" class="field-err" role="alert">{{ fieldErrors.email }}</span>
+            </label>
+          </template>
+
           <template v-if="tlsMode === 'custom'">
+            <label class="field">
+              <span class="lbl">从证书列表选择<HintTip
+                text="选中后由面板按证书记录定位证书链与私钥；列表读不到或证书在别处时，仍可下方手填路径。"
+                label="从证书列表选择说明" /></span>
+              <select v-model.number="certId">
+                <option :value="0">不选择（下方手填路径）</option>
+                <option v-for="c in certs" :key="c.id" :value="c.id">{{ c.domain }} · {{ c.issuer || '未知签发者' }}</option>
+              </select>
+              <span v-if="certListError" class="hint warn-hint">证书列表读取失败，可继续手填路径。</span>
+            </label>
             <label class="field" :class="{ 'has-err': !!fieldErrors.cert }">
               <span class="lbl">证书链路径 <em>与私钥成对</em></span>
               <input v-model="fullchain" placeholder="/etc/ssl/certs/panel.fullchain.pem" class="mono" />
@@ -295,13 +461,27 @@ onMounted(load)
         </div>
 
         <div class="row">
-          <button class="btn-primary" :disabled="busy || !canManage"
+          <button class="btn-primary" :disabled="formDisabled"
             :title="canManage ? '' : '无 system.manage 权限'"
             @click="prepareApply">开启公网访问</button>
         </div>
       </section>
 
       <p v-else-if="busy" class="tip">读取状态中…</p>
+
+      <!-- 异步任务进度：自动申请证书可能跑几十秒，不能让页面看起来「点了没反应」 -->
+      <section v-if="taskId" class="card">
+        <div class="sec-head"><Icon name="file" :size="16" /> 任务进度</div>
+        <div class="progress-line">
+          <span class="badge" :class="taskState === 'ok' ? 'badge-ok' : taskState === 'failed' ? 'badge-danger' : 'badge-warn'">
+            {{ taskMsg || taskState }}
+          </span>
+          <span class="spacer" />
+          <span class="pct">{{ taskPct }}%</span>
+        </div>
+        <div class="progress-track"><div class="progress-fill" :style="{ width: taskPct + '%' }" /></div>
+        <pre v-if="taskLogs.length" class="output">{{ taskLogs.join('\n') }}</pre>
+      </section>
 
       <!-- 脚本输出：成功给个"它做了什么"的交代，失败给唯一的排查线索 -->
       <section v-if="output" class="card">
@@ -343,4 +523,8 @@ textarea { font-family: var(--mono); resize: vertical; }
   font-family: var(--mono); font-size: var(--fs-12); line-height: 1.6;
   color: var(--c-text); white-space: pre-wrap; word-break: break-word;
 }
+.progress-line { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.pct { font-family: var(--mono); font-size: var(--fs-12); color: var(--c-text-dim); }
+.progress-track { height: 6px; border-radius: 999px; background: var(--c-surface-2); overflow: hidden; }
+.progress-fill { height: 100%; background: var(--c-primary); transition: width .3s ease; }
 </style>

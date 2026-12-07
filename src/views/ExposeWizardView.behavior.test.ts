@@ -40,11 +40,23 @@ function status(over: Partial<ExposeStatus> = {}): ExposeStatus {
 }
 
 /** 只登记 status；写端点由各用例按需补。 */
+const CERT_ROWS = [{
+  id: 7, domain: 'panel.example.com', issuer: 'ACME (certbot)',
+  not_after: null, days_left: null, auto_renew: true, source: 'acme',
+}]
+
 function routesFor(s: ExposeStatus = status()): Record<string, FakeRoute> {
-  return { [API.system.expose.status()]: s }
+  return {
+    [API.system.expose.status()]: s,
+    // 切到 custom 档时组件会懒加载证书列表；登记成一贯可用的空/非空数据，
+    // 免得「未登记请求悄悄返回空」把下拉分支变成恒绿。
+    [API.certs.list()]: CERT_ROWS,
+  }
 }
 
 const APPLY_OK = { domain: 'panel.example.com', output: 'STEP1 nginx ok\nSTEP2 firewall ok' }
+/** 自动申请证书档：后端提交异步任务，响应不再带脚本 stdout。 */
+const APPLY_TASK_OK = { domain: 'panel.example.com', output: '', mode: 'task', task_id: 42 }
 const REMOVE_OK = { output: 'removed /etc/nginx/conf.d/forkpanel-public-access.conf' }
 const APPLY_ERR = 'expose-public.sh: nginx 配置校验失败（第 3 行）'
 const REMOVE_ERR = '撤销失败：nginx 反代配置不存在'
@@ -83,6 +95,9 @@ function applyForm(mounted: Mounted) {
   if (!domain || !allow) throw new Error('未暴露态表单里找不到域名 / 网段输入框')
   setNative(domain, 'panel.example.com')
   setNative(allow, '203.0.113.10\n198.51.100.0/24')
+  // 默认「自动申请证书」档需要邮箱；非 acme 档该输入框不渲染，找不到就跳过。
+  const email = mounted.host.querySelector<HTMLInputElement>('input[placeholder="admin@example.com"]')
+  if (email) setNative(email, 'admin@example.com')
 }
 
 function chooseTls(mounted: Mounted, value: string) {
@@ -125,6 +140,8 @@ describe('二次确认：按钮只开确认框，确认才提交', () => {
   it('不启用 HTTPS：摘要写 http:// 并给出明文风险提示', async () => {
     m = await mountView({ component: ExposeWizardView, routes: routesFor() })
     applyForm(m)
+    chooseTls(m, 'none')
+    await m.flush()
     button(m, '开启公网访问').click()
     await m.flush()
 
@@ -174,6 +191,7 @@ describe('二次确认：按钮只开确认框，确认才提交', () => {
     await m.flush()
 
     expect(m.fake.count(API.system.expose.apply(), 'POST')).toBe(1)
+    // 五档显式下发：后端会拒绝「一档都不给」，不再让脚本默认值替用户做决定。
     expect(m.fake.lastBody(API.system.expose.apply(), 'POST')).toEqual({
       domain: 'panel.example.com',
       allow: ['203.0.113.10', '198.51.100.0/24'],
@@ -181,6 +199,10 @@ describe('二次确认：按钮只开确认框，确认才提交', () => {
       fullchain: null,
       key: null,
       no_firewall: false,
+      no_tls: false,
+      acme: true,
+      email: 'admin@example.com',
+      cert_id: null,
     })
     expect(outputPre(m).textContent).toContain('STEP1 nginx ok')
     expect(m.host.textContent).toContain('已在 panel.example.com 开启公网访问')
@@ -346,6 +368,121 @@ describe('证书成对（只给一个会静默回退成自签）', () => {
       fullchain: '/etc/ssl/certs/panel.fullchain.pem',
       key: '/etc/ssl/private/panel.key',
       self_signed: false,
+    })
+  })
+})
+
+
+// ── 6. 一次开启全自动（异步任务） ──
+
+describe('自动申请证书：一次点开启，进度可见且不假报成功', () => {
+  it('默认档就是自动申请证书，摘要写 https:// 并点明一次完成', async () => {
+    m = await mountView({ component: ExposeWizardView, routes: routesFor() })
+    const radio = m.host.querySelector<HTMLInputElement>('input[type="radio"][value="acme"]')
+    expect(radio?.checked, '安全页默认必须是可信 HTTPS，不能默认明文').toBe(true)
+    applyForm(m)
+    button(m, '开启公网访问').click()
+    await m.flush()
+
+    const detail = dialog('确认开启公网访问')!.querySelector('.modal-lead')?.textContent ?? ''
+    expect(detail).toContain('https://panel.example.com')
+    expect(detail).toContain('自动申请 CA 可信证书')
+    expect(detail).toContain('一次完成反代安装、CA 证书签发与自动续期登记')
+    expect(detail).not.toContain('http://')
+  })
+
+  it('邮箱为空 → 拦下，不发 apply，也不打开确认框', async () => {
+    m = await mountView({ component: ExposeWizardView, routes: routesFor() })
+    const domain = m.host.querySelector<HTMLInputElement>('input[placeholder="panel.example.com"]')
+    const allow = m.host.querySelector<HTMLTextAreaElement>('textarea')
+    if (!domain || !allow) throw new Error('夹具失效：找不到域名/网段输入框')
+    setNative(domain, 'panel.example.com')
+    setNative(allow, '203.0.113.10')
+    button(m, '开启公网访问').click()
+    await m.flush()
+
+    expect(m.host.querySelector('.field-err')?.textContent).toContain('请填写邮箱')
+    expect(m.fake.count(API.system.expose.apply(), 'POST')).toBe(0)
+    expect(dialog('确认开启公网访问')).toBeNull()
+  })
+
+  it('返回 task_id → 显示任务进度，不 toast 成功、不重拉状态', async () => {
+    m = await mountView({
+      component: ExposeWizardView,
+      routes: { ...routesFor(), [API.system.expose.apply()]: APPLY_TASK_OK },
+    })
+    applyForm(m)
+    button(m, '开启公网访问').click()
+    await m.flush()
+    confirmButton(dialog('确认开启公网访问')!).click()
+    await m.flush()
+
+    expect(m.fake.count(API.system.expose.apply(), 'POST')).toBe(1)
+    expect(m.host.textContent).toContain('任务进度')
+    expect(m.host.textContent).toContain('任务已提交，等待执行')
+    expect(m.host.textContent, '异步档不许假报成功').not.toContain('已在 panel.example.com 开启公网访问')
+    // 异步档提交后不 load()：mount 时那一次 status 之外不该有第二次。
+    expect(m.fake.count(API.system.expose.status(), 'GET')).toBe(1)
+    expect(button(m, '开启公网访问').disabled, '任务没结束前不许重复提交').toBe(true)
+  })
+
+  it('能力位无 certbot → acme 单选项置灰，默认回退到自签而非明文', async () => {
+    m = await mountView({
+      component: ExposeWizardView,
+      routes: routesFor(),
+      caps: capsAllOk({ [CAP.SSL_ACME]: { supported: false, reason: 'certbot_missing' } }),
+    })
+    const acme = m.host.querySelector<HTMLInputElement>('input[type="radio"][value="acme"]')
+    expect(acme?.disabled).toBe(true)
+    const self = m.host.querySelector<HTMLInputElement>('input[type="radio"][value="self_signed"]')
+    expect(self?.checked, '回退必须仍是加密档').toBe(true)
+    expect(m.host.querySelector<HTMLInputElement>('input[type="radio"][value="none"]')?.checked).toBe(false)
+  })
+})
+
+// ── 7. 「一并修」：无 TLS 假控制 / 证书列表选择 ──
+
+describe('一并修：档位与真实行为一致', () => {
+  it('不启用 HTTPS → 请求体真的带 no_tls:true（不是只改了摘要文案）', async () => {
+    m = await mountView({
+      component: ExposeWizardView,
+      routes: { ...routesFor(), [API.system.expose.apply()]: APPLY_OK },
+    })
+    applyForm(m)
+    chooseTls(m, 'none')
+    await m.flush()
+    button(m, '开启公网访问').click()
+    await m.flush()
+    confirmButton(dialog('确认开启公网访问')!).click()
+    await m.flush()
+
+    expect(m.fake.lastBody(API.system.expose.apply(), 'POST')).toMatchObject({
+      no_tls: true, acme: false, self_signed: false, fullchain: null, key: null,
+    })
+  })
+
+  it('从证书列表选中 → 请求体带 cert_id，不再要求手填绝对路径', async () => {
+    m = await mountView({
+      component: ExposeWizardView,
+      routes: { ...routesFor(), [API.system.expose.apply()]: APPLY_OK },
+    })
+    chooseTls(m, 'custom')
+    await m.flush()
+    const sel = m.host.querySelector<HTMLSelectElement>('select')
+    if (!sel) throw new Error('custom 档没有证书列表下拉')
+    expect(sel.textContent).toContain('panel.example.com')
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')?.set?.call(sel, '7')
+    sel.dispatchEvent(new Event('change', { bubbles: true }))
+    await m.flush()
+    applyForm(m)
+    button(m, '开启公网访问').click()
+    await m.flush()
+    expect(dialog('确认开启公网访问'), '选了证书就不必手填路径').not.toBeNull()
+    confirmButton(dialog('确认开启公网访问')!).click()
+    await m.flush()
+
+    expect(m.fake.lastBody(API.system.expose.apply(), 'POST')).toMatchObject({
+      cert_id: 7, fullchain: null, key: null, acme: false, no_tls: false,
     })
   })
 })

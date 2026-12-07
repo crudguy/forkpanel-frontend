@@ -80,7 +80,9 @@ export interface ExposeStatus {
  *
  * 校验规则**不在此复制**（同约束放两处必漂移）：域名与 CIDR 的合法性由后端
  * `panel_core::expose` 判定并回中文原因，前端只做「空值就先别提交」这类即时提示。
- * ⚠️ fullchain / key 必须成对，且优先于 self_signed（脚本侧语义）。 */
+ * ⚠️ 五种 HTTPS 档位**互斥且必须显式选一档**：后端 `tls_choice()` 是唯一判定点，
+ *   一档都不给会 400（旧版脚本会静默回退自签，前端摘要却写 http://，属假控制）。
+ *   fullchain / key 必须成对；cert_id 由后端反查落盘路径，前端不接触 /etc 绝对路径。 */
 export interface ExposeApplyReq {
   /** 对外域名，如 panel.example.com（至少两级，顶级域不含数字） */
   domain: string
@@ -94,13 +96,25 @@ export interface ExposeApplyReq {
   key?: string | null
   /** true = 不自动放行防火墙端口 */
   no_firewall?: boolean
+  /** true = 真正的明文 HTTP 反代（脚本 --no-tls：不生成证书、不监听 443） */
+  no_tls?: boolean
+  /** true = 一次开启全自动：装反代 → 申请 CA 证书 → 切换 → 登记续期（异步任务） */
+  acme?: boolean
+  /** acme=true 时的 ACME 账户邮箱 */
+  email?: string | null
+  /** 从「证书」列表选中的证书 id；后端从 ssl_certs 反查磁盘路径 */
+  cert_id?: number | null
 }
 
 export interface ExposeApplyResp {
   /** 已生效的域名 */
   domain: string
-  /** 脚本 stdout（逐步结果，原样展示给用户——那是失败时唯一的信息来源） */
+  /** 脚本 stdout（同步档的逐步结果，原样展示——失败时是唯一的信息来源） */
   output: string
+  /** sync = 本次请求已跑完；task = 后端提交了异步任务，按 task_id 追进度 */
+  mode?: 'sync' | 'task'
+  /** mode=task 时的任务 id（GET /tasks/{id} + SSE /events/tasks） */
+  task_id?: number | null
 }
 
 export interface ExposeRemoveResp {
