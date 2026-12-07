@@ -100,6 +100,9 @@ export const UI_GUARDS = [
   'check-app-modal-nav.mjs',
   // 2026-11-13 全局兜底：main.ts 必须真挂 unhandledrejection / error（只写模块不算接线）
   'check-global-errors.mjs',
+  // 2026-12-07 终端 CSP nonce：strict style-src 会拦 xterm 动态样式（没光标/没颜色），
+  // 前后端 + 两个终端组件必须整条接通，缺一处功能就没了而 tsc/build/单测全绿
+  'check-terminal-nonce.mjs',
 ]
 
 let failed = 0

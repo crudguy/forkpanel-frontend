@@ -32,7 +32,7 @@ import {
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import '@xterm/xterm/css/xterm.css'
-import { XTERM_FONT_FAMILY, termTheme, wsUrlFor } from '@/composables/terminalTheme'
+import { XTERM_FONT_FAMILY, termTheme, wsUrlFor, xtermDocument } from '@/composables/terminalTheme'
 import { useAuthStore } from '@/stores/auth'
 import { CAP } from '@/api/types'
 import EmptyState from '@/components/EmptyState.vue'
@@ -136,6 +136,8 @@ function ensureTerm(id: string): TermSession | null {
     fontSize: 13,
     cursorBlink: true,
     theme: termTheme(),
+    // 严格 CSP 下 xterm 动态注入的 <style> 需带本次 nonce，否则光标/ANSI 颜色失效。
+    documentOverride: xtermDocument(),
   })
   const fit = new FitAddon()
   term.loadAddon(fit)

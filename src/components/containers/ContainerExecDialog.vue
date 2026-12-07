@@ -25,7 +25,7 @@ import Icon from '@/components/Icon.vue'
 import HintTip from '@/components/HintTip.vue'
 import { useAuthStore } from '@/stores/auth'
 import { API } from '@/api/endpoints'
-import { XTERM_FONT_FAMILY, termTheme, wsUrlFor } from '@/composables/terminalTheme'
+import { XTERM_FONT_FAMILY, termTheme, wsUrlFor, xtermDocument } from '@/composables/terminalTheme'
 import '@xterm/xterm/css/xterm.css'
 
 const props = defineProps<{
@@ -103,6 +103,8 @@ async function boot() {
     fontSize: 13,
     cursorBlink: true,
     theme: termTheme(),
+    // 严格 CSP 下 xterm 动态注入的 <style> 需带本次 nonce，否则光标/ANSI 颜色失效。
+    documentOverride: xtermDocument(),
   })
   const f = new FitAddon()
   t.loadAddon(f)

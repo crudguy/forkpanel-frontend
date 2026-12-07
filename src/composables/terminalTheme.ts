@@ -24,6 +24,58 @@ export function termTheme() {
   }
 }
 
+/**
+ * 本次 HTML 响应的一次性 style nonce（后端 security_headers 注入到 `<html data-csp-nonce>`）。
+ *
+ * 为什么需要：终端 CSP 是 `style-src 'self'`（无 unsafe-inline），而 xterm 5.x 的 DOM
+ * renderer 靠 `document.createElement('style')` 动态注入光标 / ANSI 颜色 / 字体样式，
+ * 无 nonce 会被浏览器整块拒绝（实测 style 元素 `sheet === null`），表现为终端
+ * 「没光标、没颜色」。后端逐响应下发 nonce，这里读出来给 xterm 的 style 元素挂上。
+ * 读不到（dev vite 直连 / 老页面）时返回空串——此时不挂 nonce，行为与修复前一致，
+ * 不会把无效 nonce 写进元素反而触发 CSP 报错。
+ */
+export function styleNonce(): string {
+  if (typeof document === 'undefined') return ''
+  return document.documentElement.getAttribute('data-csp-nonce') ?? ''
+}
+
+/**
+ * 给 xterm 用的 Document 代理：拦截 `createElement('style')`，把本次 nonce 挂上去。
+ *
+ * 为什么用 documentOverride 而不是改 xterm：xterm 5.5 无 nonce 选项（源码零命中），
+ * 但它支持 `documentOverride`，且 Terminal.ts 用 `instanceof Document` 校验——Proxy
+ * 包装真实 document 能通过校验，createElement 用 Reflect.apply 以真实 document 为
+ * this 调用，避免原生方法对 Proxy 接收者报错。其余 DOM 操作全部透传，行为不变。
+ */
+export function xtermDocument(): Document {
+  if (typeof document === 'undefined') return document
+  const nonce = styleNonce()
+  if (!nonce) return document                 // 无 nonce：直接用真 document，零副作用
+  // 关键：原生 DOM 方法被 Proxy 作为 this 调用会抛 Illegal invocation（xterm.open
+  // 里就踩到了 createDocumentFragment 等）。故所有函数属性都以真实 document 为 this
+  // 包装一层，只有 createElement 需要额外给 style 挂 nonce。
+  const cache = new Map<PropertyKey, unknown>()
+  return new Proxy(document, {
+    get(target, prop) {
+      if (prop === 'createElement') {
+        return (...args: Parameters<Document['createElement']>) => {
+          const el = Reflect.apply(target.createElement, target, args)
+          if (String(args[0]).toLowerCase() === 'style') el.setAttribute('nonce', nonce)
+          return el
+        }
+      }
+      const value = Reflect.get(target, prop)
+      if (typeof value !== 'function') return value
+      // 函数以真实 document 为 this，保证原生方法不报 Illegal invocation；缓存避免
+      // 每次读取都新建函数（xterm 会对某些方法做引用比较）。
+      if (!cache.has(prop)) {
+        cache.set(prop, (...args: unknown[]) => Reflect.apply(value, target, args))
+      }
+      return cache.get(prop)
+    },
+  })
+}
+
 /** 同源 WebSocket 地址：dev 经 Vite 的 `/api` 代理，prod 同主机直连。 */
 export function wsUrlFor(path: string): string {
   const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
