@@ -64,6 +64,15 @@ describe('errorText', () => {
     expect(errorText(new ApiError(70010, 500, 'nft error'))).toBe('防火墙操作失败')
   })
 
+  it('5xxxx/6xxxx/7xxxx 中文原因必须透出，不能压成「文件操作失败」', () => {
+    // SSH 改端口写 drop-in 失败时后端 50002 的 message 是具体中文原因；
+    // 压成大类等于把「Permission denied / 磁盘满 / 目录不存在」全部藏掉。
+    const io = '写入失败，原配置未改动（备份 /etc/ssh/sshd_config.d/00-panel-port.conf.panel.bak-1）：Permission denied'
+    expect(errorText(new ApiError(50002, 500, io))).toBe(io)
+    expect(errorText(new ApiError(60002, 500, '数据库连接已耗尽'))).toBe('数据库连接已耗尽')
+    expect(errorText(new ApiError(70003, 500, 'nft 规则语法错误'))).toBe('nft 规则语法错误')
+  })
+
   it('未知码：后端 message 含中文则透出，纯英文则兜底', () => {
     expect(errorText(new ApiError(99999, 500, '磁盘空间不足'))).toBe('磁盘空间不足')
     expect(errorText(new ApiError(99999, 500, 'internal server error'))).toBe('请求失败，请稍后重试')

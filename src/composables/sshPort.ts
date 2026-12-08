@@ -27,6 +27,10 @@ export interface SshPortChange {
   validated: boolean
   listening_ports: number[]
   next_steps: string[]
+  /** 面板是否已自动放行新端口；能力位不足时为 false，手工放行仍留在 next_steps */
+  auto_allowed: boolean
+  /** 面板是否已重载 sshd 让新端口真正监听 */
+  reloaded: boolean
 }
 
 /**
@@ -72,7 +76,10 @@ export function portSummary(s: SshPortState | null): string {
 
 /** 改动前的风险提示：必须让用户知道改错端口的后果。 */
 export function riskNotice(): string {
-  return '改 SSH 端口会让当前连接断开，且新端口必须先放行防火墙才能连上。'
+  // 不再说"必须自己先去放行"：能力位齐备时面板会自动放行 + 重载，
+  // 只有能力不足才退回手工。既不能吓唬用户，也不能承诺一定会自动化。
+  return '改 SSH 端口会让当前连接断开。面板会在防火墙与服务管理能力可用时'
+    + '自动放行新端口并重载 SSH；能力不足时需你手工放行并重启。'
     + '建议保留旧端口作为回退通道，确认新端口可登录后再收敛。'
 }
 
@@ -88,12 +95,18 @@ export function canSubmit(raw: string, current: number | null, confirmWord: stri
  * 结果提示文案（toast 用）。
  *
  * `next_steps` 非空时**必须**把它们带出来——只回一句「已修改」然后让用户
- * 自己想起来要放行防火墙，就是把人往锁在门外的路上推。
+ * 自己想起来要确认新端口，就是把人往锁在门外的路上推。
+ * `auto_allowed` / `reloaded` 是面板**已经做完**的事，不能混进「还需：」，
+ * 否则用户会看到「还需：面板已自动放行…」这种自相矛盾的提示。
  */
 export function changeMessage(r: SshPortChange): string {
   if (!r.changed) return `已是端口 ${r.effective}，未做改动`
   const head = `已改为 ${r.effective} 端口`
   const backup = r.backup ? `，原配置备份 ${r.backup}` : ''
-  if (r.next_steps.length === 0) return head + backup
-  return `${head}${backup}。还需：${r.next_steps.join('；')}`
+  const done: string[] = []
+  if (r.auto_allowed) done.push(`面板已自动放行 TCP ${r.effective}`)
+  if (r.reloaded) done.push('已重载 SSH 服务')
+  const doneText = done.length ? `；${done.join('，')}` : ''
+  if (r.next_steps.length === 0) return head + backup + doneText
+  return `${head}${backup}${doneText}。还需：${r.next_steps.join('；')}`
 }

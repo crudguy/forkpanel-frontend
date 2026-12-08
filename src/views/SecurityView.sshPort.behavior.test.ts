@@ -184,6 +184,7 @@ describe('SecurityView · SSH 端口分区', () => {
       return {
         changed: true, effective: 2222, target_file: '/etc/ssh/sshd_config.d/00-panel-port.conf',
         backup: '/x.bak', validated: true, listening_ports: [2222, 22], next_steps: [],
+        auto_allowed: false, reloaded: false,
       }
     })
     const sec = portSection(h.host)

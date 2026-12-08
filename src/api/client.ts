@@ -267,9 +267,14 @@ export function errorText(e: unknown): string {
     case 50001: return '路径超出允许范围'
     case 80003: return '操作超时'
     default:
-      if (seg === 5) return '文件操作失败'
-      if (seg === 6) return '数据库操作失败'
-      if (seg === 7) return '防火墙操作失败'
+      // 5xxx/6xxx/7xxx 的后端 message 常是**面向用户的中文**（如 SSH 改端口
+      // 写 drop-in 失败："写入失败，原配置未改动（备份 …）：Permission denied"）。
+      // 一律压成「文件操作失败」等于把唯一的原因藏掉——用户反复重试也不知道
+      // 是权限、磁盘还是路径问题。与 10005 / 10001 同一纪律：中文透出，英文回落。
+      if (seg === 5 || seg === 6 || seg === 7) {
+        return /[\u4e00-\u9fff]/.test(e.message) ? e.message
+          : seg === 5 ? '文件操作失败' : seg === 6 ? '数据库操作失败' : '防火墙操作失败'
+      }
       // 10001 = 参数校验失败。后端在 `detail.reason` 里写的是**给人看的中文原因**
       // （"尚未配置 API Endpoint，无法测试"、"未知步骤 id `nope`"…），此前一律丢掉
       // 换成一句通用「提交内容有误」——用户知道错了，却不知道错在哪，只能反复试。

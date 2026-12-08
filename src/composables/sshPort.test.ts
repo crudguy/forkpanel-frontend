@@ -16,7 +16,8 @@ function change(over: Partial<SshPortChange> = {}): SshPortChange {
   return {
     changed: true, effective: 2222, target_file: '/etc/ssh/sshd_config.d/00-panel-port.conf',
     backup: '/etc/ssh/sshd_config.d/00-panel-port.conf.panel.bak-1',
-    validated: true, listening_ports: [22, 2222], next_steps: [], ...over,
+    validated: true, listening_ports: [22, 2222], next_steps: [],
+    auto_allowed: false, reloaded: false, ...over,
   }
 }
 
@@ -103,11 +104,14 @@ describe('portSummary', () => {
 })
 
 describe('riskNotice', () => {
-  it('必须说清两件事：连接会断、防火墙要放行', () => {
+  it('必须说清三件事：连接会断、面板会尝试自动放行、回退通道', () => {
     const s = riskNotice()
     expect(s).toContain('断开')
+    expect(s).toContain('自动放行')
+    expect(s).toContain('能力不足')
     expect(s).toContain('防火墙')
     expect(s).toContain('回退')
+    expect(s).not.toContain('必须先放行防火墙'), '能力齐备时面板会自动做，不能再说成用户必须手工做'
   })
 })
 
@@ -150,5 +154,32 @@ describe('changeMessage', () => {
     const m = changeMessage(change({ backup: null, next_steps: [] }))
     expect(m).not.toContain('null')
     expect(m).toContain('2222')
+  })
+
+  it('面板自动放行/重载是既成事实，绝不能塞进「还需：」', () => {
+    const m = changeMessage(change({
+      auto_allowed: true, reloaded: true,
+      next_steps: ['用新端口 2222 登录确认能连上'],
+    }))
+    expect(m).toContain('面板已自动放行 TCP 2222')
+    expect(m).toContain('已重载 SSH 服务')
+    expect(m).toContain('还需：用新端口 2222 登录确认能连上')
+    expect(m).not.toContain('还需：面板'), '把已完成的事说成待办是最容易被用户吐槽的文案 bug'
+  })
+
+  it('能力不足时字段为 false，手工放行仍须出现在待办里', () => {
+    const m = changeMessage(change({
+      auto_allowed: false, reloaded: false,
+      next_steps: ['防火墙/安全组放行 TCP 2222（未放行则新端口连不上）', '重启 SSH 服务'],
+    }))
+    expect(m).toContain('还需：防火墙/安全组放行 TCP 2222')
+    expect(m).toContain('重启 SSH 服务')
+    expect(m).not.toContain('面板已自动放行')
+  })
+
+  it('自动完成但没有额外待办时也要说明面板做了什么', () => {
+    const m = changeMessage(change({ auto_allowed: true, reloaded: true, next_steps: [] }))
+    expect(m).toContain('面板已自动放行')
+    expect(m).not.toContain('还需')
   })
 })
