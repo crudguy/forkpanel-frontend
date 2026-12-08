@@ -56,7 +56,7 @@ describe('容器 Tab：空环境里也必须看得到边界引导', () => {
         .toBeGreaterThan(0)
       const text = banners.map((b) => b.textContent ?? '').join('\n')
       expect(text, `banner 文案须点明「${c.keyword}」`).toContain(c.keyword)
-      expect(text, '只说"不行"没用，须给出可执行下一步').toMatch(/docker CLI|终端|管理模式/)
+      expect(text, '只说"不行"没用，须给出可执行下一步').toMatch(/docker CLI|终端|system\.manage/)
       m.fake.assertClean()
     })
   }

@@ -155,7 +155,7 @@ async function boot() {
       // 升级被拒（403/501/503）时浏览器只给 1006，拿不到后端文案：
       // 这里给可操作的方向，而不是一句"连接失败"。
       phase.value = 'closed'
-      errMsg.value = '连接被拒绝：请确认已进入管理模式、面板具备终端能力，且容器正在运行'
+      errMsg.value = '连接被拒绝：请确认具备 system.manage 权限、面板终端能力可用，且容器正在运行'
     }
   }
   ws.onerror = () => { /* 由 onclose 统一提示，避免两处文案打架 */ }

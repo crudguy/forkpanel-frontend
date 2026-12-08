@@ -219,7 +219,7 @@ async function saveRemark(c: Container, v: string) {
 /** 进容器不可用时的原因说明（info 级）：**必须常驻**（RiskBanner）——
  *  空环境里恰恰最需要解释「为什么没有创建入口」，收进气泡就只剩一片空白
  *  （见 boundaryGuidance.behavior.test.ts）。文案单点定义，避免两处写两遍。 */
-const EXEC_NOTE = '进入容器执行命令（docker exec）需要 system.manage 权限与顶栏「管理模式」二次验证；当前账号可在「终端」页用 docker CLI 执行。'
+const EXEC_NOTE = '进入容器执行命令（docker exec）需要 system.manage 权限；当前账号可在「终端」页用 docker CLI 执行。'
 </script>
 
 <template>
@@ -316,7 +316,7 @@ const EXEC_NOTE = '进入容器执行命令（docker exec）需要 system.manage
                 <button class="btn-ghost btn-sm" aria-label="终端"
                   :disabled="!canExec || isActing(c.id) || c.state !== 'running'"
                   :title="!canExec
-                    ? '需要 system.manage 权限与「管理模式」提权'
+                    ? '需要 system.manage 权限'
                     : (c.state !== 'running' ? '容器未运行，先启动再进入' : '进入容器执行命令（docker exec）')"
                   @click="execTarget = c; execOpen = true">
                   <Icon name="terminal" :size="13" /><span class="btn-label">终端</span>

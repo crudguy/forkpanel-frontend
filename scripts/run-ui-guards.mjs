@@ -115,6 +115,10 @@ export const UI_GUARDS = [
   // 一脱离流 host 就塌成 0，left/right:0 把提示压成 32px 竖条（文字逐字换行）。
   // 钉住「host 定宽 + 每条 fit-content 居中」；真实几何由 CDP 探针验证，非本守卫。
   'check-toast-leave-geometry.mjs',
+  // 2026-12-08 二次提权全量拆除：后端已有全局 fail-closed 源码守卫，前端此前
+  // 没有任何防线——重新加个按钮或把 10013 文案抄回来，tsc/build/单测全绿。
+  // 钉住组件已删、端点/事件/错误码/会话字段/用户文案不得回潮。
+  'check-no-elevation-ui.mjs',
 ]
 
 let failed = 0

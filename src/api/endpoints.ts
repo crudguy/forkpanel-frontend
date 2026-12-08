@@ -29,8 +29,6 @@ export const API = {
     mfaEnroll: () => '/api/v1/auth/mfa/enroll',
     mfaVerify: () => '/api/v1/auth/mfa/verify',
     mfaDisable: () => '/api/v1/auth/mfa/disable',
-    /** TOTP 二次提权（管理模式 15 分钟）。仅动态口令；独立限流 5 次/5 分钟。 */
-    elevate: () => '/api/v1/auth/elevate',
   },
 
   system: {
@@ -286,7 +284,7 @@ export const API = {
     stop: (id: string) => `/api/v1/containers/${id}/stop`,
     restart: (id: string) => `/api/v1/containers/${id}/restart`,
     /** 进入容器（`docker exec -i -t`，WebSocket 升级 101）。帧协议同 `/api/v1/terminal`。
-     *  权限口径是 **system.manage + 二次提权**（docker socket 等价宿主 root），
+     *  权限口径只有 **system.manage**（docker socket 等价宿主 root），
      *  不是 container.manage —— 见 openapi 该端点的 description。 */
     exec: (id: string) => `/api/v1/containers/${id}/exec`,
     remove: (id: string, force = false) => `/api/v1/containers/${id}${force ? '?force=true' : ''}`,

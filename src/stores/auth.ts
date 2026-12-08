@@ -14,8 +14,6 @@ export interface Me {
   tier: 'nano' | 'small' | 'standard'
   /** MFA 是否已启用（/auth/me 权威下发；旧后端无此字段 → undefined 按未启用） */
   mfa_enabled?: boolean
-  /** 二次提权到期 Unix 秒；0 / 缺失 = 未提权。纯时效态，不写进角色权限。 */
-  elevated_until?: number
 }
 
 /**
@@ -72,7 +70,7 @@ export const useAuthStore = defineStore('auth', () => {
       const r = await api.get<Me & { capabilities: CapabilityMap }>(API.auth.me())
       me.value = { user: r.user, role: r.role, permissions: r.permissions,
                    allowed_roots: r.allowed_roots, tier: r.tier,
-                   mfa_enabled: r.mfa_enabled, elevated_until: r.elevated_until ?? 0 }
+                   mfa_enabled: r.mfa_enabled }
       capabilities.value = r.capabilities ?? {}
       // platform（distro/kernel/arch/init）由 /system/capabilities 下发，与 capabilities 同源；
       // 一并加载，供概览/设置/导航展示平台信息。缺失非致命（UI 降级为 —）。
@@ -120,14 +118,6 @@ export const useAuthStore = defineStore('auth', () => {
     await loadMe()
   }
 
-  /** TOTP 二次提权。成功后只更新内存里的到期时间——刷新页面靠 /auth/me 重新读，
-   *  进程重启后端归零，前端自然退回未提权，不会把时效态缓存成长期权限。 */
-  async function elevate(code: string) {
-    const r = await api.post<{ elevated_until: number }>(API.auth.elevate(), { code })
-    if (me.value) me.value.elevated_until = r.elevated_until
-    return r.elevated_until
-  }
-
   async function logout() {
     // 必须等后端确认登出成功再清前端状态：请求失败时服务端会话仍然有效，
     // 若先清状态并跳登录页，刷新后又直接进面板——用户以为退了，其实没退。
@@ -157,6 +147,6 @@ export const useAuthStore = defineStore('auth', () => {
 
   return {
     me, capabilities, platform, limits, terminalMax, loading, loggedIn, pollingMode, metricsAvailable, webBackend,
-    supported, backend, can, enabled, whyDisabled, loadMe, loadCapabilities, login, elevate, logout, clearSession,
+    supported, backend, can, enabled, whyDisabled, loadMe, loadCapabilities, login, logout, clearSession,
   }
 })

@@ -262,7 +262,7 @@ defineExpose({ reload: load })
 /* 字段块：字段名在上、控件满宽。本区块在**页面里**（不是弹窗），main.css 的
    `.modal .blk` 打不到它——此前满宽只是 inline 排版碰巧的结果（input 是
    width:100% 的行内块，放不下就换行）。显式定义后间距才可控。
-   与 `.row > label` / ManagementMode 的 .blk 同口径：flex 竖排 + 6px。 */
+   与 `.row > label` / 顶栏控件的 .blk 同口径：flex 竖排 + 6px。 */
 .dc-form .blk {
   display: flex; flex-direction: column; gap: 6px;
   margin: 0 0 12px; font-size: var(--fs-13); color: var(--c-text-dim);

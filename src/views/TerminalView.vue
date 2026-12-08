@@ -158,9 +158,7 @@ function ensureTerm(id: string): TermSession | null {
 function connect(id: string = activeId.value) {
   const tab = tabById(id)
   if (!enabled.value || !tab) return
-  // 终端**不再要求二次提权**（2026-12-03 拍板）：只按 system.manage 权限放行。
-  // 之前这里会拦一下并提示去顶栏「管理模式」，而未绑 MFA 的账号根本无法提权，
-  // 等于把最常用的运维入口锁死在一台手机后面。
+  // 面板不设二次提权机制（2026-12-07 全量拆除）：只按 system.manage 权限放行。
   const s = ensureTerm(id)
   if (!s || s.ws) return          // 已有连接则不重复建（WS 一条 = 一个 PTY = 一个并发名额）
   // 首进 / 新标签在 connect 前先按容器实际尺寸 fit：否则 PTY 以 xterm 默认 80×24
