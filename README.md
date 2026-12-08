@@ -9,6 +9,12 @@
 > [`README.md`](https://github.com/crudguy/forkpanel-backend) 与
 > [`docs/distribution.md`](https://github.com/crudguy/forkpanel-backend/blob/main/docs/distribution.md)。
 
+> **换仓库 / 自建分发**：本仓 CI 按固定路径检出后端仓（`crudguy/forkpanel-backend`），
+> 且 `scripts/check-cross-repo-paths.mjs` 会断言这条配置。迁移到新 GitHub 路径时，
+> 本仓需改 `.github/workflows/ci.yml`、上述守卫断言与下方 README 链接；
+> 后端仓还有安装器/CLI 下载源与签名密钥等改动。**完整清单与发版顺序见后端
+> [`README.md` 的「换仓库 / 自建分发」一节](https://github.com/crudguy/forkpanel-backend#换仓库--自建分发迁移到新-github-组织或-fork)**。
+
 ---
 
 ## 本仓库职责（与后端彻底分离）
