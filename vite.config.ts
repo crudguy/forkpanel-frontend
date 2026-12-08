@@ -1,13 +1,30 @@
-import { defineConfig } from 'vite'
+import { defineConfig, type Plugin } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import { fileURLToPath, URL } from 'node:url'
+
+/**
+ * 生产 HTML 不保留开发说明：index.html 源码里的注释是给维护者看的，
+ * 但 dist/index.html 会被 rust-embed 内嵌进二进制、原样发给浏览器——
+ * 里面写了 CSP/nonce、主题闪烁等内部机制，等于泄露实现细节。
+ * 构建期剥掉；源码注释保留，不影响开发阅读。
+ */
+function stripHtmlComments(): Plugin {
+  return {
+    name: 'strip-html-comments',
+    apply: 'build',
+    transformIndexHtml: {
+      order: 'post',
+      handler: (html) => html.replace(/<!--[\s\S]*?-->/g, ''),
+    },
+  }
+}
 
 // 构建期产物会被 rust-embed 内嵌进二进制，因此：
 //  1. 资源名必须带内容哈希（长期缓存 + ETag 由后端用内容哈希提供）
 //  2. 不做 base 路径改写（面板总是从根路径提供服务）
 //  3. 关闭 sourcemap 产出（单独归档用于排错，不进二进制）
 export default defineConfig({
-  plugins: [vue()],
+  plugins: [vue(), stripHtmlComments()],
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   // 构建产物只保留代码：连 esbuild 默认保留的 `/*! */` / `@license` 法务注释也去掉。
   // 面板的 dist 会被 rust-embed 内嵌进二进制，产物里的注释纯属无谓体积；
