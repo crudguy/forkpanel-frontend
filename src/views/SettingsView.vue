@@ -72,7 +72,7 @@ const supportedCount = computed(() => caps.value.filter(([, c]) => c.supported).
 const report = ref<SettingsReport | null>(null)
 const formError = ref('')
 
-/** 「重启面板」按钮的悬停说明：重启会中断当前连接（saving 归 useLlmSettings 管）。 */
+/** 「重启面板」按钮的悬停说明：重启会中断当前连接。 */
 const restartHint = '重启会中断当前连接；服务恢复后页面自动刷新。'
 
 // ── 面板维护：升级 / 重启 / 公网 IP 核准见 useMaintenance.ts ──
