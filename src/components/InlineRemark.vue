@@ -13,6 +13,7 @@
 import { nextTick, ref, computed } from 'vue'
 import { errorText } from '@/api/client'
 import { toast } from '@/composables/useToast'
+import { withNonce } from '@/composables/terminalTheme'
 import Icon from './Icon.vue'
 import HintTip from './HintTip.vue'
 
@@ -58,12 +59,19 @@ function cancel() {
 }
 
 /** 高度自适应：先归零让 scrollHeight 反映真实内容高度，再撑开（下限 46px≈两行）。
- *  固定 rows=2 的方案在长备注下会出现内部滚动条，只能手动拖拽。 */
+ *  固定 rows=2 的方案在长备注下会出现内部滚动条，只能手动拖拽。
+ *
+ *  ⚠ CSP：严格 `style-src 'self'` 下 JS 属性式改 `el.style.X = Y` 会被拒
+ *    （nonce 只对 <style> 有效，管不到 CSSOM / 属性 style）。改用
+ *    setAttribute('style', ...) 并挂本次 nonce——浏览器按 style-src 的
+ *    nonce 放行。nonce 读不到时（dev vite 直连）withNonce 不做事，行为不变。 */
 function grow() {
   const el = inputEl.value
   if (!el) return
-  el.style.height = 'auto'
-  el.style.height = `${Math.max(el.scrollHeight, 46)}px`
+  withNonce(el).setAttribute('style', `height: auto`)
+  // 必须等浏览器把 height:auto 落到 computed 上，scrollHeight 才反映真实内容高度
+  void el.offsetHeight
+  withNonce(el).setAttribute('style', `height: ${Math.max(el.scrollHeight, 46)}px`)
 }
 
 async function save() {

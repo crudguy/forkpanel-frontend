@@ -32,7 +32,7 @@ import {
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import '@xterm/xterm/css/xterm.css'
-import { XTERM_FONT_FAMILY, termTheme, wsUrlFor, xtermDocument } from '@/composables/terminalTheme'
+import { XTERM_FONT_FAMILY, termTheme, wsUrlFor, xtermDocument, withNonce } from '@/composables/terminalTheme'
 import { useAuthStore } from '@/stores/auth'
 import { CAP } from '@/api/types'
 import EmptyState from '@/components/EmptyState.vue'
@@ -326,8 +326,8 @@ async function copyCommand(c: QuickCommand) {
     // 非安全上下文 / 无剪贴板权限：退回 execCommand；两者都失败也只影响复制这一下
     const ta = document.createElement('textarea')
     ta.value = c.cmd
-    ta.style.position = 'fixed'
-    ta.style.opacity = '0'
+    // CSP：属性式 `ta.style.X = Y` 被 `style-src 'self'` 拒；改 setAttribute 挂 nonce。
+    withNonce(ta).setAttribute('style', 'position: fixed; opacity: 0; pointer-events: none;')
     document.body.appendChild(ta)
     ta.select()
     try { document.execCommand('copy') } catch { /* 剪贴板完全不可用，忽略 */ }

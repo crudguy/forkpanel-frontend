@@ -76,6 +76,30 @@ export function xtermDocument(): Document {
   })
 }
 
+/**
+ * 给动态创建的 <style> / <script> 之外的元素挂 nonce（setAttribute 版）。
+ *
+ * 与 `xtermDocument()` 的区分：
+ * - `xtermDocument()` 只拦截 `document.createElement('style')`（xterm 专用）；
+ * - 本函数是通用工具，任何动态生成的元素（含 textarea、div、span）都可用。
+ *
+ * 用途：严格 CSP 下，JS 动态改 `el.style.X = Y`（属性式内联）会被
+ * `style-src 'self'` 拒绝（nonce 只对 <style> / <link rel=style> 有效，
+ * 管不到 CSSOM 与属性式 style）。想保留 JS 动态改样式，必须改用
+ * `setAttribute('style', ...)` 并把本次 nonce 挂上——浏览器才会按
+ * style-src 的 nonce 放行。
+ *
+ * 读不到 nonce（dev vite 直连 / 老页面）时返回原 element 不做事，行为与
+ * 修复前一致（dev 下 CSP 不拦，发行下必然有 nonce）。
+ *
+ * @returns 同一个 element（便于链式调用）
+ */
+export function withNonce(el: HTMLElement): HTMLElement {
+  const n = styleNonce()
+  if (n) el.setAttribute('nonce', n)
+  return el
+}
+
 /** 同源 WebSocket 地址：dev 经 Vite 的 `/api` 代理，prod 同主机直连。 */
 export function wsUrlFor(path: string): string {
   const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
