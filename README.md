@@ -47,19 +47,19 @@
 | `package.json` · `pnpm-lock.yaml` · `pnpm-workspace.yaml` | 依赖声明 / 锁文件（lockfileVersion 9.0）/ pnpm 10 workspace 与依赖 overrides（安全修补用） |
 | `Makefile` | 门禁单一事实源：`check: test contract build ui size`；CI 复用同一目标 |
 | `src/` | 全部源码（下表） |
-| `scripts/` | 43 个 `.mjs` 检查器：40 个 UI 守卫（`run-ui-guards.mjs` 统一调度）、`size-report.mjs`、`check-no-comments.mjs` 等 |
+| `scripts/` | 49 个 `.mjs` 检查器：45 个 UI 守卫（`run-ui-guards.mjs` 统一调度）、`size-report.mjs`、`check-no-comments.mjs`、`backend-root.mjs`（跨仓路径公共模块）；数量随守卫增加，以目录为准 |
 | `ci/` | `check-contract.sh`（调用路径 ⊆ openapi）、`budgets.json`（体积预算硬线） |
-| `public/` | 静态资源（favicon），构建时拷进 `dist/` |
+| `public/` | 原样拷进 `dist/` 的静态资源：`favicon.svg` 与 `help/` 下的帮助正文 JSON（正文不编进 JS，运行时按需拉取） |
 | `.github/workflows/` · `.gitignore` | CI workflow（check + audit 双 job）、忽略规则 |
 | `README.md` | 本文件 |
 
 | `src/` 子目录 | 用途 |
 |---|---|
-| `main.ts` | 启动 + API 版本协商（与后端 `/api/v1/version` 比对） |
+| `main.ts` | 启动 + API 版本协商（仅生产构建；`/api/v1/version` 与前端 `API_VERSION` 不一致只 `console.warn`，不阻断启动） |
 | `api/openapi.yaml` | ★ 接口契约副本（事实源在后端 `docs/api/openapi.yaml`，两端逐字节一致） |
-| `api/client.ts` · `api/types.ts` | fetch 封装（CSRF / 401 / 错误码）；`CapabilityMap` / `CAP` / `unsupportedReason` / 错误码分段 |
+| `api/client.ts` · `api/endpoints.ts` · `api/types.ts` | fetch 封装（CSRF / 401 / 错误码）；全部端点路径常量；`CapabilityMap` / `CAP` / `unsupportedReason` / 错误码分段 |
 | `router/` | 路由（懒加载、`requiresAuth` 守卫、兼容重定向与 404 兜底） |
-| `stores/` | 仅 `auth.ts`（登录 / 会话 / CSRF）；其余状态归 `composables/` |
+| `stores/` | `auth.ts`（登录 / 会话 / CSRF）与 `notifications.ts`（顶栏铃铛与通知页共用的未读数）；其余状态归 `composables/` |
 | `composables/` | 纯逻辑单一事实源（与 Vue 无关、可单测） |
 | `layouts/` | `MainLayout`（侧栏按能力矩阵渲染） |
 | `components/` | 63 个 `.vue` 共享组件（含 `containers/` 下的 Docker 弹窗） |
@@ -70,11 +70,11 @@
 
 | 路径 | 来源 | 清理注意 |
 |---|---|---|
-| `node_modules/` | `pnpm install --frozen-lockfile` | 可删后重建，本地体积最大（约 195 M） |
+| `node_modules/` | `pnpm install --frozen-lockfile` | 可删后重建，本地体积最大（约 140 M，随依赖增减浮动） |
 | `dist/` | `pnpm build` 产物（带内容哈希） | **不能只删不补**：需按「build → 同步进后端 `web/dist`」补回，`check-embed-fresh.sh` 校验一致 |
 | `coverage/` | `pnpm test:coverage` 覆盖率报告 | 可删后重建 |
 | `.dev-frontend.log` | dev 运行日志 | 可直接清 |
-| `.workbuddy/` | 仓内测试日志与负向对照备份 | 被忽略；清理前确认无在用的对照样本 |
+| `.workbuddy/` | 本地工作区（测试日志、负向对照备份、验收截图），按需创建、不入库 | 被忽略；清理前确认无在用的对照样本 |
 | `_tmp_*` | 包管理器 / 工具临时残留（0 字节） | 未跟踪，勿用 `git add -A` 带进仓库 |
 
 > 全项目「哪些能清 / 哪些不要发 Git」的完整分级见项目级索引 `.workbuddy/docs/README.md`
@@ -84,17 +84,17 @@
 ## 开发
 
 ```bash
-corepack pnpm@10 install --frozen-lockfile   # 本机 pnpm 可能不在 PATH；CI 用 pnpm/action-setup@v4 钉 10
+corepack pnpm@10 install --frozen-lockfile   # 本机 pnpm 可能不在 PATH；CI 用 pnpm/action-setup@v6 的 version: 10 钉
 corepack pnpm@10 dev      # Vite dev server，/api 代理到后端 127.0.0.1:2083
 corepack pnpm@10 build    # vue-tsc + vite build + 产物无注释守卫 → dist/
-corepack pnpm@10 size     # 体积预算：首屏 gzip ≤110 KB / 单 chunk raw ≤350 KB / 全量 gzip 硬线 508 KB
+corepack pnpm@10 size     # 体积预算：首屏 gzip ≤110 KB / 单 chunk raw ≤350 KB / 全量 gzip 硬线 505 KB
 make check                # CI 同款：test contract build ui size
 make audit                # 独立 job：pnpm audit 扫 pnpm-lock.yaml（不加 --ignore / --audit-level）
 ```
 
 ## 页面 / 路由
 
-登录后左侧菜单按 `capabilities` 渲染；下表为主菜单路由 + 3 个独立页与 404 兜底，标题来自 `route.meta.title`。另有若干兼容重定向（如 `/system/expose` → `/expose`、`/system/dirs` → `/dirs`）；完整定义见 `src/router/index.ts`：
+登录后左侧菜单按 `capabilities` 渲染，共 21 项（事实源 `src/composables/navItems.ts`，含「公网访问」「目录与位置」「帮助」）。下表覆盖全部路由：这 21 项、8 个二级 Tab 页（如 `/system/pro`、`/firewall/baseline`、`/services/:unit`）、登录页与通知页，以及 404 兜底；标题来自 `route.meta.title`。另有 8 条兼容重定向（`/system/expose` → `/expose`、`/services` → `/services/software`、`/security` → `/firewall/baseline` 等）；完整定义见 `src/router/index.ts`：
 
 | 路由 | 标题 | 视图组件 |
 |---|---|---|
@@ -130,7 +130,7 @@ make audit                # 独立 job：pnpm audit 扫 pnpm-lock.yaml（不加 
 | `/help` | 帮助 | HelpView |
 | `*`（兜底） | 页面不存在 | NotFoundView |
 
-> 本地验收截图统一放项目根 `.workbuddy/screenshots/`（工作目录，不入库、不随仓库分发）；当前仅 1 张 MFA 二维码截图，属凭据类，勿外传。
+> 本地验收截图统一放项目根 `.workbuddy/screenshots/`（工作目录，不入库、不随仓库分发）；含凭据类画面（如 MFA 二维码）时勿外传。
 
 ## 契约同步规则
 
@@ -140,6 +140,6 @@ make audit                # 独立 job：pnpm audit 扫 pnpm-lock.yaml（不加 
 
 ## 已知约束
 
-- 构建需 Node ≥ 22；pnpm 10 由 corepack 提供（本机 `pnpm` 可能不在 PATH，CI 用 `pnpm/action-setup@v4` 钉版本 10）。提交前跑 `make check`（test + contract + build + ui + size），`make audit` 是独立 job。
+- 构建需 Node ≥ 22（本机 22.22.2 实测可跑；CI 基线是 Node 26）；pnpm 10 由 corepack 提供（本机 `pnpm` 可能不在 PATH，CI 用 `pnpm/action-setup@v6` 的 `version: 10` 钉版本）。提交前跑 `make check`（test + contract + build + ui + size），`make audit` 是独立 job。
 - **构建产物只保留代码**：`vite.config.ts` 设 `esbuild.legalComments:'none'`，`scripts/check-no-comments.mjs` 在 build 末尾复核——dist 的 js/css 里出现任何注释即失败（含 `/*! */` / `@license` 法务注释）。面板的 dist 会被内嵌进后端二进制，注释是纯体积。
-- `pnpm dev` 依赖后端 `panel serve --bind 127.0.0.1:2083`（或 mock 实例 2085）提供 `/api/v1`；纯前端改动走 Vite HMR，无需重启后端。
+- `pnpm dev` 依赖后端 `panel serve` 提供 `/api/v1`（默认监听 `127.0.0.1:2083`，取自后端仓 `deploy/config.toml` 的 `[server]`；`serve` 没有 `--bind` 参数，改地址请改配置或 `--config` 指定）；纯前端改动走 Vite HMR，无需重启后端。
