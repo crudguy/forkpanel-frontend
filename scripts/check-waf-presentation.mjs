@@ -39,9 +39,13 @@ check(count(sites, 'wafCoverage(sites.value ?? []).off') === 1, '站点页汇总
 check(count(sites, '<RouterLink v-if="wafOffCount" class="waf-cover" to="/waf">') === 1, '汇总可点到 WAF 页')
 
 const waf = strip(read('src/views/WafView.vue'))
-check(count(waf, 'wafCoverage(sites.value)') === 1, 'WAF 页覆盖率接同一个 wafCoverage')
-check(count(waf, 'sub: off ?') === 1, 'WAF 页未开启数用 off')
-check(count(waf, 'total - on.length ?') === 0, 'WAF 页不再另算一遍口径')
+const wafPres = strip(read('src/composables/wafPresentation.ts'))
+check(count(waf, 'wafSummaryCards(sites.value, isCaddy.value)') === 1,
+  'WAF 页总览卡接 wafSummaryCards')
+check(count(wafPres, 'wafCoverage(sites)') === 1, 'wafSummaryCards 覆盖率接同一个 wafCoverage')
+check(count(wafPres, 'sub: off ?') === 1, 'WAF 页未开启数用 off')
+check(count(waf, 'total - on.length ?') === 0 && count(wafPres, 'total - on.length ?') === 0,
+  'WAF 页不再另算一遍口径')
 
 const dlg = strip(read('src/components/SiteFormDialog.vue'))
 check(count(dlg, "label: '安全与高级'") === 1, 'rail 安全分区名存在')

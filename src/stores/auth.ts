@@ -72,30 +72,31 @@ export const useAuthStore = defineStore('auth', () => {
                    allowed_roots: r.allowed_roots, tier: r.tier,
                    mfa_enabled: r.mfa_enabled }
       capabilities.value = r.capabilities ?? {}
-      // platform（distro/kernel/arch/init）由 /system/capabilities 下发，与 capabilities 同源；
-      // 一并加载，供概览/设置/导航展示平台信息。缺失非致命（UI 降级为 —）。
-      // ⚠ 这里失败**不会**让功能置灰：能力矩阵在上面已由 /auth/me 的 capabilities 填好
-      //   （openapi 里 MeResponse.capabilities 与 /system/capabilities 的 features 同源）。
-      //   丢的是 platform（显示「—」）与 limits（终端会话上限等配额提示）。
-      //   两者都非致命、登录也不该因此失败，但它说明这个端点本身异常 —— 留一条 warn
-      //   才能把「后端这个端点坏了」与「前端压根没写这块」区分开。
-      try { await loadCapabilities() }
-      catch (e) { console.warn('[panel] /system/capabilities 加载失败，platform/limits 缺失：', e) }
-      // 显示偏好（042）：服务端值优先；服务端没表态时把本机已有值回填一次。
-      // 失败不阻塞登录——沿用本机设置即可，但留 warn 才能把「这个端点坏了」
-      // 与「前端压根没写这块」区分开。
-      try { await syncTimePrefFromServer() }
-      catch (e) { console.warn('[panel] 用户偏好加载失败，沿用本机设置：', e) }
-      // 045：5 项显示偏好按账号隔离。必须先开出口——同步过程里服务端 null 的字段
-      // 要把本机旧值回填一次（回填本身要能 PATCH）。服务端有值的字段走 apply*，
-      // 不触发出口，所以同步不会把刚下发的值原样写回去。
+
+      // platform/limits 来自 /system/capabilities；两类偏好来自 /preferences。
+      // 三者互不依赖，登录后并行拉取以减少首屏等待。各自失败都不阻塞登录。
+      //
+      // ⚠ display prefs：必须先开出口再同步——同步时服务端 null 的字段会回填本机值
+      // （回填要能 PATCH）。若同步失败，要关闭出口，避免把上一个人的本机 map 冲到服务端。
       setDisplayPrefsEnabled(true)
-      try { await syncDisplayPrefsFromServer() }
-      catch (e) {
+      const [capRes, timeRes, dispRes] = await Promise.allSettled([
+        loadCapabilities(),
+        syncTimePrefFromServer(),
+        syncDisplayPrefsFromServer(),
+      ])
+
+      if (capRes.status === 'rejected') {
+        // capabilities 已由 /auth/me 填好；这里只丢 platform/limits（UI 降级为 —）。
+        console.warn('[panel] /system/capabilities 加载失败，platform/limits 缺失：', capRes.reason)
+      }
+      if (timeRes.status === 'rejected') {
+        console.warn('[panel] 用户偏好加载失败，沿用本机设置：', timeRes.reason)
+      }
+      if (dispRes.status === 'rejected') {
         // 没拉到服务端快照就关掉 PATCH 出口：此时本机 map 可能是上一个人的，
         // 继续写会把服务端已有字段整列冲掉（后端按字段替换，不做 map 深合并）。
         setDisplayPrefsEnabled(false)
-        console.warn('[panel] 显示偏好加载失败，沿用本机设置：', e)
+        console.warn('[panel] 显示偏好加载失败，沿用本机设置：', dispRes.reason)
       }
     } finally {
       loading.value = false

@@ -17,18 +17,21 @@
  * （`in pageRows` 或 `in visibleEntries`），并新增一条：`allChecked` / `selectedEntries`
  * 必须与它**同一个源**——否则"翻到第 2 页勾选、批量删的却是第 1 页"会静默发生。
  *
- * 断言口径（三条同源，缺一即违规）：
+ * 2026-12-09 批量状态抽到 useFileBatch：判据拆成两半——
+ *   - **实现**（.ts composable）：三条同源 + paths 来源；
+ *   - **消费**（.vue 模板）：数量文案必须来自 selectedEntries、渲染行必须分页源。
+ *   抽离后仍按原纪律「判定/写入/计数三者同源」，只是各自指向真正实现处。
+ *
+ * 断言口径（缺一即违规）：
  *   [1] `allChecked` 的 computed 块内不得引用 `entries.value`；
  *   [2] `selectedEntries` 的 computed 块内不得引用 `entries.value`；
- *   [3] 批量动作的 `paths` 必须由 `selectedEntries` 算出，不得由 `entries` 算出。
- * 另加一条模板断言：批量条的数量文案必须是 `selectedEntries.length`
- * （写成 `selected.value.size` 时，被筛掉的已选项会被算进去，数字对不上实际操作）。
+ *   [3] 批量动作的 `paths` 必须由 `selectedEntries` 算出，不得由 `entries` 算出；
+ *   [4] `pageSelectable` / `selectedEntries` 必须基于当前页 `pageRows`；
+ *   [t] 批量条的数量文案必须是 `selectedEntries.length`。
  *
  * 恒绿防护：
- *   [a] 声称"有可见集合"的文件里，若连 `const allChecked` / `const selectedEntries` /
- *       `v-for=… in visibleEntries` 三个锚点都找不齐，说明筛选/批量结构已被重写，
- *       本守卫的判据全部失效 —— 直接 fail，而不是"没找到就不管"。
- *   [b] 扫描到的候选文件数必须 ≥1，否则是扫错目录。
+ *   [a] 找不到批量实现或消费方（结构被重写）直接 fail，而不是"没找到就不管"；
+ *   [b] 扫描到的候选数必须 ≥1，否则是扫错目录。
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
@@ -42,7 +45,8 @@ function walk(dir, out = []) {
   for (const name of readdirSync(dir)) {
     const p = join(dir, name)
     if (statSync(p).isDirectory()) walk(p, out)
-    else if (name.endsWith('.vue')) out.push(p)
+    else if ((name.endsWith('.vue') || name.endsWith('.ts'))
+      && !name.endsWith('.test.ts') && !name.endsWith('.spec.ts')) out.push(p)
   }
   return out
 }
@@ -81,99 +85,94 @@ function computedBlock(text, anchor) {
 }
 
 const problems = []
-let candidates = 0
+let implementations = 0
+let consumers = 0
 
 for (const file of files) {
   const src = readFileSync(file, 'utf8')
-  if (!src.includes('visibleEntries')) continue
-  candidates += 1
   const rel = relative(root, file)
 
-  // ── 恒绿防护 [a]：三个锚点必须齐 ──
-  const anchorA = 'const allChecked'
-  const anchorB = 'const selectedEntries'
-  // 渲染行集合：客户端分页页用 pageRows，未分页页仍是 visibleEntries。
-  // 两个都找不到 = 结构已变（或有人把行循环改回了 entries），直接判红。
-  const rowAnchor = /\bin\s+pageRows\b/.test(src) ? 'pageRows'
-    : (/\bin\s+visibleEntries\b/.test(src) ? 'visibleEntries' : null)
-  const anchorC = rowAnchor ? `in ${rowAnchor}` : 'in pageRows|visibleEntries'
-  // 用词边界而不是 includes：`const allCheckedRenamed` 会把 `includes('const allChecked')`
-  // 蒙过去（实测），于是"结构已变"的情况被当成"锚点齐全"。
-  const missing = [
-    [anchorA, /\bconst\s+allChecked\b/.test(src)],
-    [anchorB, /\bconst\s+selectedEntries\b/.test(src)],
-    [anchorC, rowAnchor !== null],
-  ].filter(([, ok]) => !ok).map(([name]) => name)
-  if (missing.length) {
-    problems.push(
-      `${rel}：声明了 visibleEntries，但找不到 ${missing.join(' / ')}。` +
-      `筛选/批量结构已变，本守卫判据失效 —— 请改守卫，不要删守卫。`,
-    )
-    continue
-  }
+  const isImplementation = /\bconst\s+allChecked\b/.test(src)
+    && /\bconst\s+selectedEntries\b/.test(src)
+  const isConsumer = src.includes('visibleEntries')
 
-  // ── [1][2] computed 块内不得回退到 entries.value ──
-  for (const anchor of [anchorA, anchorB]) {
-    const block = computedBlock(src, anchor)
-    if (!block) {
-      problems.push(`${rel}：${anchor} 之后找不到可配对的 computed(...) 块，守卫判据失效`)
-      continue
+  if (isImplementation) {
+    implementations += 1
+
+    // ── [4] 判定/写入与「渲染出来的行」同源 ──
+    // 分页后若 selectedEntries 仍按整个 visibleEntries 算，就会出现「屏幕上只勾了 3 行、
+    // 批量删除却动了 30 行（其余在别的页）」。允许经由一个派生 computed（pageSelectable）
+    // 间接引用，但那一层也必须基于同一个 pageRows。
+    const baseBlock = computedBlock(src, 'const pageSelectable')
+    if (!baseBlock) {
+      problems.push(`${rel}：找不到 \`const pageSelectable\`（选择基集改名了？本守卫判据失效）`)
+    } else if (!baseBlock.includes('pageRows.value')) {
+      problems.push(`${rel}：pageSelectable 不是基于 pageRows 算出的 —— 判定与渲染不同源`)
     }
-    if (/\bentries\.value\b/.test(block)) {
-      problems.push(
-        `${rel}：${anchor} 的块内引用了 \`entries.value\`。` +
-        `判定/写入必须同源于 visibleEntries —— 否则筛选时"全选"会选中看不见的条目，` +
-        `批量删除会删掉用户在这个视图里从未见过的文件。`,
-      )
+    const selBlock = computedBlock(src, 'const selectedEntries')
+    if (selBlock && !selBlock.includes('pageSelectable.value') && !selBlock.includes('pageRows.value')) {
+      problems.push(`${rel}：selectedEntries 既不用 pageSelectable 也不用 pageRows —— 批量作用域与屏幕不一致`)
     }
-  }
 
-  // ── [4] 判定/写入与「渲染出来的行」同源 ──
-  // 分页后若 selectedEntries 仍按整个 visibleEntries 算，就会出现「屏幕上只勾了 3 行、
-  // 批量删除却动了 30 行（其余在别的页）」。允许经由一个派生 computed（pageSelectable /
-  // visibleSelectable）间接引用，但那一层也必须基于同一个 rowAnchor。
-  const baseName = rowAnchor === 'pageRows' ? 'pageSelectable' : 'visibleSelectable'
-  const baseBlock = computedBlock(src, `const ${baseName}`)
-  if (!baseBlock) {
-    problems.push(`${rel}：找不到 \`const ${baseName}\`（选择基集改名了？本守卫判据失效）`)
-  } else if (!baseBlock.includes(`${rowAnchor}.value`)) {
-    problems.push(`${rel}：${baseName} 不是基于 ${rowAnchor} 算出的 —— 判定与渲染不同源`)
-  }
-  const selBlock = computedBlock(src, 'const selectedEntries')
-  if (selBlock && !selBlock.includes(`${baseName}.value`) && !selBlock.includes(`${rowAnchor}.value`)) {
-    problems.push(`${rel}：selectedEntries 既不用 ${baseName} 也不用 ${rowAnchor} —— 批量作用域与屏幕不一致`)
-  }
+    // ── [1][2] computed 块内不得回退到 entries.value ──
+    for (const anchor of ['const allChecked', 'const selectedEntries']) {
+      const block = computedBlock(src, anchor)
+      if (!block) {
+        problems.push(`${rel}：${anchor} 之后找不到可配对的 computed(...) 块，守卫判据失效`)
+        continue
+      }
+      if (/\bentries\.value\b/.test(block)) {
+        problems.push(
+          `${rel}：${anchor} 的块内引用了 \`entries.value\`。` +
+          `判定/写入必须同源于当前页 —— 否则筛选时"全选"会选中看不见的条目，` +
+          `批量删除会删掉用户在这个视图里从未见过的文件。`,
+        )
+      }
+    }
 
-  // ── [3] 批量动作的 paths 来源 ──
-  const badPaths = [...src.matchAll(/const\s+paths\s*=\s*([^\n]+)/g)]
-  if (badPaths.length === 0) {
-    problems.push(`${rel}：找不到 \`const paths = …\`（批量动作入口已重命名？本守卫判据失效）`)
-  }
-  for (const m of badPaths) {
-    if (!m[1].includes('selectedEntries')) {
-      problems.push(
-        `${rel}：批量动作的 \`paths\` 不是由 selectedEntries 算出的（实际：${m[1].trim()}）`,
-      )
+    // ── [3] 批量动作的 paths 来源 ──
+    const badPaths = [...src.matchAll(/const\s+paths\s*=\s*([^\n]+)/g)]
+    if (badPaths.length === 0) {
+      problems.push(`${rel}：找不到 \`const paths = …\`（批量动作入口已重命名？本守卫判据失效）`)
+    }
+    for (const m of badPaths) {
+      if (!m[1].includes('selectedEntries')) {
+        problems.push(
+          `${rel}：批量动作的 \`paths\` 不是由 selectedEntries 算出的（实际：${m[1].trim()}）`,
+        )
+      }
     }
   }
 
-  // ── 模板：数量文案必须来自 selectedEntries ──
-  const countHits = [...src.matchAll(/已选\s*\{\{\s*([^}]+?)\s*\}\}/g)]
-  if (countHits.length === 0) {
-    problems.push(`${rel}：找不到「已选 {{ … }}」数量文案（模板已重写？本守卫判据失效）`)
-  }
-  for (const m of countHits) {
-    if (!m[1].includes('selectedEntries')) {
-      problems.push(
-        `${rel}：「已选 {{ ${m[1]} }}」不是 selectedEntries —— ` +
-        `写成 selected.value.size 会把被筛掉的已选项算进数字，与实际被操作的数量不符`,
-      )
+  if (isConsumer) {
+    consumers += 1
+    // 分页页：渲染行必须是 pageRows；未分页页仍可是 visibleEntries。
+    if (!/\bin\s+pageRows\b/.test(src) && !/\bin\s+visibleEntries\b/.test(src)) {
+      problems.push(`${rel}：声明了 visibleEntries，但模板没有渲染 pageRows / visibleEntries —— 结构已变，守卫判据失效`)
+    }
+
+    // ── [t] 模板：数量文案必须来自 selectedEntries ──
+    const countHits = [...src.matchAll(/已选\s*\{\{\s*([^}]+?)\s*\}\}/g)]
+    if (countHits.length === 0) {
+      problems.push(`${rel}：找不到「已选 {{ … }}」数量文案（模板已重写？本守卫判据失效）`)
+    }
+    for (const m of countHits) {
+      if (!m[1].includes('selectedEntries')) {
+        problems.push(
+          `${rel}：「已选 {{ ${m[1]} }}」不是 selectedEntries —— ` +
+          `写成 selected.value.size 会把被筛掉的已选项算进数字，与实际被操作的数量不符`,
+        )
+      }
     }
   }
 }
 
-// ── 恒绿防护 [b] ──
-if (candidates === 0) {
+// ── 恒绿防护 [a][b] ──
+if (implementations === 0) {
+  console.log(`FAIL：${SRC} 下找不到批量实现（含 allChecked + selectedEntries 的文件）—— 结构已变或扫错目录`)
+  process.exit(1)
+}
+if (consumers === 0) {
   console.log(`FAIL：${SRC} 下没有任何文件声明 visibleEntries（扫错目录？正则失效？）`)
   process.exit(1)
 }
@@ -183,4 +182,4 @@ if (problems.length) {
   for (const p of problems) console.error(`  ✗ ${p}`)
   process.exit(1)
 }
-console.log(`PASS：${candidates} 个含筛选的列表，批量作用域均基于可见集合`)
+console.log(`PASS：${implementations} 个批量实现 / ${consumers} 个含筛选列表，批量作用域均基于可见集合`)

@@ -20,7 +20,7 @@
 import { computed, ref } from 'vue'
 import { api } from '@/api/client'
 import { API } from '@/api/endpoints'
-import { CAP, type PackageInfo, type SiteRoute } from '@/api/types'
+import { CAP, type PackageInfo, type Site, type SiteRoute } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
 // IP 名单提交口径与 WafView 共用同一出处：两页提交的是同一个后端 ip_allow/ip_deny
 import { normIp } from './siteWaf'
@@ -143,6 +143,81 @@ export function emptyForm() {
 }
 
 export type SiteForm = ReturnType<typeof emptyForm>
+
+/**
+ * 已有站点 → 表单（编辑弹窗的预填）。
+ *
+ * 这段映射是「打开编辑弹窗」最容易静默出错的地方：漏回填一个已落库字段，保存
+ * 时就会把它当空值重新下发，把库里的真实配置清掉（反代后端 / fpm / WAF 都踩过）。
+ * 故与 `emptyForm` 放在一起，由单测逐字段钉住。
+ *
+ * 只做纯映射；模板反推（`detectTemplateFromUpstreams`）、运行时探测等副作用仍由
+ * 调用方在赋值之后执行（它们依赖表单已经写进 `form.value`）。
+ */
+export function formFromSite(s: Site): SiteForm {
+  return {
+    ...emptyForm(),
+    name: s.name, domains: s.domains.join(', '), root: s.root, enabled: s.enabled,
+    // 类型**从站点真实值预填**。此前写死 'static'，于是「编辑反代站 → 应用」
+    // 会把它静默改写成静态站（后端当时也没存真实类型，两侧一起错）。
+    kind: ['proxy', 'php', 'redirect', 'routed'].includes(s.kind) ? s.kind : 'static',
+    // 多路由回填：后端已校验并归一化过（末尾 / 已去重），可直接编辑。
+    // 兜底缺失时补一条——正常不会发生（写入方已拦），但避免打开就是空表无从下手。
+    routes: s.kind === 'routed' && (s.routes ?? []).length
+      ? (s.routes ?? []).map((r): RouteRow => ({
+          prefix: r.prefix,
+          kind: r.kind,
+          upstreams: (r.upstreams ?? []).join(', '),
+          spa: !!r.spa,
+          fpm: r.fpm ?? '',
+          frontController: r.front_controller ?? '',
+          root: r.root ?? '',
+        }))
+      : [newRoute('/', 'static')],
+    // 后端已把 upstreams/fpm 落库（migration 009），编辑时回填真实值：
+    // 否则编辑反代/PHP 站再应用，后端配置会被静默清空。
+    upstreams: (s.upstreams ?? []).join(', '),
+    fpm: s.fpm ?? '',
+    // SPA 回退仅 static 类型有意义：编辑时回填真实值，其余类型恒 false。
+    spa: s.kind === 'static' && s.spa,
+    // 整站重定向：编辑时回填目标 URL 与状态码（kind=redirect 时才有意义）。
+    redirectTarget: s.redirect_target ?? '',
+    redirectCode: s.redirect_code ?? 301,
+    wafOn: s.waf_enabled,
+    wafProfile: s.waf_profile ?? 'basic',
+    wafRate: s.waf_rate_per_sec ?? 0,
+    wafBurst: s.waf_burst ?? 0,
+    wafConnMax: s.waf_conn_max ?? 0,
+    wafObserve: !!s.waf_observe,
+    // 自定义片段回填（019）：null / 缺失一律落空串，textarea 里就是干净的空白。
+    customConf: s.custom_conf ?? '',
+    // 高级配置回填（020）：库里都有 DEFAULT，缺失时回落到与后端相同的默认值
+    wwwRedirect: s.www_redirect || 'off',
+    tlsProfile: s.tls_profile || 'modern',
+    tlsMin: s.tls_min || 'TLSv1.2',
+    hsts: !!s.hsts,
+    hstsMaxAge: s.hsts_max_age ?? 300,
+    hstsSub: !!s.hsts_include_sub,
+    hstsPreload: !!s.hsts_preload,
+    rewritePreset: s.rewrite_preset || 'none',
+    rewriteCustom: s.rewrite_custom ?? '',
+    // 访问控制 / 反代增强 / 站点日志（021）回填：库里都有 DEFAULT，缺失时回落到与后端相同的默认值
+    ipAllow: (s.ip_allow ?? []).join(', '),
+    ipDeny: (s.ip_deny ?? []).join(', '),
+    authBasic: !!s.auth_basic,
+    authUser: s.auth_user ?? '',
+    authPass: '', // 口令只写不读，永不回填
+    lbPolicy: s.lb_policy || 'least_conn',
+    proxyConnectTimeout: s.proxy_connect_timeout ?? 60,
+    proxySendTimeout: s.proxy_send_timeout ?? 60,
+    proxyReadTimeout: s.proxy_read_timeout ?? 60,
+    logAccess: !!s.log_access,
+    logError: !!s.log_error,
+    logErrorLevel: s.log_error_level || 'error',
+    // 对象说明回填（022）
+    remark: s.remark ?? '',
+  }
+}
 
 /** 组装 apply 的 waf 段。 */
 export function wafPayload(f: SiteForm) {

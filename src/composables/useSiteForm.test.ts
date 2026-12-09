@@ -1,10 +1,12 @@
 import { describe, it, expect } from 'vitest'
+import { readFileSync } from 'node:fs'
 import {
   APP_TEMPLATES,
   applyBody,
   confSpecNow,
   emptyForm,
   fieldMsg,
+  formFromSite,
   rowToRoute,
   wafPayload,
   type SiteForm,
@@ -194,5 +196,99 @@ describe('APP_TEMPLATES', () => {
   it('端口唯一：反推模板选中态靠端口完全匹配，撞端口会点错 chip', () => {
     const ports = APP_TEMPLATES.map((t) => t.port)
     expect(new Set(ports).size).toBe(ports.length)
+  })
+})
+
+describe('formFromSite（编辑弹窗预填，漏回填=保存时清空库中真实值）', () => {
+  const site = (over: Partial<import('@/api/types').Site> = {}): import('@/api/types').Site => ({
+    id: 1, name: 'demo', domains: ['demo.com'], root: '/srv/demo',
+    kind: 'proxy', enabled: true, deployed: true, tls: false,
+    waf_enabled: true, waf_profile: 'strict', waf_rate_per_sec: 20, waf_burst: 40,
+    waf_conn_max: 8, waf_observe: true,
+    upstreams: ['http://10.0.0.5:9000', 'http://10.0.0.6:9000'], fpm: null,
+    spa: false, redirect_target: null, redirect_code: null, routes: [],
+    manual_conf: false, conf_stale: false, custom_conf: null,
+    www_redirect: 'to_www', tls_profile: 'strict', tls_min: 'TLSv1.3',
+    hsts: true, hsts_max_age: 600, hsts_include_sub: true, hsts_preload: true,
+    rewrite_preset: 'none', rewrite_custom: null, conf_external: false,
+    ip_allow: ['10.0.0.0/8'], ip_deny: null, auth_basic: true, auth_user: 'ops',
+    lb_policy: 'ip_hash', proxy_connect_timeout: 5, proxy_send_timeout: 6,
+    proxy_read_timeout: 7, log_access: true, log_error: true, log_error_level: 'warn',
+    remark: '备注', last_applied_at: 123,
+    ...over,
+  })
+
+  it('反代站：后端列表/类型/WAF/访问控制全部回填，口令恒为空', () => {
+    const f = formFromSite(site())
+    expect(f.kind).toBe('proxy')
+    expect(f.domains).toBe('demo.com')
+    expect(f.upstreams).toBe('http://10.0.0.5:9000, http://10.0.0.6:9000')
+    expect(f.wafOn).toBe(true)
+    expect(f.wafProfile).toBe('strict')
+    expect(f.wafRate).toBe(20)
+    expect(f.wafBurst).toBe(40)
+    expect(f.wafConnMax).toBe(8)
+    expect(f.wafObserve).toBe(true)
+    expect(f.ipAllow).toBe('10.0.0.0/8')
+    expect(f.authBasic).toBe(true)
+    expect(f.authUser).toBe('ops')
+    expect(f.authPass).toBe('')
+    expect(f.wwwRedirect).toBe('to_www')
+    expect(f.tlsMin).toBe('TLSv1.3')
+    expect(f.remark).toBe('备注')
+  })
+
+  it('多路由站：routes 逐字段映射，非 routed 时给一条 / static 兜底', () => {
+    const routed = formFromSite(site({
+      kind: 'routed',
+      routes: [{
+        prefix: '/api', kind: 'php', upstreams: ['http://127.0.0.1:9000'],
+        fpm: 'unix:/run/php.sock', front_controller: '/public/index.php',
+      }],
+    }))
+    expect(routed.routes).toHaveLength(1)
+    expect(routed.routes[0]).toMatchObject({
+      prefix: '/api', kind: 'php', upstreams: 'http://127.0.0.1:9000',
+      fpm: 'unix:/run/php.sock', frontController: '/public/index.php',
+    })
+    const plain = formFromSite(site({ kind: 'proxy', routes: [] }))
+    expect(plain.routes).toHaveLength(1)
+    expect(plain.routes[0]).toMatchObject({ prefix: '/', kind: 'static' })
+  })
+
+  it('缺失/未知字段回落默认值，未知 kind 不把站点改写成其它类型', () => {
+    const f = formFromSite(site({
+      kind: 'weird', waf_profile: null, waf_rate_per_sec: null, waf_burst: null,
+      waf_conn_max: null, upstreams: null, spa: true, redirect_target: null,
+      custom_conf: null, www_redirect: '', tls_profile: '', tls_min: '',
+      ip_allow: null, ip_deny: null, auth_user: null, remark: '',
+    }))
+    expect(f.kind).toBe('static')
+    expect(f.wafProfile).toBe('basic')
+    expect(f.wafRate).toBe(0)
+    expect(f.wafBurst).toBe(0)
+    expect(f.wafConnMax).toBe(0)
+    expect(f.upstreams).toBe('')
+    expect(f.wwwRedirect).toBe('off')
+    expect(f.tlsProfile).toBe('modern')
+    expect(f.tlsMin).toBe('TLSv1.2')
+    expect(f.ipAllow).toBe('')
+    expect(f.authUser).toBe('')
+    expect(f.customConf).toBe('')
+  })
+
+  it('spa 只在 static 类型回填（proxy 站残留 true 不能带进表单）', () => {
+    expect(formFromSite(site({ kind: 'proxy', spa: true })).spa).toBe(false)
+    expect(formFromSite(site({ kind: 'static', spa: true })).spa).toBe(true)
+  })
+})
+
+describe('SiteFormDialog 接线', () => {
+  const SRC = readFileSync(new URL('../components/SiteFormDialog.vue', import.meta.url), 'utf8')
+
+  it('编辑预填走 formFromSite，字段映射不再回流到视图', () => {
+    expect(SRC).toContain('formFromSite(s)')
+    // 反向：某个字段的映射若又写回视图，说明出现了第二份实现（两边迟早漂移）
+    expect(SRC).not.toMatch(/s\.waf_rate_per_sec/)
   })
 })

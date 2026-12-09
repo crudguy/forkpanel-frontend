@@ -26,13 +26,16 @@ import { CAP, fmtDateTime, fmtSize } from '@/api/types'
 import EmptyState from '@/components/EmptyState.vue'
 import SortTh from '@/components/SortTh.vue'
 import TablePager from '@/components/TablePager.vue'
-import { useTableControls, type SortDir } from '@/composables/useTableControls'
+import { useTableControls } from '@/composables/useTableControls'
 import Icon from '@/components/Icon.vue'
 import RefreshBtn from '@/components/RefreshBtn.vue'
 import HelpBtn from '@/components/HelpBtn.vue'
 import HelpDrawer from '@/components/HelpDrawer.vue'
 import { useModal } from '@/composables/useModal'
-import { filterEntries, filterHint, matchesQuery } from '@/composables/fileFilter'
+import { filterEntries, filterHint } from '@/composables/fileFilter'
+import { useFileTabs, type FileEntry as Entry } from '@/composables/useFileTabs'
+import { useFileBatch, type FileAsk } from '@/composables/useFileBatch'
+import { MULTIPART_THRESHOLD, useFileUpload } from '@/composables/useFileUpload'
 import { hasFiles, droppedFiles, createDragDepth, dropHint } from '@/composables/fileDrop'
 import {
   buildAllowedCrumbs, collapseCrumbs, dirLabel, enclosingRoot, isOctalMode, isWithinRoots, joinPath, parentPath,
@@ -43,43 +46,7 @@ import LinedTextarea from '@/components/LinedTextarea.vue'
 import { toast } from '@/composables/useToast'
 import PageLayout from '@/components/PageLayout.vue'
 
-interface Entry {
-  name: string; kind: 'dir' | 'file' | 'symlink' | 'other'
-  size: number; mode: string | null; owner: string | null
-  modified: number; sensitive: boolean
-}
 interface ListResp { path: string; entries: Entry[]; truncated: boolean }
-interface ActionItem { path: string; ok: boolean; error?: string | null }
-interface ActionResp { op: string; results: ActionItem[]; ok_count: number; fail_count: number }
-
-/** 单个文件标签：一份独立的目录视图状态。 */
-interface FileTab {
-  id: string
-  path: string
-  entries: Entry[]
-  loading: boolean
-  error: string
-  truncated: boolean
-  selected: Set<string>
-  sortBy: 'name' | 'size' | 'modified'
-  /** 升/降序：每标签独立（与 sortBy 同一份状态，切标签互不串） */
-  sortDir: SortDir
-  showHidden: boolean
-  /** 该标签独立的请求序号：切标签 / 连点刷新时先到的结果不会覆盖后发的 */
-  seq: number
-  /** 该标签的目录内筛选词（本地筛，不走后端）。**必须每标签一份**：
-   *  存在全局单 ref 里时，两个标签处在不同目录会互相串——A 标签筛着 "log"，
-   *  切到 B 标签发现 B 也被筛没了（实测过）。其余状态本就每标签一份，它没理由例外。 */
-  filter: string
-}
-
-function makeTab(path: string, id?: string): FileTab {
-  return {
-    id: id ?? `t${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
-    path, entries: [], loading: false, error: '', truncated: false,
-    selected: new Set(), sortBy: 'name', sortDir: 'asc', showHidden: false, seq: 0, filter: '',
-  }
-}
 
 const auth = useAuthStore()
 
@@ -103,20 +70,22 @@ function defaultRoot(): string {
   return roots.length > 0 ? roots[0] : '/'
 }
 
-const tabs = ref<FileTab[]>([makeTab(defaultRoot())])
-const activeId = ref(tabs.value[0].id)
-const activeTab = computed<FileTab>(() => tabs.value.find((t) => t.id === activeId.value) ?? tabs.value[0])
+// 多标签目录状态：每标签一份独立视图，顶层 ref 代理到激活标签（见 useFileTabs）。
+const {
+  tabs, activeId, activeTab,
+  path, entries, truncated, loading, error, selected, sortBy, sortDir, showHidden, filterQuery,
+  openTab, switchTab, closeTab, setShowHidden,
+} = useFileTabs({
+  defaultRoot,
+  isAllowed: isAllowedPath,
+  reload: () => load(),
+  onDeactivate: resetTransient,
+})
 
-/** 顶层 ref 全部代理到当前激活标签，既让既有逻辑零改动，又保证每标签状态独立。 */
-const path = computed({ get: () => activeTab.value.path, set: (v) => { activeTab.value.path = v } })
-const entries = computed({ get: () => activeTab.value.entries, set: (v) => { activeTab.value.entries = v } })
-const truncated = computed({ get: () => activeTab.value.truncated, set: (v) => { activeTab.value.truncated = v } })
-const loading = computed({ get: () => activeTab.value.loading, set: (v) => { activeTab.value.loading = v } })
-const error = computed({ get: () => activeTab.value.error, set: (v) => { activeTab.value.error = v } })
-const selected = computed({ get: () => activeTab.value.selected, set: (v) => { activeTab.value.selected = v } })
-const sortBy = computed({ get: () => activeTab.value.sortBy, set: (v) => { activeTab.value.sortBy = v } })
-const sortDir = computed({ get: () => activeTab.value.sortDir, set: (v) => { activeTab.value.sortDir = v } })
-const showHidden = computed({ get: () => activeTab.value.showHidden, set: (v) => { activeTab.value.showHidden = v } })
+/** 切/关标签时收起可能指向旧目录的浮层，避免保存/删除落到错目录。 */
+function resetTransient() {
+  cancelOpen(); editing.value = null; ask.value = null; confirmDel.value = null; confirmBatchDel.value = false
+}
 
 /**
  * 目录白名单（空数组 = 不限制，与后端 resolve_impl 的分支一致）。
@@ -139,12 +108,6 @@ function switchRoot(e: Event) {
   if (isAllowedPath(p)) load(p)
 }
 
-/** 当前标签的过滤串（本地筛选，不走后端——见 composables/fileFilter.ts 的语义说明）。
- *  按标签存放：切标签时两边各自记住自己的查询词，不会串（见 FileTab.filter 注释）。 */
-const filterQuery = computed({
-  get: () => activeTab.value.filter,
-  set: (v: string) => { activeTab.value.filter = v },
-})
 /** 过滤后的可见条目：查询为空时**就是 entries 本身**（引用相等），模板直接渲染它 */
 const visibleEntries = computed(() => filterEntries(entries.value, filterQuery.value))
 /** 过滤提示（空串表示无需提示，由模板 v-if 控制） */
@@ -185,7 +148,6 @@ const { size, page, pageCount, pageRows, total, changeSize, gotoPage } =
   useTableControls<Entry>({ rows: sortedEntries, defaultSize: 100, persistKey: 'files.entries' })
 /** 换目录 / 改筛选词回第 1 页：停在第 5 页看新目录必然空一屏再被夹回 */
 watch([path, filterQuery], () => { page.value = 1 })
-function setShowHidden(v: boolean) { activeTab.value.showHidden = v; load() }
 
 // 请求序号按标签隔离：连续切目录/连点刷新时，先发的请求可能**后到**，
 // 若不加甄别就会用旧目录的结果覆盖新目录（且把 loading 提前清掉 → 表格闪一下）。
@@ -230,35 +192,7 @@ async function load(toPath?: string) {
 
 onMounted(load)
 
-// ── 标签栏（多页签）──
-/** 新建标签：以当前目录为起点；若它已越界（错误态），回落到默认授权根。 */
-function openTab() {
-  const base = isAllowedPath(activeTab.value.path) ? activeTab.value.path : defaultRoot()
-  const t = makeTab(base)
-  tabs.value.push(t)
-  activeId.value = t.id
-  // 必须走无参 load()（内部取 activeTab.value，即响应式代理）——若传原始对象 t，
-  // 对其 entries/loading 的赋值不会触发响应式，新标签会停在「空目录」空态直到手动刷新。
-  // 新标签的 path 与当前标签相同，故不会触发 pathChanged，也就不会清空查询。
-  load()
-}
-function switchTab(id: string) {
-  if (id === activeId.value) return
-  activeId.value = id
-  // 切标签时收起可能指向旧目录的浮层，避免保存/删除落到错目录
-  cancelOpen(); editing.value = null; ask.value = null; confirmDel.value = null; confirmBatchDel.value = false
-}
-function closeTab(id: string) {
-  if (tabs.value.length <= 1) return // 至少保留一个标签
-  const idx = tabs.value.findIndex((t) => t.id === id)
-  if (idx < 0) return
-  const wasActive = id === activeId.value
-  tabs.value.splice(idx, 1)
-  if (wasActive) {
-    activeId.value = tabs.value[Math.max(0, idx - 1)].id
-    cancelOpen(); editing.value = null; ask.value = null; confirmDel.value = null; confirmBatchDel.value = false
-  }
-}
+// 标签栏（多页签）的开关 / 切换见 useFileTabs。
 
 // ── 面包屑（A7）：路径分段可点，直达任意上级 ──
 // 后端返回的 path 是规范路径（resolve 后的 SafePath 显示值），分段即可逆：
@@ -366,83 +300,14 @@ async function doDelete() {
 
 // ── 上传（多选，逐文件 PUT 原始字节）──
 function pickUpload() { fileInput.value?.click() }
-/** 超过这个大小就走分片通道。小文件走单请求更省往返（分片至少要 3 次 HTTP）。 */
-const MULTIPART_THRESHOLD = 8 * 1024 * 1024
-
-/** 分片上传进度文案（如 "big.iso（3/12 片）"）；空串表示当前没有进行中的上传 */
-const uploadLabel = ref('')
-
-/**
- * 分片上传：init → 查已传分片 → 逐片 PUT → complete。
- *
- * 先查 status 再传，是为了**断点续传**：同一会话重试时（例如网络抖了一下、用户重选
- * 同一个文件）能跳过已成功的分片。注意每次 init 都会新建会话，所以当前实现是
- * "会话内续传"——它覆盖了"单片传输失败后重试"这类最常见的中断。真正跨会话的续传
- * 需要按文件指纹索引历史会话，那是另一个量级的设计，不做半成品。
- */
-async function uploadMultipart(f: File, onProgress: (done: number, total: number) => void) {
-  const init = await api.post<{ upload_id: string; chunk_size: number; total_chunks: number }>(
-    API.files.multipartInit(), { path: full(f.name), size: f.size })
-  const { upload_id, chunk_size, total_chunks } = init
-  const st = await api.get<{ received: number[] }>(API.files.multipartItem(upload_id))
-  const have = new Set(st.received)
-  for (let i = 0; i < total_chunks; i++) {
-    if (!have.has(i)) {
-      const start = i * chunk_size
-      const blob = f.slice(start, Math.min(start + chunk_size, f.size))
-      await api.putRaw(API.files.multipartChunk(upload_id, i), blob)
-    }
-    onProgress(i + 1, total_chunks)
-  }
-  return api.post<{ path: string; size: number }>(API.files.multipartComplete(upload_id))
-}
-
-/**
- * 上传一批文件（**两个入口共用**：文件选择框 + 拖拽）。
- *
- * 刻意从 `onUploadFiles(ev)` 里剥出来：原实现直接从 `ev.target.files` 取文件，
- * 于是拖拽路径根本无法复用它——只能再写一份，而上传含分片/续传/失败汇总三段
- * 逻辑，副本一旦分叉（比如只在一边加了分片阈值判断）就会静默不一致。
- * 现在事件处理只负责「从哪拿到 File[]」，其余全部走这里。
- */
-async function uploadFiles(files: File[]) {
-  if (!files.length || !canWrite.value) return
-  uploading.value = true; error.value = ''
-  const failed: string[] = []
-  const usedMultipart = files.some(f => f.size > MULTIPART_THRESHOLD)
-  try {
-    for (const f of files) {
-      try {
-        if (f.size > MULTIPART_THRESHOLD) {
-          uploadLabel.value = `${f.name}（准备中…）`
-          await uploadMultipart(f, (done, total) => {
-            uploadLabel.value = `${f.name}（${done}/${total} 片）`
-          })
-        } else {
-          await api.putRaw<{ path: string; size: number }>(
-            API.files.upload(), f, { params: { path: full(f.name) } })
-        }
-      } catch (err) { failed.push(`${f.name}: ${errorText(err)}`) }
-      finally { uploadLabel.value = '' }
-    }
-    if (failed.length) error.value = `部分上传失败 — ${failed.join('；')}`
-    else if (usedMultipart) toast(`已上传 ${files.length} 个文件（大文件走了分片通道）`)
-    else toast(`已上传 ${files.length} 个文件`)
-    await load()
-    // 上传成功后如果有筛选词且新文件不匹配，列表里会「看不见刚传上去的文件」——
-    // 用户第一反应是上传失败。这里补一句明确提示并给出清除筛选的出口。
-    // 不自动清空查询：用户正在按条件找东西时，替他清掉搜索框更粗暴。
-    if (!failed.length && filterQuery.value) {
-      // 复用 fileFilter 的 matchesQuery（与列表筛选同一规则），不在这里重写 includes。
-      const names = files.map(f => f.name).filter(n => !matchesQuery(n, filterQuery.value))
-      if (names.length) {
-        toast(names.length === 1
-          ? `已上传，但 ${names[0]} 不匹配当前筛选「${filterQuery.value.trim()}」，列表中不可见`
-          : `已上传，但 ${names.length} 个文件不匹配当前筛选「${filterQuery.value.trim()}」，列表中不可见`)
-      }
-    }
-  } finally { uploading.value = false; uploadLabel.value = '' }
-}
+// 上传实现（分片/续传/失败汇总）抽到 composable；这里只说清依赖与入口。
+const { uploading, uploadLabel, uploadFiles } = useFileUpload({
+  canWrite: () => canWrite.value,
+  error,
+  currentPath: () => path.value,
+  filter: () => filterQuery.value,
+  reload: load,
+})
 
 function onUploadFiles(ev: Event) {
   const input = ev.target as HTMLInputElement
@@ -510,11 +375,7 @@ function download(e: Entry) {
 // ── 通用输入弹窗（审计 F3/U5）：替代 window.prompt——原生弹窗脱离设计系统
 //    且无校验；此处统一收集输入，确认后关闭并回调。校验错误必须留在弹窗本层，
 //    写页面级 error 会被遮罩挡住，用户只看到点「确定」没反应。
-const ask = ref<{
-  title: string; label: string; value: string; placeholder?: string; okText?: string;
-  validate?: (v: string) => string | null;
-  onOk: (v: string) => void;
-} | null>(null)
+const ask = ref<FileAsk | null>(null)
 const askErr = ref('')
 watch(ask, () => { askErr.value = '' })
 function askOk() {
@@ -573,82 +434,23 @@ function askChmod(e: Entry) {
 }
 
 // ── 批量 ──
-// 全选的语义必须**基于可见项**（visibleEntries），不能基于 entries：过滤生效时若
-// 按 entries 全选，会选中一批用户当前看不见的条目——后面的「移动到…/移入回收站」
-// 于是作用在这些隐形条目上，用户无法从界面上核对哪些会被动到。这是最危险的一类
-// 不一致（列表看不见 ≠ 不会被操作），所以判定与写入都用同一份 visibleEntries。
-// 副作用是「过滤时全选只选匹配项」，这正是用户看着屏幕时的预期。
-// 分页之后「看得见」= **当前页渲染出来的行**（不再是整个筛选集）：批量删除/移动只能
-// 作用于眼前这一页勾中的条目，否则用户会删掉自己在别的页上从没核对过的文件——
-// 这正是 check-bulk-scope 立的规矩。翻页/换目录/改筛选时清空选择（见下方 watch），
-// 保证「勾选框看到的」与「批量条上的数量」永远指同一批行。
-const pageSelectable = computed(() => pageRows.value.filter(e => !e.sensitive))
-const allChecked = computed({
-  get: () => pageSelectable.value.length > 0 &&
-    pageSelectable.value.every(e => selected.value.has(e.name)),
-  set: (v: boolean) => {
-    if (!v) { selected.value = new Set(); return }
-    // 勾「全选」= 选中本页全部可选项（**替换**而非并集）：本页之外的选择已在翻页时清空，
-    // 这里再并集只会把上一页的残留又悄悄带回来。
-    selected.value = new Set(pageSelectable.value.map(e => e.name))
-  },
+// 作用域只认当前页、翻页/换目录/改筛选清空选择、受保护项不可勾，见 useFileBatch。
+const {
+  pageSelectable, allChecked, toggle, selectedEntries, selectedSet,
+  confirmBatchDel, batchBusy, batchErr, runBatch,
+} = useFileBatch({
+  pageRows,
+  selected,
+  currentPath: () => path.value,
+  full: (name) => full(name),
+  ask,
+  reload: () => load(),
+  resetSources: () => [page.value, size.value, path.value, filterQuery.value],
 })
-function toggle(e: Entry) {
-  if (e.sensitive) return
-  const s = new Set(selected.value)
-  s.has(e.name) ? s.delete(e.name) : s.add(e.name)
-  selected.value = s
-}
-// 批量动作的作用范围只认**当前页**：与 allChecked 同源于 pageRows（check-bulk-scope 的
-// 「判定/写入/计数三者同源」）。分页/换目录/改筛选后清空选择，不留下跨页的隐形已选项。
-const selectedEntries = computed(() =>
-  pageRows.value.filter(e => selected.value.has(e.name)))
-watch([page, size, path, filterQuery], () => { selected.value = new Set() })
-
-const confirmBatchDel = ref(false)
-function runBatch(op: 'trash' | 'move' | 'copy') {
-  const paths = selectedEntries.value.map(e => full(e.name))
-  if (!paths.length || batchBusy.value) return
-  batchErr.value = ''
-  if (op !== 'trash') {
-    // 目标目录改走统一弹窗（审计 U5：替代 window.prompt）
-    ask.value = {
-      title: op === 'move' ? '移动到…' : '复制到…',
-      label: `目标目录（${op === 'move' ? '移动' : '复制'}到该目录下，同名跳过）`,
-      value: path.value, okText: op === 'move' ? '移动' : '复制',
-      validate: (v) => (!v.trim() ? '目标目录不能为空' : null),
-      onOk: (dest) => execBatch(op, paths, dest),
-    }
-    return
-  }
-  execBatch(op, paths)
-}
-
-async function execBatch(op: 'trash' | 'move' | 'copy', paths: string[], dest?: string) {
-  batchBusy.value = true
-  try {
-    const r = await api.post<ActionResp>(API.files.action(), { op, paths, dest })
-    if (r.fail_count > 0) {
-      batchErr.value = `${op} 完成：成功 ${r.ok_count}，失败 ${r.fail_count} — ` +
-        r.results.filter(x => !x.ok).slice(0, 3).map(x => `${x.path}: ${x.error}`).join('；')
-    }
-    if (op === 'trash' && r.ok_count > 0) {
-      toast(`已移入回收站（${r.ok_count} 项），可在回收站恢复`)
-    }
-    selected.value = new Set()
-    await load()
-  } catch (e) { batchErr.value = errorText(e) }
-  finally { batchBusy.value = false }
-}
 
 const editing = ref<{ dir: string; name: string; content: string; mtime: number; hasMore: boolean } | null>(null)
 const confirmDel = ref<{ name: string; isDir: boolean } | null>(null)
 
-/** 批量选择：存条目名（当前目录内唯一） */
-const selectedSet = selected // 别名，便于阅读（selected 已是代理）
-const uploading = ref(false)
-const batchBusy = ref(false)
-const batchErr = ref('')
 const fileInput = ref<HTMLInputElement | null>(null)
 
 /** 软删除的反馈（"已移入回收站"），与 error 分开：它不是错误 */

@@ -13,7 +13,7 @@
  */
 import { ref, onMounted, onUnmounted, computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { api, errorText, isUnsupported, ApiError } from '@/api/client'
+import { api, errorText, isUnsupported } from '@/api/client'
 import { API } from '@/api/endpoints'
 import { toast } from '@/composables/useToast'
 import SortTh from '@/components/SortTh.vue'
@@ -32,7 +32,9 @@ import Icon from '@/components/Icon.vue'
 import RefreshBtn from '@/components/RefreshBtn.vue'
 import { usePolling } from '@/composables/usePolling'
 // 软件区的卡片分组 / 单元兜底匹配 / 跨主版本文案：纯逻辑在 .ts 里（SFC 内测不了）
-import { findServiceUnit, groupInstalled, groupInstallable, majorUpgradeDetail } from '@/composables/serviceCards'
+import { findServiceUnit, groupInstalled, groupInstallable } from '@/composables/serviceCards'
+// 安装选版本 / 跨主版本确认 / 卸载确认：状态与提交在 composable 里，视图只消费。
+import { usePackageOps } from '@/composables/usePackageOps'
 import { matchFields } from '@/composables/listSearch'
 import PkgIcon from '@/components/PkgIcon.vue'
 import TabBar from '@/components/TabBar.vue'
@@ -56,23 +58,24 @@ const helpOpen = ref(false)   // 「软件与服务说明」抽屉
 // 注：此前有个 busy ref 名曰「软件安装/卸载提交中」，但全文件从未给它赋过值——
 // 于是 :disabled="!!busy" 恒为 false，刷新按钮的禁用保护从来没生效过（假保护）。
 // 已删除；按钮改用真实的加载态（服务 Tab 看 loading，软件 Tab 看 pkgs === null）。
-const loadingPkg = ref('')      // 正在提交安装的包名
-// 正在切换 hold 的包名。与 loadingPkg 分开：装卸走任务队列（异步、有进度），
-// hold 是秒级同步操作，两种忙态来源不同，混用一个 ref 会互相掩盖。
+// 正在切换 hold 的包名。装卸/升级走任务队列（异步、有进度），hold 是秒级同步操作，
+// 两种忙态来源不同，混用一个 ref 会互相掩盖。安装弹窗自身的忙态在 usePackageOps 里。
 const holdingPkg = ref('')
-// 安装对话框状态：点「+ 安装」先弹窗选版本，再提交。
-// 演进：行内版本输入框（25 行重复占位）→ 区块头总开关（易看漏）→ 现在的安装弹窗
-// （选择入口就在操作路径上，且版本是下拉选项而非手输，避免输错）。
-const dlgPkg = ref('')            // 弹窗当前包名；空=未打开
-const dlgVersions = ref<string[]>([])
-// 已安装版本由**后端**给出（apt policy 的 Installed: 行），比前端拿已装列表反查
-// 可靠——逻辑名与真实包名不一致时（php-fpm ↔ php8.4-fpm）前端反查会漏。
-const dlgInstalled = ref<string | null>(null)
-const dlgLoading = ref(false)
 // 后端白名单随 /packages 下发的 name→label 映射（品牌名，如 apache2→Apache）。
 // 单一事实源在后端，前端只消费，不在 CATEGORIES 里再维护一份标签。
 const labelMap = ref<Map<string, string>>(new Map())
 function labelOf(n: string): string { return labelMap.value.get(n) ?? n }
+
+// 软件操作弹窗（安装 / 切换版本 / 跨主版本确认 / 卸载确认）：
+// 状态与提交全部在 composable 里，提交成功后把 task_id 交给本页的任务条跟踪。
+const {
+  loadingPkg,
+  dlgPkg, dlgVersions, dlgInstalled, dlgLoading,
+  majorUpgrade, majorDetail, confirmRemove, confirmTitle, confirmDetail, confirmWord,
+  askInstall, closeInstallDlg, doInstall, doUpgrade,
+  confirmMajorUpgrade, cancelMajorUpgrade,
+  askRemove, cancelRemove, doConfirmed,
+} = usePackageOps({ error, labelOf, watchTask })
 
 // 官方仓库通常不含、需先配第三方软件源才能安装的包（后端下发，前端只消费）。
 // 这类包仍保留安装入口（配好源即可装），只是加提示避免用户白点一次才发现装不了。
@@ -287,50 +290,6 @@ async function loadUpgradable() {
   }
 }
 
-/** 升级到指定版本（v 为空=升到源里最新版）。
- *  confirmed=true 表示用户已在跨主版本警告弹窗里确认，后端据此放行；
- *  否则跨主版本升级会被后端 409 强制二次确认（不能只靠前端拦截）。 */
-async function doUpgrade(n: string, v: string | undefined, confirmed = false) {
-  error.value = ''
-  loadingPkg.value = n
-  try {
-    const r = await api.post<{ task_id: number; created: boolean }>(
-      API.packages.upgrade(), { name: n, version: v, confirm_major: confirmed || undefined })
-    if (!r.created) error.value = '该升级任务已在进行中（已复用已有任务）'
-    watchTask(r.task_id, n, `升级 ${labelOf(n)}${v ? ' 到 ' + v : '到最新版'}`)
-  } catch (e) {
-    // 跨主版本升级：后端返回 409（code 10005, detail.kind=major_upgrade）强制二次确认，
-    // 这里拦截并弹出迁移警告，不落到通用错误文案里。
-    if (e instanceof ApiError && e.code === 10005) {
-      const d = e.detail as { kind?: string; from?: string; to?: string; note?: string } | undefined
-      if (d?.kind === 'major_upgrade') {
-        majorUpgrade.value = { name: n, version: v, from: d.from ?? '', to: d.to ?? '', note: d.note ?? '' }
-        return
-      }
-    }
-    if (isUnsupported(e)) error.value = '软件升级功能即将推出'
-    else error.value = errorText(e)
-  } finally { loadingPkg.value = '' }
-}
-
-// 跨主版本升级确认弹窗状态。后端对跨主版本（如 PostgreSQL 17→18、Node.js 20→24）
-// 强制二次确认；这里只在用户真的点了「更新」且后端回了 409 时弹出，而非每次渲染都拦。
-// mode 区分触发来源：install 弹窗也能触发升级（已装包选新版本），确认后须回 install 端点重发。
-// 省略 mode 视为 upgrade（升级按钮那条路径）。
-const majorUpgrade = ref<{ name: string; version?: string; from: string; to: string; note: string; mode?: 'install' | 'upgrade' } | null>(null)
-const majorDetail = computed(() => {
-  const m = majorUpgrade.value
-  if (!m) return ''
-  return majorUpgradeDetail({ label: labelOf(m.name), from: m.from, to: m.to, note: m.note })
-})
-async function confirmMajorUpgrade() {
-  const m = majorUpgrade.value
-  if (!m) return
-  majorUpgrade.value = null
-  if (m.mode === 'install') await doInstall(m.version, true)
-  else await doUpgrade(m.name, m.version, true)
-}
-
 // ─────────────── 自动刷新 ───────────────
 // 服务的启停 / 开机自启状态会变（在详情页操作、或系统层面变化），手动刷新不及时；
 // 加轮询让列表常驻最新。5s 比进程页 3s 更克制——服务状态变化频率低，无需高刷。
@@ -531,62 +490,6 @@ async function onTaskFinished(id: number, state: string) {
 function taskBadge(s: string) { return taskStateBadge(s) }
 function taskStateText(s: string) { return taskStateLabel(s) }
 
-// ─────────────── 软件安装 / 卸载 ───────────────
-
-// 点「+ 安装」：先开弹窗并按需拉该包的可用版本（不阻塞——查不到列表也能交后端按源默认装）。
-// 版本查询失败不当错误：那只会让用户没法选具体版本，但按源当前版本安装仍然可用。
-async function askInstall(p: string) {
-  error.value = ''
-  dlgPkg.value = p
-  dlgVersions.value = []
-  dlgInstalled.value = null
-  dlgLoading.value = true
-  try {
-    const r = await api.get<{ name: string; versions: string[]; installed: string | null }>(API.packages.versions(p))
-    dlgVersions.value = r.versions ?? []
-    dlgInstalled.value = r.installed ?? null
-  } catch {
-    dlgVersions.value = []   // 查不到列表：弹窗无版本可选，确认时交后端按源默认装
-  } finally { dlgLoading.value = false }
-}
-
-function closeInstallDlg() { dlgPkg.value = ''; dlgVersions.value = []; dlgInstalled.value = null; dlgLoading.value = false }
-
-// 弹窗确认后真正提交（version 为 undefined 表示未选具体版本，交后端按源当前版本装）。
-// 已装包选到跨主版本时，后端同样会 409 强制二次确认（install 语义上等于升级），
-// 此处须与 doUpgrade 一致地拦截弹窗，否则会落到通用错误文案、装不成。
-async function doInstall(v: string | undefined, confirmed = false) {
-  const p = dlgPkg.value
-  if (!p) return
-  closeInstallDlg()
-  loadingPkg.value = p; error.value = ''
-  try {
-    const r = await api.post<{ task_id: number; created: boolean }>(
-      API.packages.install(), { name: p, version: v, confirm_major: confirmed || undefined })
-    if (!r.created) error.value = '该安装任务已在进行中（已复用已有任务）'
-    watchTask(r.task_id, p, `安装 ${p}${v ? ' @ ' + v : ''}`)
-  } catch (e) {
-    if (e instanceof ApiError && e.code === 10005) {
-      const d = e.detail as { kind?: string; from?: string; to?: string; note?: string } | undefined
-      if (d?.kind === 'major_upgrade') {
-        majorUpgrade.value = { name: p, version: v, from: d.from ?? '', to: d.to ?? '', note: d.note ?? '', mode: 'install' }
-        return
-      }
-    }
-    if (isUnsupported(e)) error.value = '软件安装功能即将推出'
-    else error.value = errorText(e)
-  } finally { loadingPkg.value = '' }
-}
-
-async function removePkg(n: string) {
-  error.value = ''
-  try {
-    const r = await api.del<{ task_id: number; created: boolean }>(API.packages.remove(n))
-    if (!r.created) error.value = '该卸载任务已在进行中（已复用已有任务）'
-    watchTask(r.task_id, n, `卸载 ${n}`)
-  } catch (e) { error.value = errorText(e) }
-}
-
 // ─────────────── 跳转服务详情 ───────────────
 // 服务的启停 / 日志 / 配置编辑都在独立详情页（/services/:unit）；本页只做入口。
 // 原先这三块挤在模态弹窗里，配置编辑器与日志区都只有半屏高，且地址不可分享。
@@ -601,24 +504,6 @@ function goUnit(s: ServiceRef) { router.push({ name: 'service-detail', params: {
 
 // 状态徽标统一走共享 serviceStateBadge（src/api/types.ts），与任务中心口径一致
 
-// ─────────────── 卸载软件确认（需输入包名） ───────────────
-
-const confirmRemove = ref<string | null>(null)
-const confirmTitle = computed(() => confirmRemove.value ? `卸载软件 ${labelOf(confirmRemove.value)}` : '')
-// 文案不提「任务队列 / 包管理器 remove」等实现细节，只说用户关心的后果：
-// 配置文件与数据一般保留、请确认无业务依赖。
-const confirmDetail = computed(() => confirmRemove.value
-  ? `将从系统中卸载 ${labelOf(confirmRemove.value)}。配置文件与用户数据一般会保留，请确认没有正在运行的业务依赖它。`
-  : '')
-const confirmWord = computed(() => confirmRemove.value ?? undefined)
-
-function askRemove(n: string) { confirmRemove.value = n }
-
-async function doConfirmed() {
-  const n = confirmRemove.value
-  confirmRemove.value = null
-  if (n) await removePkg(n)
-}
 </script>
 
 <template>
@@ -899,13 +784,13 @@ async function doConfirmed() {
 
     <ConfirmDialog :open="!!confirmRemove" :title="confirmTitle" :detail="confirmDetail"
                    :confirm-word="confirmWord" danger
-                   @confirm="doConfirmed" @cancel="confirmRemove = null" />
+                   @confirm="doConfirmed" @cancel="cancelRemove" />
 
     <!-- 跨主版本升级确认：后端 409 强制二次确认，前端弹窗说明数据迁移风险。
          与卸载确认共用 ConfirmDialog，但走独立状态/处理器，互不干扰。 -->
     <ConfirmDialog :open="!!majorUpgrade" title="跨主版本升级确认"
                    :detail="majorDetail" danger
-                   @confirm="confirmMajorUpgrade" @cancel="majorUpgrade = null" />
+                   @confirm="confirmMajorUpgrade" @cancel="cancelMajorUpgrade" />
 
     <InstallPackageDialog :open="!!dlgPkg" :name="dlgPkg" :label="labelOf(dlgPkg)"
                           :versions="dlgVersions" :installed="dlgInstalled"

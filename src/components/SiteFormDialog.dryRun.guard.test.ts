@@ -7,6 +7,10 @@ import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 
 const SRC = readFileSync(new URL('./SiteFormDialog.vue', import.meta.url), 'utf8')
+// 实际实现已抽到 useSiteDryRun：端点/载荷/作废规则指向真正实现处，
+// 视图只检查「按钮接线」与「确实消费该 composable」。
+const IMPL = readFileSync(new URL('../composables/useSiteDryRun.ts', import.meta.url), 'utf8')
+  .replace(/^[ \t]*\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '')
 const SCRIPT = (() => {
   const end = SRC.indexOf('\n<template>')
   expect(end, '脚本段定位失败').toBeGreaterThan(0)
@@ -34,11 +38,14 @@ function functionBody(src: string, name: string): string {
 
 describe('SiteFormDialog · 变更预演必须打只读端点', () => {
   it('previewChanges 调 applyDryRun，且复用 applyBody 构造请求体', () => {
-    const fn = functionBody(SCRIPT, 'previewChanges')
+    const fn = functionBody(IMPL, 'preview')
     expect(fn).toContain('API.sites.applyDryRun()')
-    expect(fn).toContain('applyBody(form.value')
+    expect(fn).toContain('applyBody(opts.form.value')
     // 若打到真 apply，用户点「预演」就会真的写盘、reload，属于最严重的一类接线错误
     expect(fn).not.toContain('API.sites.apply()')
+    // 视图必须真的消费 composable，且按钮仍接同一个入口
+    expect(SCRIPT).toContain('useSiteDryRun(')
+    expect(SCRIPT).toContain('preview: previewChanges')
   })
 
   it('按钮真的接了 previewChanges，且结果面板渲染 warnings 与「未做语法校验」', () => {
@@ -48,6 +55,6 @@ describe('SiteFormDialog · 变更预演必须打只读端点', () => {
   })
 
   it('表单变化会清空旧预演，防止照着过期影响面做决定', () => {
-    expect(SCRIPT).toMatch(/watch\(form,\s*\(\)\s*=>\s*\{\s*dryRun\.value = null/)
+    expect(IMPL).toMatch(/watch\(opts\.form,\s*\(\)\s*=>\s*\{\s*result\.value = null/)
   })
 })

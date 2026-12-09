@@ -16,8 +16,16 @@
  * 抓到空集，"差集为空"会让测试恒绿——那比没有守卫更危险。
  */
 import { describe, expect, it } from 'vitest'
-import { CLI_GLOBALS, CLI_GROUPS, FAQS, MODULE_DOCS, QUICK_TASKS, pickQuickTasks } from './helpContent'
+import { readFileSync } from 'node:fs'
+import {
+  HELP_DOCS_PATH, MODULE_DOCS, QUICK_TASKS, pickQuickTasks, type HelpDocs,
+} from './helpContent'
 import { NAV_ITEMS } from './navItems'
+
+// 终端命令 / 常见问题正文已外置为发布文件（不进 JS 包）：直接读该文件做内容守卫，
+// 避免"JSON 改了、测试还在看另一份副本"的假一致。
+const DOCS_FILE = new URL('../../public/help/cli.json', import.meta.url)
+const { CLI_GLOBALS, CLI_GROUPS, FAQS } = JSON.parse(readFileSync(DOCS_FILE, 'utf8')) as HelpDocs
 
 describe('帮助内容与导航项一致', () => {
   it('模块速览一条不落地覆盖导航项', () => {
@@ -132,5 +140,19 @@ describe('常见问题覆盖常见疑惑', () => {
     for (const point of ['passwd', '仅支持 Linux', '备份', 'root', 'uninstall']) {
       expect(joined).toContain(point)
     }
+  })
+})
+
+describe('外置内容接线', () => {
+  it('路径指向随包发布的 JSON', () => {
+    expect(HELP_DOCS_PATH).toBe('/help/cli.json')
+  })
+
+  it('帮助页经统一 client 拉取，不把正文重新静态 import 进 JS', () => {
+    const view = readFileSync(new URL('../views/HelpView.vue', import.meta.url), 'utf8')
+    expect(view).toContain('HELP_DOCS_PATH')
+    expect(view).toContain('api.staticJson')
+    // 兜底：静态 import CLI/FAQ 数据会把 ~20KB 正文重新编进 JS，体积直接退回外置前
+    expect(view).not.toMatch(/import\s*\{[^}]*CLI_(?:GLOBALS|GROUPS)[^}]*\}\s*from/)
   })
 })

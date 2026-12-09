@@ -48,3 +48,45 @@ export function wafCoverage(sites: Pick<Site, 'waf_enabled'>[]): {
   const on = sites.filter(s => s.waf_enabled).length
   return { total: sites.length, on, off: sites.length - on }
 }
+
+/** 顶部总览卡片的 props 形状（与 MetricCard 的入参一致）。 */
+export interface WafSummaryCard {
+  label: string
+  value: string
+  unit: string
+  sub: string
+  icon: string
+  tone: 'ok' | 'warn' | 'cyan' | 'primary'
+  progress?: number
+}
+
+/**
+ * WAF 页顶部四张总览卡片：覆盖 / 档位 / 限速 / 访问控制。
+ *
+ * 全部由站点现值算出（不额外请求）；`isCaddy` 只影响「限速」卡的文案与色调——
+ * 标准 caddy 无 rate_limit，写了也只会让人以为限速生效。
+ */
+export function wafSummaryCards(
+  sites: Pick<Site, 'waf_enabled' | 'waf_profile' | 'waf_rate_per_sec' | 'ip_allow' | 'ip_deny'>[],
+  isCaddy: boolean,
+): WafSummaryCard[] {
+  const { total, off } = wafCoverage(sites)
+  const on = sites.filter(s => s.waf_enabled)
+  const strict = on.filter(s => s.waf_profile === 'strict').length
+  const basic = on.length - strict
+  const rated = on.filter(s => (s.waf_rate_per_sec ?? 0) > 0).length
+  const acl = sites.filter(s => (s.ip_allow ?? []).length || (s.ip_deny ?? []).length).length
+  return [
+    { label: 'WAF 开启', value: String(on.length), unit: `/ ${total} 站`,
+      sub: off ? `${off} 站未开启` : '全部站点已开启',
+      icon: 'shield', tone: 'ok',
+      progress: total ? (on.length / total) * 100 : 0 },
+    { label: '严格档', value: String(strict), unit: '站',
+      sub: `基础 ${basic} · 严格 ${strict}`, icon: 'firewall', tone: 'warn' },
+    { label: 'CC 限速', value: String(rated), unit: '站限速',
+      sub: isCaddy ? 'caddy 后端暂不支持限速' : `开启 WAF 的 ${on.length} 站中`,
+      icon: 'gauge', tone: isCaddy ? 'warn' : 'cyan' },
+    { label: '访问控制', value: String(acl), unit: '站设 IP 名单',
+      sub: 'IP 白 / 黑名单（IPv4 / CIDR）', icon: 'lock', tone: 'primary' },
+  ]
+}

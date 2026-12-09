@@ -1,5 +1,5 @@
 /**
- * FilesView 的「默认落点 = 白名单第一个目录」守卫。
+ * 文件页「默认落点 = 白名单第一个目录」守卫。
  *
  * 背景（用户实测反馈）：「用户 1 只授权了 /home，但是现在打开文件，默认是 /
  * 导致没有权限」——`makeTab('/')` 写死根目录，而白名单是 `/home` 时 `/` 会被
@@ -7,8 +7,9 @@
  *
  * 修法：`defaultRoot()` 返回白名单第一个目录；空=不限制目录（owner 默认态）⇒ `/`。
  *
- * 判据必须指向被检查的那一份——读 FilesView.vue 源码做断言，而不是自己另写一份
- * 判断逻辑（否则判据自己持有实现，恒绿）。
+ * 注意：多标签状态已抽到 useFileTabs。`defaultRoot` 仍留在视图（读 auth），
+ * 但「初始 tab / 新建标签的落点」判据必须指向 composable 本体——否则抽离后
+ * 守卫会因「视图里没有那段字符串」而误报，而它要防的故障依然存在。
  *
  * ⚠ 扫描式守卫纪律：**先断言「定义处恰好 N 处」再断言内容**。正则写错＝静默空转。
  */
@@ -16,6 +17,11 @@ import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 
 const SRC = readFileSync(new URL('./FilesView.vue', import.meta.url), 'utf8')
+const TABS = readFileSync(new URL('../composables/useFileTabs.ts', import.meta.url), 'utf8')
+
+const codeOnly = (s: string) => s.split('\n')
+  .filter((line) => !line.trimStart().startsWith('//') && !line.trimStart().startsWith('*'))
+  .join('\n')
 
 describe('FilesView 默认落点', () => {
   it('defaultRoot 必须存在且取 allowed_roots 第一个（空则 /）', () => {
@@ -40,13 +46,10 @@ describe('FilesView 默认落点', () => {
     // ① 先断言 makeTab **调用**恰好 2 处（初始 tab + 新建标签）。
     //    ⚠ 不能用 `makeTab\([^)]*\)` 直接数——会踩两个坑：
     //      a) 定义 `makeTab(path: string, id?: string)` 也被算上；
-    //      b) 注释里解释性的 `makeTab('/')` 也被算上（L90 的 doc comment）；
+    //      b) 注释里解释性的 `makeTab('/')` 也被算上；
     //      c) `[^)]*` 遇到 `makeTab(defaultRoot())` 会在内层 `)` 就停，匹配被截断。
     //    解法：只数「不在 // 注释行」且「不是定义」的调用。
-    const calls = SRC.split('\n')
-      .filter((line) => !line.trimStart().startsWith('//') && !line.trimStart().startsWith('*'))
-      .join('\n')
-      .match(/makeTab\([^)]*\)/g) ?? []
+    const calls = codeOnly(TABS).match(/makeTab\([^)]*\)/g) ?? []
     const realCalls = calls.filter((c) => !c.includes('path: string'))
     expect(realCalls, 'makeTab 调用应恰好 2 处（初始 + 新建标签）').toHaveLength(2)
 
@@ -55,20 +58,19 @@ describe('FilesView 默认落点', () => {
     expect(initCalls, '初始 tab 必须走 defaultRoot()').toHaveLength(1)
 
     // ③ 新建标签必须先校验当前路径，非法才回落 defaultRoot
-    //    （上一版直接沿用 activeTab.value.path，越界目录会传染给新页签）
-    const baseLine = SRC.split('\n').find((l) => l.includes('const base = isAllowedPath('))
-    expect(baseLine, '新建标签必须先判 isAllowedPath(activeTab.value.path)').toBeTruthy()
+    const baseLine = TABS.split('\n').find((l) => l.includes('const base = opts.isAllowed('))
+    expect(baseLine, '新建标签必须先判 isAllowed(activeTab.value.path)').toBeTruthy()
     expect(baseLine, '合法时沿用当前目录')
-      .toMatch(/isAllowedPath\(activeTab\.value\.path\) \? activeTab\.value\.path/)
-    expect(baseLine, '非法时回落默认授权根').toMatch(/: defaultRoot\(\)/)
+      .toMatch(/opts\.isAllowed\(activeTab\.value\.path\) \? activeTab\.value\.path/)
+    expect(baseLine, '非法时回落默认授权根').toMatch(/: opts\.defaultRoot\(\)/)
 
     // ④ 负向：代码里不能有 makeTab('/') 这种写死根目录的
-    //    ⚠ 只扫代码行——doc comment 里解释「此前写死 /」的 `makeTab('/')` 是合法引用。
-    const codeOnly = SRC.split('\n')
-      .filter((line) => !line.trimStart().startsWith('//') && !line.trimStart().startsWith('*'))
-      .join('\n')
-    expect(codeOnly, '代码里不得写死 makeTab(\'/\')').not.toMatch(/makeTab\('\/'\)/)
-    expect(codeOnly, '代码里不得写死 makeTab("/")').not.toMatch(/makeTab\("\/"\)/)
+    expect(codeOnly(TABS), '代码里不得写死 makeTab(\'/\')').not.toMatch(/makeTab\('\/'\)/)
+    expect(codeOnly(TABS), '代码里不得写死 makeTab("/")').not.toMatch(/makeTab\("\/"\)/)
+
+    // ⑤ 视图必须把 auth 的 defaultRoot 真的接进 composable
+    expect(SRC).toContain('useFileTabs({')
+    expect(SRC).toMatch(/defaultRoot,\s*\n/)
   })
 
   it('负向对照：把 defaultRoot 退回写死 /，上面两条必须转红', () => {
@@ -83,20 +85,21 @@ describe('FilesView 默认落点', () => {
     expect(body1).not.toMatch(/roots\[0\]/)
 
     // 坏样本 2：初始 tab 退回 makeTab('/')
-    const bad2 = SRC.replace(
-      'const tabs = ref<FileTab[]>([makeTab(defaultRoot())])',
+    const bad2 = TABS.replace(
+      'const tabs = ref<FileTab[]>([makeTab(opts.defaultRoot())])',
       "const tabs = ref<FileTab[]>([makeTab('/')])"
     )
     expect(bad2).toMatch(/makeTab\('\/'\)/)
-    const initCalls2 = (bad2.match(/makeTab\([^)]*\)/g) ?? []).filter((c) => c.includes('defaultRoot'))
+    const initCalls2 = (codeOnly(bad2).match(/makeTab\([^)]*\)/g) ?? [])
+      .filter((c) => c.includes('defaultRoot'))
     expect(initCalls2).toHaveLength(0)
 
     // 坏样本 3：新建标签退回「无条件沿用当前路径」，③ 必须转红
-    const bad3 = SRC.replace(
-      /const base = isAllowedPath\(activeTab\.value\.path\) \? activeTab\.value\.path : defaultRoot\(\)/,
+    const bad3 = TABS.replace(
+      /const base = opts\.isAllowed\(activeTab\.value\.path\) \? activeTab\.value\.path : opts\.defaultRoot\(\)/,
       'const base = activeTab.value.path'
     )
-    const baseLine3 = bad3.split('\n').find((l) => l.includes('const base = isAllowedPath('))
+    const baseLine3 = bad3.split('\n').find((l) => l.includes('const base = opts.isAllowed('))
     expect(baseLine3, '坏样本必须让 ③ 找不到校验行').toBeUndefined()
   })
 })

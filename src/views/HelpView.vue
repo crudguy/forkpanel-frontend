@@ -3,22 +3,38 @@
  * 帮助中心。
  *
  * 定位：常驻的「查阅处」，不占首屏、不打断工作流（取代原概览页首启上手清单）。
- * 内容全部来自 `helpContent.ts`：模块说明与导航项同源，常用操作只指向真实页面，
+ * 内容来自 `helpContent.ts`：模块说明与导航项同源，常用操作只指向真实页面，
  * 终端命令按运维流程分组，权限不足/环境不支持的入口在渲染前被过滤。
  *
- * 页内不写标题（顶栏标题取自 route.meta.title，见 check-page-head.mjs），
- * 也不再硬编码菜单标签/图标/命令文案——那几样各有单一事实源，
- * 在 .vue 里另写一份会静默漂移（构建与单测都不报错）。
+ * 终端命令与常见问题正文体积大，已外置为 `public/help/cli.json`，进本页时再拉；
+ * 拉取失败仍保留常用操作与模块速览，并给出可重试提示。
  */
-import { computed } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import PageLayout from '@/components/PageLayout.vue'
 import Icon from '@/components/Icon.vue'
 import HintTip from '@/components/HintTip.vue'
+import { api, errorText } from '@/api/client'
 import { useAuthStore } from '@/stores/auth'
-import { CLI_GLOBALS, CLI_GROUPS, FAQS, MODULE_DOCS, pickQuickTasks } from '@/composables/helpContent'
+import { HELP_DOCS_PATH, MODULE_DOCS, pickQuickTasks, type HelpDocs } from '@/composables/helpContent'
 import { whyDisabledForPath } from '@/composables/navPolicy'
 
 const auth = useAuthStore()
+const docs = ref<HelpDocs | null>(null)
+const docsErr = ref('')
+const docsLoading = ref(true)
+
+async function loadDocs() {
+  docsLoading.value = true
+  docsErr.value = ''
+  try {
+    docs.value = await api.staticJson<HelpDocs>(HELP_DOCS_PATH)
+  } catch (e) {
+    docsErr.value = errorText(e)
+  } finally {
+    docsLoading.value = false
+  }
+}
+onMounted(() => { void loadDocs() })
 
 // 常用操作按「能力位 AND 权限点」过滤：只留下点得进去的入口。
 const quick = computed(() => pickQuickTasks(auth.whyDisabled, (to) => whyDisabledForPath(auth, to)))
@@ -73,6 +89,13 @@ const quick = computed(() => pickQuickTasks(auth.whyDisabled, (to) => whyDisable
       </div>
     </section>
 
+    <!-- 外置内容（终端命令 / 常见问题）：加载失败时保留上面的本地内容，并给出重试 -->
+    <p v-if="docsErr" class="err" role="alert">
+      {{ docsErr }}<button class="btn-ghost btn-sm err-retry" type="button" @click="loadDocs">重试</button>
+    </p>
+    <p v-else-if="docsLoading" class="dim" style="margin: 8px 0 16px">正在加载终端命令与常见问题…</p>
+
+    <template v-if="docs">
     <!-- 终端命令：覆盖面板自身的安装、配置、备份、安全与公网运维 -->
     <section class="card">
       <div class="sec-head"><Icon name="terminal" :size="16" /> panel 终端命令
@@ -81,10 +104,10 @@ const quick = computed(() => pickQuickTasks(auth.whyDisabled, (to) => whyDisable
         </HintTip>
       </div>
       <div class="cli-globals">
-        <div v-for="g in CLI_GLOBALS" :key="g" class="cli-global">{{ g }}</div>
+        <div v-for="g in docs.CLI_GLOBALS" :key="g" class="cli-global">{{ g }}</div>
       </div>
 
-      <div v-for="grp in CLI_GROUPS" :key="grp.title" class="cli-group">
+      <div v-for="grp in docs.CLI_GROUPS" :key="grp.title" class="cli-group">
         <div class="cli-group-title">{{ grp.title }}</div>
         <p class="cli-group-lead dim">{{ grp.lead }}</p>
         <div v-for="c in grp.commands" :key="c.cmd" class="cli-item" :class="{ risk: c.risk }">
@@ -109,11 +132,12 @@ const quick = computed(() => pickQuickTasks(auth.whyDisabled, (to) => whyDisable
     <!-- 常见问题：现象层问答，与上面的命令表分工 -->
     <section class="card">
       <div class="sec-head"><Icon name="help" :size="16" /> 常见问题</div>
-      <div v-for="f in FAQS" :key="f.q" class="faq">
+      <div v-for="f in docs.FAQS" :key="f.q" class="faq">
         <div class="faq-q"><Icon name="help" :size="14" class="faq-ico" />{{ f.q }}</div>
         <p class="faq-a dim">{{ f.a }}</p>
       </div>
     </section>
+    </template>
   </PageLayout>
 </template>
 

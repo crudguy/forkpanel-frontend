@@ -31,7 +31,7 @@ import { useRoute } from 'vue-router'
 import { api, errorText, isUnsupported } from '@/api/client'
 import { API } from '@/api/endpoints'
 import { useAuthStore } from '@/stores/auth'
-import { CAP, fmtDateTime, wafProfileLabel, type Site, type WafTemplate, type BlockEvent } from '@/api/types'
+import { CAP, fmtDateTime, wafProfileLabel, type Site, type WafTemplate } from '@/api/types'
 import EmptyState from '@/components/EmptyState.vue'
 import MetricCard from '@/components/MetricCard.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
@@ -52,7 +52,9 @@ import {
   normIp, showIps, toDraft, draftDirty, siteBase, draftWafSeg, templateWafSeg,
   applyBody, applyTemplateBody, kindLabel, hasConflict, type Draft,
 } from '@/composables/siteWaf'
-import { wafCoverage } from '@/composables/wafPresentation'
+import { wafSummaryCards } from '@/composables/wafPresentation'
+import { useWafEvents } from '@/composables/useWafEvents'
+import { useWafAlert } from '@/composables/useWafAlert'
 import { matchFields } from '@/composables/listSearch'
 
 
@@ -201,29 +203,9 @@ async function assertFresh(targets: Site[]): Promise<boolean> {
 
 /**
  * 顶部总览指标（与 SecurityView 的 summaryCards 同范式：computed 出卡片 props 数组）。
- * 数字全部由 sites 现值算出，不额外请求——WAF/IP 状态本就在站点列表里。
+ * 统计算法在 `wafPresentation.ts` 里，与本页的站点页共用同一出处。
  */
-const summaryCards = computed(() => {
-  const { total, off } = wafCoverage(sites.value)
-  const on = sites.value.filter(s => s.waf_enabled)
-  const strict = on.filter(s => s.waf_profile === 'strict').length
-  const basic = on.length - strict
-  const rated = on.filter(s => (s.waf_rate_per_sec ?? 0) > 0).length
-  const acl = sites.value.filter(s => (s.ip_allow ?? []).length || (s.ip_deny ?? []).length).length
-  return [
-    { label: 'WAF 开启', value: String(on.length), unit: `/ ${total} 站`,
-      sub: off ? `${off} 站未开启` : '全部站点已开启',
-      icon: 'shield', tone: 'ok' as const,
-      progress: total ? (on.length / total) * 100 : 0 },
-    { label: '严格档', value: String(strict), unit: '站',
-      sub: `基础 ${basic} · 严格 ${strict}`, icon: 'firewall', tone: 'warn' as const },
-    { label: 'CC 限速', value: String(rated), unit: '站限速',
-      sub: isCaddy.value ? 'caddy 后端暂不支持限速' : `开启 WAF 的 ${on.length} 站中`,
-      icon: 'gauge', tone: isCaddy.value ? ('warn' as const) : ('cyan' as const) },
-    { label: '访问控制', value: String(acl), unit: '站设 IP 名单',
-      sub: 'IP 白 / 黑名单（IPv4 / CIDR）', icon: 'lock', tone: 'primary' as const },
-  ]
-})
+const summaryCards = computed(() => wafSummaryCards(sites.value, isCaddy.value))
 
 // siteBase / applyBody / applyTemplateBody / draftWafSeg / templateWafSeg 已抽到
 // composables/siteWaf.ts：逐站应用与模板套用**共用同一出处**，才不会漏传
@@ -432,104 +414,19 @@ async function doApplyTpl() {
 }
 
 // ─────────────────────────── 威胁日志 / 拦截事件（027） ───────────────────────────
-const events = ref<BlockEvent[]>([])
-const evtFilters = ref<{ site: string; status: string }>({ site: '', status: '' })
-const evtLoading = ref(false)
-const evtError = ref('')
-// 事件接口只给 limit/offset、**不返回总数**，故分页脚用「第 X 页」形态（TablePager 的
-// total=null 分支）：不编一个假总数，末页靠「本页是否取满」判断。
-// 从「加载更多」改成翻页的原因：累积追加 200 条一屏后，用户既看不到自己在第几屏，
-// 也没法回上一屏；而「每页条数可选」在追加模型里没有落点。
-const EVT_DEFAULT_SIZE = 100
-const evtHasMore = ref(false)
-const evtSize = ref(EVT_DEFAULT_SIZE)
-const evtPage = ref(1)
-/** 未开独立 access log 的站点数——采集不到，如实提示 */
-const sitesWithoutLog = computed(() => sites.value.filter(s => !s.log_access).length)
-/**
- * 「威胁日志」区块说明的纯文本版：与气泡 slot 里的文案逐字一致。
- * 宽气泡同时给 text：HintTip 的渲染门控目前只看 text prop，只传 slot 气泡不会渲染。
- */
-const threatLogTip = computed(() => `仅采集开了独立 access log 的站点${sitesWithoutLog.value
-  ? `（当前 ${sitesWithoutLog.value} 个站点未开，不会出现在此）` : ''}。要开启某站日志，到「网站 → 编辑站点」打开独立日志。`)
-
-function evtStatusLabel(st: number): string {
-  if (st === 403) return '拦截'
-  if (st === 405) return '方法拒绝'
-  if (st === 429) return '限速'
-  return String(st)
-}
-
-/** 归因标记 → 中文规则名。与后端 `rule_label()` 同口径；
- *  未知标记原样透出（不吞成「未归因」），空串才是真未归因。 */
-const RULE_LABELS: Record<string, string> = {
-  waf_ua: '恶意 UA',
-  waf_sqli: 'SQL 注入',
-  waf_xss: 'XSS',
-  waf_trav: '路径穿越',
-  waf_noua: '空 UA',
-  waf_method: '非常见方法',
-  waf_hidden: '隐藏文件',
-  waf_repo: '版本库目录',
-  waf_backup: '备份文件',
-  waf_path: '敏感路径',
-  ip_allow: 'IP 白名单外',
-  ip_deny: 'IP 黑名单'
-}
-function evtRuleLabel(rule: string): string {
-  if (!rule) return '未归因'
-  return RULE_LABELS[rule] ?? rule
-}
-
-/** 加载拦截事件（append=true 时翻页续接）。筛选：站点 / 状态码。 */
-async function loadEvents() {
-  evtLoading.value = true; evtError.value = ''
-  try {
-    const p = new URLSearchParams()
-    if (evtFilters.value.site) p.set('site', evtFilters.value.site)
-    if (evtFilters.value.status) p.set('status', evtFilters.value.status)
-    p.set('limit', String(evtSize.value))
-    p.set('offset', String((evtPage.value - 1) * evtSize.value))
-    const list = await api.get<BlockEvent[]>(`${API.waf.events.list()}?${p.toString()}`)
-    events.value = list
-    // 「本页取满」= 可能还有下一页；取不满就是末页（无总数时唯一可靠的判据）
-    evtHasMore.value = list.length >= evtSize.value
-  } catch (e) {
-    evtError.value = errorText(e)
-  } finally { evtLoading.value = false }
-}
-function changeEvtSize(n: number) { evtSize.value = n; evtPage.value = 1; void loadEvents() }
-function gotoEvtPage(p: number) { evtPage.value = Math.max(1, p); void loadEvents() }
-/** 改筛选条件必须回第 1 页：否则「换了个站点，停在第 3 页」看到的是空屏或错位数据 */
-watch(evtFilters, () => { evtPage.value = 1 }, { deep: true })
-
-// ─────────────────────────── 拦截告警配置（028） ───────────────────────────
-interface AlertCfg { enabled: boolean; threshold: number; window_min: number }
-const alertCfg = ref<AlertCfg>({ enabled: true, threshold: 50, window_min: 5 })
-const alertLoading = ref(false)
-const alertSaving = ref(false)
-const alertError = ref('')
-
-async function loadAlert() {
-  alertLoading.value = true; alertError.value = ''
-  try {
-    alertCfg.value = await api.get<AlertCfg>(API.waf.alert.get())
-  } catch (e) { alertError.value = errorText(e) }
-  finally { alertLoading.value = false }
-}
-
-async function saveAlert() {
-  alertSaving.value = true; alertError.value = ''
-  try {
-    await api.put(API.waf.alert.put(), {
-      enabled: alertCfg.value.enabled,
-      threshold: alertCfg.value.threshold,
-      window_min: alertCfg.value.window_min,
-    })
-    toast('告警配置已保存')
-  } catch (e) { alertError.value = errorText(e) }
-  finally { alertSaving.value = false }
-}
+// ── 日志与告警：状态在 composable 里，本页只做接线 ──
+// 事件无总数（末页靠取满判断）、筛选变化回第 1 页、未知规则原样透出等口径见
+// `useWafEvents.ts`；告警默认值与保存字段见 `useWafAlert.ts`。
+const {
+  events, filters: evtFilters, loading: evtLoading, error: evtError,
+  hasMore: evtHasMore, size: evtSize, page: evtPage,
+  threatLogTip, sitesWithoutLog, loadEvents, changeSize: changeEvtSize, gotoPage: gotoEvtPage,
+  evtStatusLabel, evtRuleLabel,
+} = useWafEvents(sites)
+const {
+  cfg: alertCfg, loading: alertLoading, saving: alertSaving,
+  error: alertError, loadAlert, saveAlert,
+} = useWafAlert()
 
 onMounted(() => { void load(); void loadEvents(); void loadAlert() })
 </script>

@@ -147,6 +147,37 @@ describe('新建应用弹窗的分区导航', () => {
     // 校验在请求之前：ROUTES 里没有 create，若真发出去会因未声明路由而报错
   })
 
+  it('保存成功：关闭弹窗并刷新列表（拆分后父级仍接住 saved）', async () => {
+    m = await mountView({
+      component: AppsView,
+      // create 与 list 同路径，按方法分流——否则 POST 会把 GET 的列表路由一起盖掉
+      routes: {
+        ...ROUTES,
+        [API.apps.create()]: ({ method }) => (method === 'POST' ? {} : APPS),
+      },
+      perms: PERMS,
+    })
+    const modal = await openModal()
+    const set = (f: string, v: string) => {
+      const el = modal.querySelector<HTMLInputElement>(`[data-f="${f}"] input`)
+      if (!el) throw new Error(`找不到字段 ${f}`)
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set
+      if (!setter) throw new Error('jsdom 缺少 value setter')
+      setter.call(el, v)
+      el.dispatchEvent(new Event('input', { bubbles: true }))
+    }
+    set('name', 'my-app')
+    set('workdir', '/srv/app')
+    // 启动命令由 catalog 默认值预填（node app.js），无需手填
+    const listCalls = m.fake.count(API.apps.list(), 'GET')
+    findBtn('创建并托管').click()
+    await m.flush()
+
+    expect(m.fake.count(API.apps.create(), 'POST')).toBe(1)
+    expect(m.fake.count(API.apps.list(), 'GET')).toBe(listCalls + 1)
+    expect(document.querySelector('.app-modal')).toBeNull()
+  })
+
   it('编辑态沿用同一套分区，且应用名仍不可改', async () => {
     m = await mountView({ component: AppsView, routes: ROUTES, perms: PERMS })
     // 行内编辑按钮（第一个 title=编辑）

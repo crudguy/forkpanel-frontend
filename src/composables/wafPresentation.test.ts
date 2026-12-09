@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { wafBadge, wafCoverage, wafDetail } from './wafPresentation'
+import { wafBadge, wafCoverage, wafDetail, wafSummaryCards } from './wafPresentation'
 import type { Site } from '@/api/types'
 
 type WafSite = Pick<Site, 'waf_enabled' | 'waf_profile'>
@@ -109,5 +109,42 @@ describe('wafCoverage', () => {
   it('全部未开启时 off 等于 total', () => {
     expect(wafCoverage([{ waf_enabled: false }, { waf_enabled: false }]))
       .toEqual({ total: 2, on: 0, off: 2 })
+  })
+})
+
+type SummarySite = Parameters<typeof wafSummaryCards>[0][number]
+const sumSite = (over: Partial<SummarySite> = {}): SummarySite => ({
+  waf_enabled: false, waf_profile: null, waf_rate_per_sec: null, ip_allow: [], ip_deny: [],
+  ...over,
+})
+
+describe('wafSummaryCards', () => {
+  it('四张卡的数字与副文案自洽（覆盖 / 档位 / 限速 / 访问控制）', () => {
+    const cards = wafSummaryCards([
+      sumSite({ waf_enabled: true, waf_profile: 'strict', waf_rate_per_sec: 20, ip_allow: ['10.0.0.0/8'] }),
+      sumSite({ waf_enabled: true, waf_profile: 'basic', waf_rate_per_sec: 0 }),
+      sumSite({ waf_enabled: false, ip_deny: ['1.2.3.4'] }),
+    ], false)
+    expect(cards.map(c => [c.label, c.value, c.unit])).toEqual([
+      ['WAF 开启', '2', '/ 3 站'],
+      ['严格档', '1', '站'],
+      ['CC 限速', '1', '站限速'],
+      ['访问控制', '2', '站设 IP 名单'],
+    ])
+    expect(cards[0].progress).toBeCloseTo(200 / 3)
+    expect(cards[0].sub).toBe('1 站未开启')
+    expect(cards[1].sub).toBe('基础 1 · 严格 1')
+  })
+
+  it('caddy 后端：限速卡明确写不支持，且用警示色（避免让人以为限速已生效）', () => {
+    const cc = wafSummaryCards([sumSite({ waf_enabled: true, waf_rate_per_sec: 10 })], true)[2]
+    expect(cc.sub).toBe('caddy 后端暂不支持限速')
+    expect(cc.tone).toBe('warn')
+  })
+
+  it('空站点列表：进度为 0，副文案是「全部站点已开启」（0/0 的自洽表述）', () => {
+    const card = wafSummaryCards([], false)[0]
+    expect(card.progress).toBe(0)
+    expect(card.sub).toBe('全部站点已开启')
   })
 })

@@ -129,6 +129,8 @@ async function request<T>(url: string, opts: Options = {}): Promise<T> {
 
 export const api = {
   get: <T>(u: string, o?: Options) => request<T>(u, { ...o, method: 'GET' }),
+  /** 读取随前端发布的静态 JSON（public/ 下的帮助文档等）。见 `staticJson`。 */
+  staticJson: <T>(u: string) => staticJson<T>(u),
   post: <T>(u: string, body?: unknown, o?: Options) =>
     request<T>(u, { ...o, method: 'POST', body: body === undefined ? undefined : JSON.stringify(body) }),
   put: <T>(u: string, body?: unknown, o?: Options) =>
@@ -207,6 +209,32 @@ async function download(url: string, opts: Options = {}): Promise<Blob> {
       throw new ApiError(code, res.status, message, detail)
     }
     return res.blob()
+  }
+}
+
+/**
+ * 读取随前端一起发布的静态 JSON（`public/help/cli.json` 等）。
+ *
+ * 为什么不复用 `request`：静态文件没有后端的 `{code,data}` 信封，`request` 会把
+ * 整份文档当成 `body.data` 解包，返回 undefined——"请求成功但内容是空的"。
+ * 这里只做超时与状态码检查，错误仍用 `ApiError`，调用方可以复用 `errorText`。
+ */
+async function staticJson<T>(url: string): Promise<T> {
+  let res: Response
+  try {
+    res = await fetch(url, {
+      credentials: 'same-origin',
+      headers: { Accept: 'application/json' },
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    })
+  } catch {
+    throw new ApiError(80003, 0, '内容加载失败，请检查网络后重试')
+  }
+  if (!res.ok) throw new ApiError(res.status, res.status, `内容加载失败（HTTP ${res.status}）`)
+  try {
+    return (await res.json()) as T
+  } catch {
+    throw new ApiError(10001, res.status, '内容格式错误，请刷新后重试')
   }
 }
 

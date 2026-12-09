@@ -13,7 +13,14 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-const REL = 'src/views/AppsView.vue'
+// 弹窗本体已从 AppsView 拆到 AppFormDialog：分区声明 / 模板 section / 事件接线 /
+// CSS 四者都在组件里，判据必须指向真正实现处；视图只检查「确实挂上并传了数据」。
+const REL = 'src/components/AppFormDialog.vue'
+const VIEW_REL = 'src/views/AppsView.vue'
+// 导航行为（高亮锁 / 错误红点派生）已抽到 useSectionNav，站点弹窗共用：
+// 判据要指向真正实现处，视图只检查接线。
+const NAV_REL = 'src/composables/useSectionNav.ts'
+const SITE_REL = 'src/components/SiteFormDialog.vue'
 const EXPECTED = [
   { id: 'sec-basic', label: '基础' },
   { id: 'sec-process', label: '进程配置' },
@@ -24,17 +31,26 @@ const FIELDS = ['name', 'runtime', 'port', 'workdir', 'exec_start', 'run_user', 
 
 console.log('== 新建应用弹窗分区导航守卫 ==')
 let src
+let viewSrc
+let navSrc
+let siteSrc
 try {
   src = readFileSync(join(process.cwd(), REL), 'utf8')
   if (!src.trim()) throw new Error('空文件')
+  viewSrc = readFileSync(join(process.cwd(), VIEW_REL), 'utf8')
+  if (!viewSrc.trim()) throw new Error('空文件')
+  navSrc = readFileSync(join(process.cwd(), NAV_REL), 'utf8')
+  if (!navSrc.trim()) throw new Error('空文件')
+  siteSrc = readFileSync(join(process.cwd(), SITE_REL), 'utf8')
+  if (!siteSrc.trim()) throw new Error('空文件')
 } catch (e) {
-  console.log(`  ✗ [1] 读不到 ${REL}（${e.message}）——不能静默跳过`)
+  console.log(`  ✗ [1] 读不到 ${REL} / ${VIEW_REL} / ${NAV_REL}（${e.message}）——不能静默跳过`)
   process.exit(1)
 }
 
 function count(hay, needle) { return hay.split(needle).length - 1 }
 
-function check(s) {
+function check(s, nav = navSrc, view = viewSrc) {
   const bad = []
   const fail = (msg) => bad.push(msg)
 
@@ -62,8 +78,18 @@ function check(s) {
   }
   if (count(s, '<nav class="nav-rail"') !== 1) fail('[3] nav-rail 不是恰好一个')
   // 末尾分区滚不到顶部，缺少点击后的短暂锁会被 onBodyScroll 把高亮弹回上一段
-  if (!/navLockUntil = Date\.now\(\) \+ 600/.test(s) || !/Date\.now\(\) < navLockUntil/.test(s)) {
+  if (!/lockUntil = Date\.now\(\) \+ ms/.test(nav) || !/Date\.now\(\) < lockUntil/.test(nav)) {
     fail('[3] 导航点击高亮的短暂锁缺失（末尾分区点了像没点中）')
+  }
+  // 视图必须真的消费共用实现，而不是又长回本地一份
+  if (count(s, 'useSectionNav(') !== 1) fail('[3] AppFormDialog 未接线 useSectionNav（导航逻辑应只有一份）')
+  if (!/body: modalBody/.test(s) || !/fieldErrs,/.test(s) || !/fieldSection,/.test(s)) {
+    fail('[3] useSectionNav 入参未接 modalBody / fieldErrs / fieldSection')
+  }
+  // 站点弹窗共用同一份：任一视图改回本地实现，两边行为就会开始漂移
+  if (count(siteSrc, 'useSectionNav(') !== 1) fail('[3] SiteFormDialog 未接线 useSectionNav（共用实现漂移）')
+  if (!/body: modalBody/.test(siteSrc) || !/fieldSection:/.test(siteSrc)) {
+    fail('[3] SiteFormDialog 的 useSectionNav 入参不完整')
   }
 
   // [4] 字段 → 分区映射与错误定位：字段名必须全部登记，且两个错误入口都接线
@@ -72,7 +98,9 @@ function check(s) {
     if (!new RegExp(`\\b${f}:\\s*'sec-`).test(map)) fail(`[4] FIELD_SEC 缺字段 ${f}`)
   }
   if (!/function fieldSection\(key: string\)/.test(s)) fail('[4] fieldSection 纯函数缺失（env0/env1 会落不到环境变量段）')
-  if (!/const secErrs = computed/.test(s)) fail('[4] secErrs 未由 fieldErrs 派生（红点不会随输入消失）')
+  if (!/computed<Record<string, boolean>>/.test(nav) || !/Object\.keys\(opts\.fieldErrs\.value\)/.test(nav)) {
+    fail('[4] secErrs 未由 fieldErrs 派生（红点不会随输入消失）')
+  }
   // 恰好 3 次：定义 + 前端校验入口 + 后端 detail.field 入口。少一次即某个入口被摘掉。
   const reveals = count(s, 'revealField(')
   if (reveals !== 3) {
@@ -97,6 +125,14 @@ function check(s) {
   ]) {
     if (count(css, needle) !== want) fail(`[5] <style> 块内 CSS ${id} 出现 ${count(css, needle)} 次（应为 ${want}）`)
   }
+
+  // [7] 视图必须真的挂上这个弹窗，并把「打开哪一个」与只读数据传进去。
+  //     组件写得再对，视图忘了接 = 用户点「新建应用」没反应，而上面所有判据全绿。
+  if (count(view, '<AppFormDialog') !== 1) fail('[7] AppsView 未挂载 AppFormDialog')
+  if (!/v-model:open="modalOpen"/.test(view)) fail('[7] AppFormDialog 的 open 未双向绑定 modalOpen')
+  if (!/:app="editing"/.test(view)) fail('[7] AppFormDialog 未接收正在编辑的应用（:app="editing"）')
+  if (!/:runtimes="runtimes"/.test(view)) fail('[7] AppFormDialog 未接收运行时目录（:runtimes）')
+  if (!/@saved="load"/.test(view)) fail('[7] 保存成功未刷新列表（@saved="load"）')
   return bad
 }
 
@@ -128,5 +164,35 @@ for (const [name, mutate] of mutants) {
   }
 }
 console.log(`  ✓ [6] ${mutants.length} 个负向变异全部变红（守卫非恒绿）`)
+
+// [6c] 视图接线也要自证：删掉挂载点必须判红，否则 [7] 是空转的
+const viewMutant = viewSrc.replace(/<AppFormDialog[\s\S]*?\/>/, '<div />')
+if (viewMutant === viewSrc) {
+  console.log('  ✗ [6c] 负向变异「删 AppFormDialog 挂载」没改到源码，自检口径失效')
+  process.exit(1)
+}
+if (!check(src, navSrc, viewMutant).length) {
+  console.log('  ✗ [6c] 删掉挂载点后仍判绿——[7] 视图接线判据是恒绿的')
+  process.exit(1)
+}
+console.log('  ✓ [6c] 删掉 AppFormDialog 挂载点后守卫变红')
+
+// [6b] 抽出去的实现也要自证：改坏 useSectionNav 必须判红，否则上面对它的判据是空转
+const navMutants = [
+  ['删高亮锁', n => n.replace('lockUntil = Date.now() + ms', 'lockUntil = 0')],
+  ['secErrs 不再读 fieldErrs', n => n.replace('Object.keys(opts.fieldErrs.value)', '[] as string[]')],
+]
+for (const [name, mutate] of navMutants) {
+  const m = mutate(navSrc)
+  if (m === navSrc) {
+    console.log(`  ✗ [6b] 负向变异「${name}」没改到 ${NAV_REL}，自检口径失效`)
+    process.exit(1)
+  }
+  if (!check(src, m).length) {
+    console.log(`  ✗ [6b] 负向变异「${name}」仍判绿——对共用实现的判据是恒绿的`)
+    process.exit(1)
+  }
+}
+console.log(`  ✓ [6b] ${navMutants.length} 个共用实现变异全部变红`)
 
 console.log('\nPASS：新建应用弹窗分区导航接线完整')

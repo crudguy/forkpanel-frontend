@@ -14,49 +14,32 @@
  * 状态语义：`last_result` 的 `partial` 表示**本地成功、远端上传失败**——
  * 本地那份是真的，所以不判为失败；但异地副本没成，必须让人一眼看见。
  */
-import { ref, onMounted, computed, watch } from 'vue'
+import { ref, onMounted, computed } from 'vue'
 import { api, errorText } from '@/api/client'
 import { API } from '@/api/endpoints'
 import { useAsync } from '@/composables/useAsync'
 import { useAuthStore } from '@/stores/auth'
-import { CAP, backupKindLabel, backupResultLabel, emptyRemote, fmtDateTime, fmtSize, remoteKindLabel, type RemoteConfig, type SystemBackup, type SystemBackupsResp } from '@/api/types'
+import { CAP, backupKindLabel, backupResultLabel, fmtDateTime, fmtSize, remoteKindLabel } from '@/api/types'
 import EmptyState from '@/components/EmptyState.vue'
 import RiskBanner from '@/components/RiskBanner.vue'
 import HelpDrawer from '@/components/HelpDrawer.vue'
 import RemoteTargetForm from '@/components/RemoteTargetForm.vue'
 import BackupScheduleInput from '@/components/BackupScheduleInput.vue'
-import { scheduleDescription } from '@/composables/backupSchedule'
+import { newPlanForm, resultClass, type EditPlanState, type Plan } from '@/composables/backupModel'
+import { useBackupPlans } from '@/composables/useBackupPlans'
+import { useBackupSystem } from '@/composables/useBackupSystem'
+import { useBackupArtifacts } from '@/composables/useBackupArtifacts'
+import { useDisasterReadiness } from '@/composables/useDisasterReadiness'
 import Icon from '@/components/Icon.vue'
 import HelpBtn from '@/components/HelpBtn.vue'
 import RefreshBtn from '@/components/RefreshBtn.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
-import {
-  DR_STEPS, stepCopyText, restoreKeyHint, loadDrExpanded, saveDrExpanded,
-} from '@/composables/disasterReadiness'
+import { DR_STEPS } from '@/composables/disasterReadiness'
 import SortTh from '@/components/SortTh.vue'
 import TablePager from '@/components/TablePager.vue'
 import TabBar from '@/components/TabBar.vue'
 import HintTip from '@/components/HintTip.vue'
 import { useTableControls, type SortColumn } from '@/composables/useTableControls'
-import { toast } from '@/composables/useToast'
-
-interface Plan {
-  id: number; kind: string; target: string; cron_expr: string | null
-  keep_count: number; dest_dir: string; enabled: boolean
-  last_run_at: number | null; last_result: string | null
-  /** 产物是否静态加密（AES-256-GCM；主密钥不落库，丢了就解不开） */
-  encrypt: boolean
-  /** 远端副本类型；null = 仅本地 */
-  remote_kind: string | null
-  remote_url: string | null
-  remote_bucket: string | null
-  remote_prefix: string | null
-  remote_region: string | null
-  remote_user: string | null
-  /** 是否已存凭据。**只有这个布尔**——凭据值永远不会下发 */
-  remote_has_secret: boolean
-}
-interface Artifact { name: string; size: number; mtime: number }
 
 const auth = useAuthStore()
 const plans = ref<Plan[]>([])
@@ -92,49 +75,14 @@ async function loadDbConns() {
   }
 }
 
-// ── 系统自动备份（面板库每日快照，`panel-<unix>.db`）──
-//
-// 这块此前在页面上**完全不存在**：产物接口只认 `plan<id>-` 前缀，于是面板每天
-// 03:30 在写备份、用户一条都看不到，也不知道它们正在堆积。只读列表，不轮询。
-const sysItems = ref<SystemBackup[]>([])
-// ── 系统自动备份表：分页 + 排序（文件名含时间戳，时间倒序即最新快照在前）──
-const sysSortCols: SortColumn<SystemBackup>[] = [
-  { key: 'name', dir: 'asc', compare: (a, b) => (a.name ?? '').localeCompare(b.name ?? '') },
-  { key: 'size', dir: 'desc', compare: (a, b) => (a.size ?? 0) - (b.size ?? 0) },
-  { key: 'mtime', dir: 'desc', compare: (a, b) => (a.mtime ?? 0) - (b.mtime ?? 0) },
-]
+// 系统自动备份（面板库每日快照）：只读列表，不轮询。状态 / 分页在 useBackupSystem。
 const {
-  size: sysSize, page: sysPage, pageCount: sysPageCount, pageRows: sysRows,
-  total: sysTotal, sortDir: sysSortDir, toggleSort: sysToggleSort,
-  changeSize: sysChangeSize, gotoPage: sysGotoPage, isSorted: sysIsSorted,
-} = useTableControls<SystemBackup>({
-  rows: sysItems, defaultSize: 100, defaultSort: { key: 'mtime', dir: 'desc' }, columns: sysSortCols,
-  persistKey: 'backups.sys',
-})
-const sysError = ref('')
-const sysLoading = ref(false)
-/** 实际保留份数（后端下发的生效值；页面不得写死 7——改过 backup_keep 的机器会说谎） */
-const sysKeep = ref(0)
-/** 每日备份是否启用：用于区分「关了」与「还没到 03:30」，两者处置完全不同 */
-const sysDailyOn = ref(true)
-async function loadSystem() {
-  sysLoading.value = true
-  try {
-    const r = await api.get<SystemBackupsResp>(API.backups.system())
-    sysItems.value = r.items ?? []
-    sysKeep.value = r.keep ?? 0
-    sysDailyOn.value = r.daily_backup !== false
-    sysError.value = ''
-  } catch (e) {
-    // 失败必须说出来：这一卡的全部价值就是"让你知道面板在备份"，静默空白等于骗人
-    sysError.value = errorText(e)
-  } finally {
-    sysLoading.value = false
-  }
-}
-/** 下载走同源导航（cookie 自动带上），不需要额外拼 Authorization。 */
-function systemDownloadUrl(name: string) { return API.backups.systemDownload(name) }
-function artifactDownloadUrl(planId: number, name: string) { return API.backups.artifactDownload(planId, name) }
+  sysItems, sysSize, sysPage, sysPageCount, sysRows, sysTotal, sysSortDir,
+  sysToggleSort, sysChangeSize, sysGotoPage, sysIsSorted,
+  sysError, sysLoading, sysKeep, sysDailyOn,
+  loadSystem, systemDownloadUrl,
+} = useBackupSystem()
+
 const { error, loading, run } = useAsync()
 const busy = ref(false)
 
@@ -151,174 +99,8 @@ function setTab(v: string) { tab.value = v as BackupTab }
 /** 帮助抽屉（A6）：「新建备份计划」卡头的「?」打开，承载完整的备份约束说明 */
 const helpOpen = ref(false)
 
-/**
- * 灾备卡可折叠，但**默认展开**：这是"重装后能不能救回来"的安全提示，
- * 首次进页面必须看见；只有用户主动收起才写入 localStorage，刷新后保持。
- * 收起时卡片头仍保留红色底 + 「重装前必做」徽章 + 摘要，不会整块消失。
- */
-const drExpanded = ref(loadDrExpanded())
-function toggleDr() {
-  drExpanded.value = !drExpanded.value
-  saveDrExpanded(drExpanded.value)
-}
-
-/** 灾备清单里的命令块默认收起：三步合计 213px，全展开时灾备卡占掉 72% 视口，
- *  把「新建备份计划」挤出首屏。要点（标题 + 一句后果）始终可见，命令按需展开，
- *  「复制命令」不受折叠影响——要执行的人一步复制，不执行的人不必滚过两屏命令。 */
-const cmdOpen = ref<Record<string, boolean>>({})
-function toggleCmds(id: string) {
-  cmdOpen.value = { ...cmdOpen.value, [id]: !cmdOpen.value[id] }
-}
-
-/**
- * 灾备清单：只复制命令文本，面板不下发密钥本体。
- * 复制失败必须说出来——静默失败会让人以为密钥副本已经存好了。
- */
-async function copyStep(stepId: string) {
-  const step = DR_STEPS.find((s) => s.id === stepId)
-  if (!step) return
-  const text = stepCopyText(step)
-  if (!text) return
-  try {
-    await navigator.clipboard.writeText(text)
-    toast('命令已复制，请在服务器上粘贴执行')
-  } catch {
-    toast('浏览器不允许自动复制，请手动选中命令复制', 'warn')
-  }
-}
-
-const form = ref({
-  kind: 'panel', target: 'panel', dest_dir: 'plans',
-  // 默认开启（G12）：产物一旦离机（U 盘 / 对象存储 / 换机器），未加密等于交出
-  // 整站配置与审计明细。代价是「主密钥丢失 = 备份全废」，由风险横幅 + 文档 §4.1
-  // 的异地离线副本兜住。真要明文必须自己取消勾选。
-  cron_expr: '', keep_count: 7, encrypt: true,
-  remote: emptyRemote(),
-})
-
-/** 切换类型时重置目标：否则从"站点"切到"数据库"会带着旧站点名，
- *  下拉框显示为空、提交时却把站点名当连接名发出去。 */
-watch(() => form.value.kind, (k) => {
-  form.value.target = k === 'panel' ? 'panel' : ''
-})
-
-// ── 计划编辑（审计 F15）：cron/保留份数/加密/启停 + 远端副本一次改完。
-// 后端 PatchReq 本来就同时收这两组字段；拆成两个入口要来回切卡片，且
-// 「先取消加密、再开远端」在旧的两步流程里用旧 encrypt 校验，提示对不上。
-const editPlan = ref<{
-  plan: Plan; cron: string; keep: number; encrypt: boolean; enabled: boolean; dest: string;
-  remote: RemoteConfig
-} | null>(null)
-
-/** 表单下方的白话摘要：让「每天 03:00」可见，不必读懂表达式。 */
-const createScheduleText = computed(() => scheduleDescription(form.value.cron_expr))
-const editScheduleText = computed(() => editPlan.value ? scheduleDescription(editPlan.value.cron) : '')
-/**
- * 新建 / 编辑两个宽气泡的纯文本版：与气泡 slot 里的文案逐字一致。
- * 宽气泡同时给 text：HintTip 的渲染门控目前只看 text prop，只传 slot 气泡不会渲染。
- */
-const createScheduleTip = computed(() => `${createScheduleText.value}。产物保存在面板备份目录下；开启远端副本时必须同时开启静态加密，否则后端会拒绝。`)
-const editScheduleTip = computed(() => `${editScheduleText.value}。改执行时间 / 启用立即生效，历史产物关联不变；远端副本与计划字段一次保存。`)
-
-function openEditPlan(p: Plan) {
-  error.value = ''
-  const k = p.remote_kind === 'webdav' || p.remote_kind === 's3' ? p.remote_kind : ''
-  editPlan.value = {
-    plan: p,
-    cron: p.cron_expr ?? '', keep: p.keep_count,
-    encrypt: p.encrypt, enabled: p.enabled, dest: p.dest_dir,
-    remote: {
-      kind: k,
-      url: p.remote_url ?? '',
-      bucket: p.remote_bucket ?? '',
-      prefix: p.remote_prefix ?? '',
-      region: p.remote_region ?? '',
-      user: p.remote_user ?? '',
-      secret: '', // 永不回显；留空 = 沿用已存凭据
-    },
-  }
-}
-
-async function saveEditPlan() {
-  const e = editPlan.value; if (!e) return
-  // P2：保留份数 JS 校验
-  const kc = Number(e.keep)
-  if (!Number.isInteger(kc) || kc < 1 || kc > 365) {
-    error.value = '保留份数需为 1-365 之间的整数'
-    return
-  }
-  // 与创建同一条纪律：远端副本必须加密。后端也用**本次提交的 encrypt**校验
-  // （require_encryption_for_remote），所以这里拦下的提示与后端 400 语义一致。
-  if (e.remote.kind && !e.encrypt) {
-    error.value = '开启远端副本时必须勾选「静态加密」：明文备份会落到第三方存储（S3 / WebDAV）'
-    return
-  }
-  busy.value = true; error.value = ''
-  try {
-    await api.patch(API.backups.patch(e.plan.id), {
-      // cron：Some("") = 清空（仅手动执行）；表单已回填现值，只改想要的字段即可
-      cron_expr: e.cron.trim(),
-      keep_count: kc,
-      encrypt: e.encrypt,
-      enabled: e.enabled,
-      dest_dir: e.dest.trim() || undefined, // 留空 = 不改目标目录
-      // 计划字段与远端副本一次提交：后端 PatchReq 原生支持，且用本次的 encrypt
-      // 校验远端加密要求（旧的两步流程会用改前的 encrypt，提示对不上）。
-      remote: remotePayload(e.remote),
-    })
-    toast(`已更新计划 #${e.plan.id}（含远端配置）`)
-    editPlan.value = null
-    await load()
-  } catch (err) { error.value = errorText(err) }
-  finally { busy.value = false }
-}
-
-/**
- * 表单 → 请求体。
- *
- * 凭据为空时**整个字段省略**，与后端"缺省/空串 = 保留已存凭据"的三态语义对齐；
- * 不能发空串去表达"清空"，那会让用户每次改 URL 都顺手把凭据抹掉。
- * s3 → webdav 切换时显式把 bucket/prefix/region 置空，避免残留上一套配置。
- */
-function remotePayload(c: RemoteConfig): Record<string, string> {
-  if (!c.kind) return { remote_kind: 'none' }
-  const p: Record<string, string> = {
-    remote_kind: c.kind,
-    remote_url: c.url.trim(),
-    remote_user: c.user.trim(),
-    remote_bucket: c.kind === 's3' ? c.bucket.trim() : '',
-    remote_prefix: c.kind === 's3' ? c.prefix.trim() : '',
-    remote_region: c.kind === 's3' ? c.region.trim() : '',
-  }
-  if (c.secret) p.remote_secret = c.secret
-  return p
-}
-
-/** last_result → 徽章文案已统一到 types.ts 的 backupResultLabel
- *  （此前此处对 'ok' 故意返回英文 "ok"，与全站中文口径不一致）。 */
-function resultClass(r: string | null) {
-  if (r === 'ok') return 'badge-ok'
-  return r === 'partial' ? 'badge-warn' : 'badge-danger'
-}
-
-const curArtifacts = ref<{ plan: Plan; items: Artifact[] } | null>(null)
-// ── 产物明细表（弹窗内）：分页 + 排序 ──
-// 弹窗可能为空（items=[]），组合式要的是全量数组 ref，故先归一再切片。
-const artifactRows = computed(() => curArtifacts.value?.items ?? [])
-// 恢复/下载通常针对最新一份：时间倒序把最新产物置顶（与 selName 默认取最新一致）。
-const artSortCols: SortColumn<Artifact>[] = [
-  { key: 'name', dir: 'asc', compare: (a, b) => (a.name ?? '').localeCompare(b.name ?? '') },
-  { key: 'size', dir: 'desc', compare: (a, b) => (a.size ?? 0) - (b.size ?? 0) },
-  { key: 'mtime', dir: 'desc', compare: (a, b) => (a.mtime ?? 0) - (b.mtime ?? 0) },
-]
-const {
-  size: artSize, page: artPage, pageCount: artPageCount, pageRows: artRows,
-  total: artTotal, sortDir: artSortDir, toggleSort: artToggleSort,
-  changeSize: artChangeSize, gotoPage: artGotoPage, isSorted: artIsSorted,
-} = useTableControls<Artifact>({
-  rows: artifactRows, defaultSize: 100, defaultSort: { key: 'mtime', dir: 'desc' }, columns: artSortCols,
-  persistKey: 'backups.cur',
-})
+// 灾备清单的折叠态 / 命令复制在 useDisasterReadiness；纯数据仍在 disasterReadiness。
+const { drExpanded, cmdOpen, toggleDr, toggleCmds, copyStep } = useDisasterReadiness()
 
 const canManage = computed(() => auth.enabled(CAP.BACKUP_MANAGE, 'backup.manage'))
 
@@ -330,202 +112,34 @@ async function load() {
 }
 onMounted(() => { load(); loadSystem(); loadDbConns() })
 
-async function create() {
-  busy.value = true; error.value = ''
-  // P2：保留份数 JS 校验（HTML min/max 可被绕过）
-  const kc = Number(form.value.keep_count)
-  if (!Number.isInteger(kc) || kc < 1 || kc > 365) {
-    error.value = '保留份数需为 1-365 之间的整数'
-    busy.value = false
-    return
-  }
-  // 远端副本必须加密。后端同样会拒（400），这里提前拦只是为了给出可操作的提示，
-  // 而不是让用户提交后看到一句错误码文案。
-  if (form.value.remote.kind && !form.value.encrypt) {
-    error.value = '开启远端副本时必须勾选「静态加密」：明文备份会落到第三方存储（S3 / WebDAV），bucket 误公开即整库外泄'
-    busy.value = false
-    return
-  }
-  try {
-    await api.post(API.backups.create(), {
-      kind: form.value.kind,
-      target: form.value.kind === 'panel' ? 'panel' : form.value.target.trim(),
-      dest_dir: form.value.dest_dir.trim() || 'plans',
-      cron_expr: form.value.cron_expr.trim() || undefined,
-      keep_count: kc,
-      encrypt: form.value.encrypt,
-      remote: remotePayload(form.value.remote),
-    })
-    form.value = {
-      kind: 'panel', target: 'panel', dest_dir: 'plans',
-      cron_expr: '', keep_count: 7, encrypt: true, remote: emptyRemote(),
-    }
-    await load()
-  } catch (e) { error.value = errorText(e) }
-  finally { busy.value = false }
-}
-
-/**
- * 连接自检（编辑面板内）。测的正是**当前编辑态**的远端配置：后端优先用本次
- * 传入的 remote_secret，没重输则回退到该计划已存凭据（plan_id），因此
- * "改了 URL 没重输密码"也能直接测。后端真的 PUT 探针对象再删掉。
- */
-async function testRemote() {
-  const e = editPlan.value; if (!e) return
-  busy.value = true; error.value = ''
-  try {
-    const r = await api.post<{ ok: boolean; probe_url: string }>(API.backups.testRemote(), {
-      plan_id: e.plan.id,
-      remote: remotePayload(e.remote),
-    })
-    toast(`远端可用：探针对象 ${r.probe_url} 已上传并删除`)
-  } catch (err) {
-    error.value = `远端连接失败：${errorText(err)}`
-  } finally { busy.value = false }
-}
-
-async function runPlan(p: Plan) {
-  busy.value = true; error.value = ''
-  try {
-    const r = await api.post<{ task_id: number }>(API.backups.run(p.id), {})
-    toast(`已提交备份任务 #${r.task_id}（在任务中心可见）；稍后点「产物」查看`)
-  } catch (e) { error.value = errorText(e) }
-  finally { busy.value = false; await load() }
-}
-
-/** 待删除计划（审计 U5：window.confirm → ConfirmDialog） */
+// ── 状态与动作接线 ──
+// 模板要 v-model 的表单 / 编辑态 / 选中产物名由视图持有；解构出的 ref 不参与写入。
+const form = ref(newPlanForm())
+const editPlan = ref<EditPlanState | null>(null)
 const delPlan = ref<Plan | null>(null)
 // 删除确认框自己的错误位：写页面级 error 会被遮罩挡在后面，弹窗看着像没反应
 const delErr = ref('')
-async function del(p: Plan) {
-  busy.value = true; error.value = ''; delErr.value = ''
-  try { await api.del(API.backups.remove(p.id)); delPlan.value = null; await load() }
-  catch (e) { delErr.value = errorText(e) }
-  finally { busy.value = false }
-}
-
-/** 远端副本清单（null = 未展开；[] = 已展开但远端为空） */
-const remoteItems = ref<string[] | null>(null)
-// ── 远端文件表（弹窗内）：纯字符串数组，Row 就是 string ──
-const remoteList = computed(() => remoteItems.value ?? [])
-const remoteSortCols: SortColumn<string>[] = [
-  { key: 'name', dir: 'asc', compare: (a, b) => a.localeCompare(b) },
-]
-const {
-  size: remoteSize, page: remotePage, pageCount: remotePageCount, pageRows: remoteRows,
-  total: remoteTotal, sortDir: remoteSortDir, toggleSort: remoteToggleSort,
-  changeSize: remoteChangeSize, gotoPage: remoteGotoPage, isSorted: remoteIsSorted,
-} = useTableControls<string>({
-  rows: remoteList, defaultSize: 100, defaultSort: { key: 'name', dir: 'asc' }, columns: remoteSortCols,
-  persistKey: 'backups.remote',
-})
-const remoteError = ref('')
-const remoteLoading = ref(false)
-// 切换计划 / 关闭产物卡片后，在途的远端清单响应必须失效，否则 A 的清单会写进 B
-let remoteSeq = 0
-function invalidateRemote() { ++remoteSeq; remoteLoading.value = false }
-async function loadRemote(plan: Plan) {
-  const seq = ++remoteSeq
-  remoteLoading.value = true
-  remoteError.value = ''
-  try {
-    const r = await api.get<{ items: string[] }>(API.backups.remoteArtifacts(plan.id))
-    if (seq !== remoteSeq) return
-    remoteItems.value = r.items ?? []
-  } catch (e) {
-    if (seq !== remoteSeq) return
-    // 远端不可达要如实说：此时"看不到清单"不等于"远端没有备份"
-    remoteError.value = errorText(e)
-    remoteItems.value = []
-  } finally {
-    if (seq === remoteSeq) remoteLoading.value = false
-  }
-}
-
-/** 待确认恢复的产物（审计 U5：window.prompt → ConfirmDialog 确认词模式） */
-const restoreConfirm = ref<{ plan: Plan; name: string; fromRemote: boolean } | null>(null)
-/** 恢复前把「密钥对不对」讲清楚：只认产物后缀，不认计划配置（改过配置后老产物形态可能不同） */
-const restoreKeyWarn = computed(() =>
-  restoreConfirm.value
-    ? restoreKeyHint(restoreConfirm.value.name, restoreConfirm.value.plan.kind)
-    : null
-)
-/**
- * 面板库恢复的离线指引（`kind=panel` 不支持在线恢复，后端诚实 501）。
- *
- * 用常驻弹窗而非 toast：这里面有三条**顺序不能错**的命令和一条"别做什么"的红线，
- * toast 几秒就消失，用户抄到一半没了——而抄错顺序（比如先建了密钥）会让现场
- * 看起来像"产物损坏"，把排查引到完全错误的方向。
- */
-const panelRestoreHint = ref<{ name: string } | null>(null)
-const PANEL_RESTORE_CMDS = [
-  'sudo systemctl stop panel',
-  'sudo panel key check /mnt/usb/forkpanel-master.key',
-  'sudo panel restore-db <产物路径>',
-]
-function askRestore(plan: Plan, name: string, fromRemote = false) {
-  error.value = ''
-  // panel 库是面板自身运行中的库：在线覆盖会损坏 SQLite WAL —— 诚实拒绝，不给假按钮
-  if (plan.kind === 'panel') {
-    panelRestoreHint.value = { name }
-    return
-  }
-  restoreConfirm.value = { plan, name, fromRemote }
-}
-async function copyPanelRestore() {
-  try {
-    await navigator.clipboard.writeText(PANEL_RESTORE_CMDS.join('\n'))
-    toast('命令已复制，请在服务器上按顺序执行')
-  } catch {
-    toast('浏览器不允许自动复制，请手动选中命令复制', 'warn')
-  }
-}
-
-async function restoreFrom() {
-  const rc = restoreConfirm.value
-  if (!rc) return
-  const { plan, name } = rc
-
-  busy.value = true
-  try {
-    const r = await api.post<{ task_id: string }>(API.backups.restore(plan.id), {
-      artifact: name,
-      confirm_token: '覆盖恢复',
-      // 远端恢复：后端会先按名字把对象拉回临时文件，再走同一条恢复流程
-      ...(rc.fromRemote ? { from_remote: true } : {}),
-    })
-    toast(`恢复任务已提交（${r.task_id}）。可在「任务中心」查看进度；如需回滚，任务详情里的 output_path 指向恢复前的快照。`)
-    restoreConfirm.value = null
-  } catch (e) {
-    // 失败也要关框：ConfirmDialog 在 emit 前已清空确认词，若继续开着，错误又被遮罩
-    // 挡住，用户只会看到「点了没反应」。改为关框 + 全局 toast。
-    restoreConfirm.value = null
-    toast(`恢复失败：${errorText(e)}`, 'err')
-  } finally {
-    busy.value = false
-  }
-}
-
-let artifactsSeq = 0
-async function showArtifacts(p: Plan) {
-  error.value = ''
-  // 切换计划时必须清空上一次选中的产物名：否则在 A 计划选过产物后打开 B 计划，
-  // 恢复目标是 A 的产物（selName 全局复用），会导致误恢复。
-  selName.value = ''
-  const seq = ++artifactsSeq
-  try {
-    const items = await api.get<Artifact[]>(API.backups.artifacts(p.id))
-    if (seq !== artifactsSeq) return   // 已切到别的计划，丢弃本次产物清单
-    curArtifacts.value = { plan: p, items: items ?? [] }
-    // 换计划时远端清单必须归零：留着上一份清单会让人以为 B 计划在远端有产物
-    invalidateRemote()
-    remoteItems.value = null
-    remoteError.value = ''
-  } catch (e) { if (seq === artifactsSeq) error.value = errorText(e) }
-}
-
-/** 选中的产物名（恢复目标）。产物按名称倒序，默认取最新一份。 */
 const selName = ref('')
+
+// 新建 / 编辑 / 执行 / 删除 / 远端自检：动作在 useBackupPlans；`reload` 仍由视图提供，
+// 因为列表还要维护 loading / error。
+const {
+  createScheduleText, editScheduleText, createScheduleTip, editScheduleTip,
+  openEditPlan, saveEditPlan, create, testRemote, runPlan, del,
+} = useBackupPlans({ form, editPlan, delPlan, delErr, error, busy, reload: load })
+
+// 产物 / 远端清单 / 恢复确认：状态与在途响应失效逻辑都在 useBackupArtifacts。
+const {
+  curArtifacts, artifactDownloadUrl,
+  artSize, artPage, artPageCount, artRows, artTotal, artSortDir,
+  artToggleSort, artChangeSize, artGotoPage, artIsSorted,
+  remoteItems, remoteError, remoteLoading, loadRemote,
+  remoteSize, remotePage, remotePageCount, remoteRows, remoteTotal, remoteSortDir,
+  remoteToggleSort, remoteChangeSize, remoteGotoPage, remoteIsSorted,
+  restoreConfirm, restoreKeyWarn, panelRestoreHint, PANEL_RESTORE_CMDS,
+  askRestore, copyPanelRestore, restoreFrom, showArtifacts,
+  closeArtifacts, closeRemote, cancelRestore, closePanelHint,
+} = useBackupArtifacts({ error, busy, selName })
 
 </script>
 
@@ -764,7 +378,7 @@ const selName = ref('')
             @click="loadRemote(curArtifacts.plan)">
             <Icon name="globe" :size="13" /> {{ remoteLoading ? '读取中…' : '远端副本' }}
           </button>
-          <button class="btn-ghost btn-sm" @click="invalidateRemote(); curArtifacts = null">关闭</button>
+          <button class="btn-ghost btn-sm" @click="closeArtifacts">关闭</button>
         </div>
         <table v-if="curArtifacts.items.length" class="fixed" v-table-nav>
           <colgroup>
@@ -796,7 +410,7 @@ const selName = ref('')
             <Icon name="globe" :size="14" /> 远端副本
             <span class="dim">（{{ remoteItems.length }}）</span>
             <span class="spacer" />
-            <button class="btn-ghost btn-sm" @click="invalidateRemote(); remoteItems = null">收起</button>
+            <button class="btn-ghost btn-sm" @click="closeRemote">收起</button>
           </div>
           <p v-if="remoteError" class="err" role="alert">{{ remoteError }}</p>
           <EmptyState v-else-if="!remoteTotal" title="远端暂无产物" hint="本地与远端各自独立；远端为空不影响本地副本。" />
@@ -881,7 +495,7 @@ const selName = ref('')
     <ConfirmDialog
       :open="!!restoreConfirm" danger title="从产物恢复（高危）"
       :detail="restoreConfirm ? `即将用${restoreConfirm.fromRemote ? '【远端副本】' : '【本地产物】'}「${restoreConfirm.name}」覆盖 ${restoreConfirm.plan.target} 的当前数据。任务内会自动先备份当前态（safety 快照，可从任务详情取回），但此操作仍不可逆。` : ''"
-      confirm-word="覆盖恢复" @confirm="restoreFrom" @cancel="restoreConfirm = null"
+      confirm-word="覆盖恢复" @confirm="restoreFrom" @cancel="cancelRestore"
     >
       <!-- 密钥后果与确认词同屏：只在输词那一刻讲清楚，才拦得住"先点了再说" -->
       <div v-if="restoreKeyWarn" class="key-warn" :class="`is-${restoreKeyWarn.level}`" role="note">
@@ -897,7 +511,7 @@ const selName = ref('')
     <ConfirmDialog
       :open="!!panelRestoreHint" title="面板库需要停服后离线恢复"
       :detail="panelRestoreHint ? `产物：${panelRestoreHint.name}。面板自身的库正在被使用，在线覆盖会损坏它，因此这里不提供在线恢复按钮。请登服务器，按下面三步的顺序执行。` : ''"
-      confirm-word="我已知晓" @confirm="panelRestoreHint = null" @cancel="panelRestoreHint = null"
+      confirm-word="我已知晓" @confirm="closePanelHint" @cancel="closePanelHint"
     >
       <div class="pr-wrap">
         <div class="key-warn" role="note">

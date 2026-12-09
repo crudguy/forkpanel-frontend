@@ -261,9 +261,15 @@ describe('DashboardView「需要关注」接线守卫', () => {
   })
 
   it('证书单独加载且并入 30s 轮询，不是只在挂载拉一次', () => {
-    expect(prod.split('async function loadCerts()').length - 1).toBe(1)
-    expect(prod).toContain('await loadCerts()')
-    expect(prod).toContain('fn: loadStatusAndTodos')
+    // 实现已抽到 useDashboardStatus：判据指向真正实现处，视图只检查接线。
+    const statusSrc = readFileSync(new URL('./useDashboardStatus.ts', import.meta.url), 'utf8')
+      .split('\n').map(l => l.trim())
+      .filter(l => l && !l.startsWith('//') && !l.startsWith('*') && !l.startsWith('/*'))
+      .join('\n')
+    expect(statusSrc.split('async function loadCerts()').length - 1).toBe(1)
+    expect(statusSrc).toContain('await loadCerts()')
+    expect(prod).toContain('useDashboardStatus(')
+    expect(prod).toContain('fn: () => loadStatusAndTodos()')
   })
 })
 
