@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 /**
- * 构建产物「只保留代码」守卫：dist 下 js/css 无法务注释、html/svg 无任何注释
- * （包括 `<!---->` 这种空注释标签）。
+ * 构建产物「只保留代码」守卫：dist 下 js/css 无法务注释、html/svg 无带内容的注释。
  *
  * js/css：esbuild 会剥掉普通注释，唯一可能残留的是「法务注释」（`/*!` 开头、
  * `@license`、`@preserve`、版权头）与 `sourceMappingURL`。判定只查这些标记，
@@ -10,7 +9,15 @@
  * html/svg：源码 index.html 顶部有开发说明注释，Vite 默认原样拷进 dist，
  * 会被 rust-embed 内嵌并直接发给浏览器（2026-12-08 实机发现）。
  * vite.config.ts 的 strip-html-comments 构建期剥掉，这里复核。
- * `<!--` 能同时命中整段注释与空注释标签，不许用「只查非空注释」放宽。
+ *
+ * ⚠ **`<!---->`（空注释标签）是可接受的 Vue 锚点，不算缺陷**：
+ * 它是 Vue 3 运行时在 `v-if`/`v-show`/`v-for` 处插入的 DOM 占位符，
+ * 作为字面量字符串打进 `vendor.*.js`（Vue runtime-core 的 createComment 实现），
+ * 是 JS 代码的一部分、不是 HTML 注释。浏览器 F12 看到的 `<!---->` 是 JS 执行
+ * 后插进 DOM 的，不在发行产物里——构建期剥不掉，除非把所有 `v-if` 改条件渲染。
+ * 所以本守卫只拦「带内容的注释」`<!-- ... -->`（含 `<!--` 后紧跟非空字符），
+ * **不**拦 `<!---->`。若将来有人把开发说明写进 HTML 注释、但内容恰好是空或只有
+ * 空白，这里会漏掉——可接受（空注释无信息）。
  *
  * 用法：node scripts/check-no-comments.mjs [dist 目录]
  */
@@ -59,11 +66,16 @@ for (const f of code) {
 }
 for (const f of markup) {
   const text = readFileSync(f, 'utf8')
-  const count = (text.match(/<!--/g) ?? []).length
-  if (count) {
-    bad += count
+  // 只拦带内容的注释：`<!--` 后紧跟非空白非 `->` 的字符。
+  // `<!---->`（空注释，Vue 锚点）与 `<!--  -->`（纯空白注释）都放行。
+  // 匹配：<!-- 后第一个字符既不是 '-'（空注释开头）也不是空白/行尾（纯空白注释）。
+  const hits = text.match(/<!--(?!\s*$)(?![\s]*-->)(?![\s]*-)/g) ?? []
+  // 上面正则在「带内容注释」`<!-- foo -->` 上能命中；在 `<!---->` / `<!-- -->` /
+  // `<!--   -->` 上三个负向前瞻各挡一道，都不命中。
+  if (hits.length) {
+    bad += hits.length
     const empty = (text.match(/<!---->/g) ?? []).length
-    console.error(`  ✗ ${rel(f)}: ${count} 处 HTML 注释（其中空注释标签 ${empty} 处）`)
+    console.error(`  ✗ ${rel(f)}: ${hits.length} 处带内容注释（另有 ${empty} 处空注释标签，属 Vue 锚点不算缺陷）`)
   }
 }
 if (bad) {

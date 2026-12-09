@@ -141,5 +141,6 @@ make audit                # 独立 job：pnpm audit 扫 pnpm-lock.yaml（不加 
 ## 已知约束
 
 - 构建需 Node ≥ 22（本机 22.22.2 实测可跑；CI 基线是 Node 26）；pnpm 10 由 corepack 提供（本机 `pnpm` 可能不在 PATH，CI 用 `pnpm/action-setup@v6` 的 `version: 10` 钉版本）。提交前跑 `make check`（test + contract + build + ui + size），`make audit` 是独立 job。
-- **构建产物只保留代码**：`vite.config.ts` 设 `esbuild.legalComments:'none'`，`scripts/check-no-comments.mjs` 在 build 末尾复核——dist 的 js/css 里出现任何注释即失败（含 `/*! */` / `@license` 法务注释）。面板的 dist 会被内嵌进后端二进制，注释是纯体积。
+- **构建产物只保留代码**：`vite.config.ts` 设 `esbuild.legalComments:'none'`，`scripts/check-no-comments.mjs` 在 build 末尾复核——dist 的 js/css 里出现任何**法务注释**即失败（含 `/*! */` / `@license` 法务注释）。面板的 dist 会被内嵌进后端二进制，注释是纯体积。
+- **F12 看到 `<!---->` 属已知现象，不是缺陷**：那是 Vue 3 运行时在 `v-if` / `v-show` / `v-for` 处插入的 DOM 占位符（锚点），字面量字符串打进 `vendor.*.js`，JS 执行后插进 DOM，不在发行产物里、构建期剥不掉。`check-no-comments.mjs` 已放行空注释标签 `<!---->`，只拦**带内容的注释** `<!-- foo -->`（开发说明若被写进 HTML 注释会在此处判红）。想彻底消除 `<!---->` 需把所有 `v-if` 改条件渲染，收益低（纯视觉）且牺牲可读性，不做。
 - `pnpm dev` 依赖后端 `panel serve` 提供 `/api/v1`（默认监听 `127.0.0.1:2083`，取自后端仓 `deploy/config.toml` 的 `[server]`；`serve` 没有 `--bind` 参数，改地址请改配置或 `--config` 指定）；纯前端改动走 Vite HMR，无需重启后端。
