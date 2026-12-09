@@ -36,7 +36,9 @@ const TARGETS = [
     kinds: ['version-changed', 'any-response', 'after-down'],
   },
   {
-    file: 'src/views/SettingsView.vue',
+    // 2026-12-09 从 SettingsView.vue 抽出：判据跟着被检查的那份文件走，
+    // 不收宽成「全仓 grep 到就算过」（那样谁都能在别处复制一份而守卫照绿）。
+    file: 'src/composables/useMaintenance.ts',
     // 升级 → version-changed；重启面板 → any-response
     kinds: ['version-changed', 'any-response'],
   },
@@ -45,6 +47,19 @@ const TARGETS = [
 const TOTAL = TARGETS.reduce((n, t) => n + t.kinds.length, 0)
 const bad = []
 let callsSeen = 0
+
+/**
+ * 剔掉整行注释再计数。
+ * 否则「文件头解释这里为什么选 version-changed」这种说明会把 `kind: '...'`
+ * 的计数从 1 变成 2，守卫恒红——而它的本意是钉「代码里有几处调用」。
+ * （同理：注释掉的调用也不该算数。）
+ */
+const codeOnly = (src) => src.split('\n')
+  .filter((l) => {
+    const t = l.trimStart()
+    return !t.startsWith('//') && !t.startsWith('*') && !t.startsWith('/*')
+  })
+  .join('\n')
 
 console.log('== 「等面板恢复」共用实现守卫 ==')
 
@@ -61,12 +76,14 @@ for (const t of TARGETS) {
     continue
   }
 
-  if (!/\bwaitForRecovery\b/.test(src)) {
+  const code = codeOnly(src)
+
+  if (!/\bwaitForRecovery\b/.test(code)) {
     bad.push(`${t.file}：没有 import/调用共用实现 waitForRecovery（又自己写了一份等待？）`)
     continue
   }
 
-  const calls = src.match(/\bwaitForRecovery\s*\(/g)?.length ?? 0
+  const calls = code.match(/\bwaitForRecovery\s*\(/g)?.length ?? 0
   callsSeen += calls
   if (calls !== t.kinds.length) {
     bad.push(`${t.file}：waitForRecovery 调用 ${calls} 处，登记 ${t.kinds.length} 处——数量不符（漏登记或漏接）`)
@@ -76,7 +93,7 @@ for (const t of TARGETS) {
   // 多一个 = 新加的调用没登记到本表。
   for (const kind of t.kinds) {
     const re = new RegExp(`kind:\\s*'${kind}'`, 'g')
-    const n = src.match(re)?.length ?? 0
+    const n = code.match(re)?.length ?? 0
     if (n !== 1) bad.push(`${t.file}：判据 '${kind}' 出现 ${n} 次，应为 1 次（语义被合并或漏登记）`)
   }
 
@@ -87,7 +104,7 @@ for (const t of TARGETS) {
     ['自写超时 Date.now', /\bDate\.now\s*\(/],
   ]
   for (const [name, re] of SELF) {
-    if (re.test(src)) {
+    if (re.test(code)) {
       bad.push(`${t.file}：出现${name}——等待/刷新必须走 serviceResume，不要在本文件里重写`)
     }
   }
@@ -95,6 +112,24 @@ for (const t of TARGETS) {
 
 if (callsSeen !== TOTAL) {
   bad.push(`全部登记文件里 waitForRecovery 调用共 ${callsSeen} 处，登记表合计 ${TOTAL} 处——规则正则可能已失效，守卫不可信`)
+}
+
+// [3] 逻辑搬进 composable 后，调用方必须真的接线：
+// 被登记文件里写对了、页面却没用上，等于没做（本项目「假控制」的同族失败）。
+const WIRED = [
+  { file: 'src/views/SettingsView.vue', needle: 'useMaintenance(', why: '维护操作' },
+]
+for (const w of WIRED) {
+  let src = ''
+  try {
+    src = readFileSync(join(ROOT, w.file), 'utf8')
+  } catch {
+    bad.push(`${w.file}：读不到（不能静默跳过）`)
+    continue
+  }
+  if (!src.includes(w.needle)) {
+    bad.push(`${w.file}：未接入 ${w.needle}——${w.why}逻辑抽走了却没接线`)
+  }
 }
 
 if (bad.length > 0) {

@@ -45,7 +45,7 @@ describe('apply：SSE 字段子集必须合并', () => {
     expect(m.ov.value!.cpu_pct).toBe(88)
     expect(m.ov.value!.load1).toBe(3.4)
     expect(m.ov.value!.ts).toBe(2)
-    expect(m.ov.value!.net_in_bps).toBe(1000, 'SSE 不带 net，不得被冲成 undefined/0')
+    expect(m.ov.value!.net_in_bps).toBe(1000)
     expect(m.ov.value!.disk_total_bytes).toBe(100 * 1024 ** 3)
     expect(m.ov.value!.degraded).toBe(false)
   })
@@ -103,7 +103,7 @@ describe('poll：首屏 CPU 对齐 + 错误态', () => {
     })
     const m = useDashboardOverview()
     await m.poll()
-    expect(m.ov.value!.cpu_pct).toBe(20, 'overview 本体仍须落地')
+    expect(m.ov.value!.cpu_pct).toBe(20)
     expect(m.ovError.value).toBe('')
   })
 
@@ -113,7 +113,7 @@ describe('poll：首屏 CPU 对齐 + 错误态', () => {
     m.apply(base())
     await m.poll()
     expect(m.ovError.value).toBe('H:Error: network down')
-    expect(m.ov.value!.cpu_pct).toBe(20, '拉取失败不应把已有读数抹成空')
+    expect(m.ov.value!.cpu_pct).toBe(20)
   })
 })
 

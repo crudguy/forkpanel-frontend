@@ -139,7 +139,7 @@ describe('Top 进程：能力门 / 归属判定 / TTL 缓存', () => {
     m.hideTip()
     m.showTip(CPU, target({ top: 400, bottom: 440 }))
     await Promise.resolve(); await Promise.resolve()
-    expect(api.get).toHaveBeenCalledTimes(1, 'TTL 内应命中缓存')
+    expect(api.get).toHaveBeenCalledTimes(1)
     expect(m.tipProcs.value).toHaveLength(1)
   })
 
@@ -152,7 +152,7 @@ describe('Top 进程：能力门 / 归属判定 / TTL 缓存', () => {
     m.showTip(NET, target({ top: 400, bottom: 440 }))  // 切到 net：sort=null
     resolveCpu([{ pid: 999, name: 'stale' }])
     await Promise.resolve(); await Promise.resolve()
-    expect(m.tipProcs.value).toEqual([], 'cpu 的迟到响应不得写进 net 卡')
+    expect(m.tipProcs.value).toEqual([])
   })
 
   it('不支持的失败给出针对性文案', async () => {

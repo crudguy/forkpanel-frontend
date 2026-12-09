@@ -9,10 +9,18 @@ import { readFileSync } from 'node:fs'
  *   键值表 / 预留项卡 / 独立权限徽章卡）——复活即回到"两处信息互相冲突"的老路。
  * - 可编辑 / 可操作锚点仍在：LLM 保存、角色创建、重启、升级、能力矩阵 #caps
  *   （设置内的能力总览入口；topbar 徽标已改指主机监控，锚点仍是手动深链落点）。
+ *   其中 LLM 保存与重启/升级的**实现**已抽到 composable（2026-12-09），
+ *   这里同时断言「实现处有调用」+「视图仍接线」。
  * - 「我的权限」徽章并入角色卡（顺序断言），不再独立成卡。
  */
 const SRC = readFileSync(new URL('./SettingsView.vue', import.meta.url), 'utf8')
 const ML = readFileSync(new URL('../layouts/MainLayout.vue', import.meta.url), 'utf8')
+// 2026-12-09 拆分：LLM 表单与维护操作各抽到 composable。
+// 判据跟着被检查的文件走（而不是放宽成"全仓 grep 到就算过"），
+// 同时断言视图仍接线——逻辑抽走了、页面没用，等于没做。
+const LLM = readFileSync(new URL('../composables/useLlmSettings.ts', import.meta.url), 'utf8')
+const MAINT = readFileSync(new URL('../composables/useMaintenance.ts', import.meta.url), 'utf8')
+const ROLES = readFileSync(new URL('../composables/useRoles.ts', import.meta.url), 'utf8')
 
 describe('设置页重构守卫：只读系统信息不复活', () => {
   it('运行环境卡（平台/发行版/内核/档位/用户）已删除', () => {
@@ -41,10 +49,14 @@ describe('设置页重构守卫：可编辑与可操作锚点保持', () => {
     expect(SRC.match(/id="caps"/g)?.length).toBe(1)
   })
   it('四类操作/保存入口各就位', () => {
-    expect(SRC.includes('API.settings.patch()')).toBe(true)
-    expect(SRC.match(/API\.roles\.create\(\)/g)?.length).toBe(1)
-    expect(SRC.match(/API\.system\.restart\(\)/g)?.length).toBe(1)
-    expect(SRC.match(/API\.system\.upgrade\(\)/g)?.length).toBe(1)
+    // 保存入口在 useLlmSettings.ts；维护操作在 useMaintenance.ts；角色增删在 useRoles.ts
+    expect(LLM.includes('API.settings.patch()')).toBe(true)
+    expect(SRC.includes('useLlmSettings(')).toBe(true)
+    expect(ROLES.match(/API\.roles\.create\(\)/g)?.length).toBe(1)
+    expect(SRC.includes('useRoles(')).toBe(true)
+    expect(MAINT.match(/API\.system\.restart\(\)/g)?.length).toBe(1)
+    expect(MAINT.match(/API\.system\.upgrade\(\)/g)?.length).toBe(1)
+    expect(SRC.includes('useMaintenance(')).toBe(true)
     expect(SRC.includes('class="restart-row"')).toBe(true)
   })
   it('「我的权限」徽章并入角色卡：位于角色卡标题之后', () => {

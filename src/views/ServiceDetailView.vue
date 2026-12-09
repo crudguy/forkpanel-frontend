@@ -14,15 +14,17 @@
  * - 未托管服务的停止需二次确认。
  * - 配置写入默认单元文件本体，但**推荐 drop-in**：发行版单元文件会在包升级时被覆盖。
  */
-import { ref, computed, onMounted, onUnmounted, watch, nextTick } from 'vue'
+import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { api, errorText, isUnsupported } from '@/api/client'
+import { api, errorText } from '@/api/client'
 import { API } from '@/api/endpoints'
 import {
-  CAP, PackageCatalogEntry, ServiceConfig, ServiceInfo, ServiceJournal, serviceStateLabel,
+  CAP, PackageCatalogEntry, ServiceInfo, serviceStateLabel,
 } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
 import { serviceAbout } from '@/composables/serviceAbout'
+import { useServiceLogs } from '@/composables/useServiceLogs'
+import { useServiceConfig } from '@/composables/useServiceConfig'
 import { serviceActionDisabled } from '@/composables/serviceActionState'
 import { findPkgByUnit, pkgAboutRows } from '@/composables/pkgUnitLookup'
 import EmptyState from '@/components/EmptyState.vue'
@@ -221,181 +223,23 @@ function askStop() {
   else confirmStop.value = true
 }
 
-// ─────────────── 日志 ───────────────
+// ── 日志：一次性读取 + SSE 跟随见 useServiceLogs.ts ──
+// 换服务的序号守卫、断线重连上限、滚底节流都在该模块单测钉住。
 const tab = ref<'log' | 'config'>('log')
-const journal = ref<string[]>([])
-const jLoading = ref(false)
-const jError = ref('')
-/** 后端如实回传的「被读取上限砍断」：此时空列表 ≠ 该服务没有日志 */
-const jTimedOut = ref(false)
-const logEl = ref<HTMLElement | null>(null)
+const {
+  journal, jLoading, jError, jTimedOut, logEl, follow,
+  loadJournal, toggleFollow, closeFollow, teardown: teardownLogs,
+} = useServiceLogs({
+  serviceName: computed(() => svc.value?.name ?? null),
+  unit,
+})
 
-/**
- * 日志容器自动滚底（trailing 节流，与 LogsView 同款）。
- * journalctl 按时间**从旧到新**输出，最新一条在底部；面板若不滚底，用户第一屏
- * 看到的是最旧的日志，会误以为「排序乱了」。100ms 内多次新行只滚一次，
- * 避免每条 SSE 事件都读 scrollHeight 造成强制重排。
- */
-let logScrollTimer: number | undefined
-function scrollLogBottom() {
-  if (logScrollTimer) return
-  logScrollTimer = window.setTimeout(() => {
-    logScrollTimer = undefined
-    nextTick(() => { if (logEl.value) logEl.value.scrollTop = logEl.value.scrollHeight })
-  }, 100)
-}
-
-// 日志请求比列表慢得多，换 unit 时最容易后到并覆盖新服务的日志
-// （表现：切到 B 服务，日志区显示的仍是 A 的日志，还停留在"加载中"之后）。
-let jSeq = 0
-async function loadJournal() {
-  if (!svc.value) return
-  const seq = ++jSeq
-  jLoading.value = true; jError.value = ''
-  try {
-    const r = await api.get<ServiceJournal>(API.services.journal(svc.value.name), { params: { lines: 200 } })
-    if (seq !== jSeq) return
-    journal.value = r.lines ?? []
-    jTimedOut.value = !!r.timed_out
-    scrollLogBottom()
-  } catch (e) {
-    if (seq !== jSeq) return
-    jTimedOut.value = false
-    if (isUnsupported(e)) jError.value = '日志查看功能即将推出'
-    else jError.value = errorText(e)
-  } finally { if (seq === jSeq) jLoading.value = false }
-}
-
-// ── 日志跟随（SSE）──
-// 底层 journalctl -f：连上先补最近 N 行历史，再持续推增量。
-// 与一次性 journal 的区别是"不用反复点刷新才能看到新日志"。
-const follow = ref(false)
-const MAX_KEEP = 500
-const MAX_ES_RETRIES = 5
-let es: EventSource | null = null
-let esRetries = 0
-
-function closeFollow() { if (es) { es.close(); es = null } }
-
-function openFollow() {
-  closeFollow()
-  esRetries = 0
-  journal.value = []
-  // 跟随是流式的，没有「一次性读取被砍断」这回事，进去就得清掉上次的标记
-  jTimedOut.value = false
-  es = new EventSource(API.services.journalStream(unit.value, 200))
-  es.onopen = () => { esRetries = 0 }
-  es.addEventListener('log', (ev: MessageEvent) => {
-    try {
-      const d = JSON.parse(ev.data) as { line: string }
-      journal.value.push(d.line)
-      if (journal.value.length > MAX_KEEP) journal.value.splice(0, journal.value.length - MAX_KEEP)
-      scrollLogBottom()
-    } catch { /* 忽略坏帧 */ }
-  })
-  // EventSource 断线会自动重连，但要给失败反馈与重连上限（审计 P7）
-  es.onerror = () => {
-    esRetries += 1
-    if (esRetries > MAX_ES_RETRIES) {
-      closeFollow()
-      follow.value = false
-      jError.value = `实时跟随已断开（连续 ${MAX_ES_RETRIES} 次重连失败），已退回静态日志`
-      void loadJournal()
-    }
-  }
-}
-
-function toggleFollow() {
-  follow.value = !follow.value
-  if (follow.value) openFollow()
-  else { closeFollow(); void loadJournal() }
-}
-
-// ─────────────── 配置（单元文件 / drop-in） ───────────────
-//
-// 两种写入目标（后端 ConfigTarget）：
-//  - unit：单元文件本体。位于 /lib、/usr/lib 的发行版文件**会被包升级覆盖**。
-//  - dropin：/etc/systemd/system/<unit>.d/override.conf，与单元文件合并生效、
-//    不被包升级覆盖——systemd 官方推荐做法，界面上标为「推荐」。
-// 防呆：默认写入目标就是 drop-in（最安全，升级不受影响）；单元文件仅在「该单元本就
-// 在 /etc」或用户明确要改本体时才用，且保存非可写（发行版目录）的单元文件会二次确认。
-type CfgTarget = 'unit' | 'dropin'
-
-// 新 drop-in 文件（尚不存在）预填的起步模板：只写要改的键，列表型指令默认追加（替换先空值）。
-const DROPIN_TEMPLATE = `# 在此覆盖/补充厂商单元的配置（文件在 /etc，软件升级不会被覆盖）
-# 只写你要改的键，其余继承主单元文件；需要哪个段就写哪个段头（如 [Service]）。
-# 列表型指令（ExecStart= 等）默认是“追加”，要替换先写一次空值再赋值，例如：
-#   ExecStart=
-#   ExecStart=/your/path
-[Service]
-
-`
-
-const cfgTarget = ref<CfgTarget>('dropin')
-/** 配置请求序号：快速切 unit/drop-in 时丢弃旧响应，避免 A 的配置覆盖 B */
-let cfgSeq = 0
-const cfg = ref<ServiceConfig | null>(null)
-const cfgDraft = ref('')
-const cfgLoading = ref(false)
-const cfgError = ref('')
-const cfgSaving = ref(false)
-const cfgRestart = ref(false)
-const cfgSaved = ref(false)
-
-async function loadConfig() {
-  const seq = ++cfgSeq
-  const target = cfgTarget.value
-  const unitName = unit.value
-  cfgLoading.value = true; cfgError.value = ''; cfg.value = null; cfgSaved.value = false
-  try {
-    const r = await api.get<ServiceConfig>(
-      API.services.config(unitName), { params: { target } })
-    if (seq !== cfgSeq || unit.value !== unitName) return   // 已切目标/单元，丢弃本次结果
-    cfg.value = r
-    // 新 drop-in 文件（尚不存在）预填起步模板，降低“空白框 + 忘写段头”的上手门槛
-    cfgDraft.value = (target === 'dropin' && !r.exists) ? DROPIN_TEMPLATE : r.content
-  } catch (e) {
-    if (seq !== cfgSeq || unit.value !== unitName) return
-    if (isUnsupported(e)) cfgError.value = '当前环境不支持在线编辑配置'
-    else cfgError.value = errorText(e)
-  } finally { if (seq === cfgSeq) cfgLoading.value = false }
-}
-
-function openConfigTab() {
-  tab.value = 'config'
-  if (!cfg.value) void loadConfig()
-}
-
-watch(cfgTarget, () => { if (tab.value === 'config') void loadConfig() })
-
-// 防呆：直接编辑位于 /lib、/usr/lib 的发行版单元文件，软件升级会被覆盖——
-// 保存前二次确认，避免用户把自定义配置塞进单元文件后于升级时悄悄丢失。
-const confirmUnitEdit = ref(false)
-
-async function saveConfig() {
-  if (!cfg.value) return
-  if (cfgTarget.value === 'unit' && !cfg.value.writable) {
-    confirmUnitEdit.value = true
-    return
-  }
-  await doSaveConfig()
-}
-
-async function doSaveConfig() {
-  if (!cfg.value) return
-  cfgSaving.value = true; cfgError.value = ''; cfgSaved.value = false
-  try {
-    await api.put(API.services.configUpdate(unit.value), {
-      content: cfgDraft.value,
-      restart: cfgRestart.value,
-      target: cfgTarget.value,
-    })
-    cfgSaved.value = true
-    await loadConfig()
-    if (cfgRestart.value) await loadSvc()
-  } catch (e) { cfgError.value = errorText(e) }
-  finally { cfgSaving.value = false }
-}
+// ── 配置：单元文件 / drop-in 编辑见 useServiceConfig.ts ──
+// 切目标的序号守卫、非可写单元文件的二次确认都在该模块单测钉住。
+const {
+  cfgTarget, cfg, cfgDraft, cfgLoading, cfgError, cfgSaving, cfgRestart, cfgSaved, confirmUnitEdit,
+  loadConfig, openConfigTab, saveConfig, doSaveConfig, resetForUnitChange,
+} = useServiceConfig({ unit, tab, reloadSvc: reloadServiceInfo })
 
 onMounted(async () => {
   void loadPkgCatalog()          // 与详情并行：catalog 慢不该拖住服务本身的渲染
@@ -408,13 +252,13 @@ onMounted(async () => {
 watch(() => route.params.unit, async () => {
   closeFollow()
   follow.value = false
-  cfg.value = null          // 否则会带着上一个服务的配置内容进入新服务
+  resetForUnitChange()      // 清配置态 + 自增序号，丢弃在途响应，不带旧配置进新服务
   tab.value = 'log'
   await loadSvc()
   if (svc.value) void loadJournal()
 })
 
-onUnmounted(() => { closeFollow(); if (logScrollTimer) clearTimeout(logScrollTimer) })
+onUnmounted(teardownLogs)
 </script>
 
 <template>

@@ -34,7 +34,8 @@ describe('AppFormDialog · 表单初始化自持（拆分核心契约）', () =>
   it('watch(open) 打开时调 initForm，而不是父级调子组件方法', () => {
     const watcher = fnBody(SCRIPT, 'watch(() => props.open,')
     expect(watcher).toContain('initForm()')
-    expect(watcher).toMatch(/if \(!v\)\s*return/, '关闭时不得重置表单')
+    // 关闭时不得重置表单
+    expect(watcher).toMatch(/if \(!v\)\s*return/)
   })
 
   it('initForm 编辑回填含全部关键字段，且不改名（name 是 systemd 单元片段）', () => {
@@ -53,7 +54,8 @@ describe('AppFormDialog · 表单初始化自持（拆分核心契约）', () =>
   })
 
   it('父级只传数据与开关，不再自己构造表单（避免双份表单模型）', () => {
-    expect(VIEW_SCRIPT).not.toMatch(/\bform\.value\s*=/, 'AppsView 不得再持有表单对象')
+    // AppsView 不得再持有表单对象
+    expect(VIEW_SCRIPT).not.toMatch(/\bform\.value\s*=/)
     expect(VIEW).toContain('<AppFormDialog')
     expect(VIEW).toMatch(/:app="editing"/)
   })
@@ -62,7 +64,8 @@ describe('AppFormDialog · 表单初始化自持（拆分核心契约）', () =>
 describe('AppFormDialog · 保存 / 浮层边界', () => {
   it('保存成功后 emit(saved) 让父级刷新列表，组件不自己拉列表', () => {
     expect(SCRIPT).toContain("emit('saved')")
-    expect(SCRIPT).not.toMatch(/API\.apps\.list\(/, '弹窗不得自己拉应用列表')
+    // 弹窗不得自己拉应用列表
+    expect(SCRIPT).not.toMatch(/API\.apps\.list\(/)
   })
 
   it('浮层 Teleport 到 body，open 门控挂在 mask 根节点上', () => {

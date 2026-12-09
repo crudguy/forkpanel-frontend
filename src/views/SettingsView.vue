@@ -24,58 +24,26 @@ import { API } from '@/api/endpoints'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import TabBar from '@/components/TabBar.vue'
 import { useAuthStore } from '@/stores/auth'
-import type { SettingsReport, LlmTestResult, UpgradeCheck, AlertRule, AlertRulesResp } from '@/api/types'
+import type { SettingsReport, AlertRule } from '@/api/types'
 import { alertEventLabel } from '@/api/types'
 import Icon from '@/components/Icon.vue'
 import HintTip from '@/components/HintTip.vue'
 import SortTh from '@/components/SortTh.vue'
 import TablePager from '@/components/TablePager.vue'
-import { toast, toastError } from '@/composables/useToast'
 import { useAsync } from '@/composables/useAsync'
 import { useTableControls, type SortColumn } from '@/composables/useTableControls'
-import { fetchAppVersion, waitForRecovery } from '@/composables/serviceResume'
-import { llmTestBlockReason } from '@/utils/llmTestGate'
+import { useLlmSettings } from '@/composables/useLlmSettings'
+import { useMaintenance } from '@/composables/useMaintenance'
 import EmptyState from '@/components/EmptyState.vue'
 import PermMatrix from '@/components/PermMatrix.vue'
-import { loadRoleCatalog, missingFromGranted, type RoleRow } from '@/composables/roleCatalog'
+import { type RoleRow } from '@/composables/roleCatalog'
+import { useRoles } from '@/composables/useRoles'
+import { useAlertRules } from '@/composables/useAlertRules'
 
 const auth = useAuthStore()
 const route = useRoute()
 const canManage = computed(() => auth.can('settings.manage'))
 const clearKeyOpen = ref(false)
-const restartOpen = ref(false)
-const restarting = ref(false)
-// 检查更新：后端只读探测 GitHub Releases；网络失败由 data.error 带回，不抛 5xx
-const upgrade = ref<UpgradeCheck | null>(null)
-const checkingUpgrade = ref(false)
-const upgradeErr = ref('')
-const upgradeOpen = ref(false)
-const upgrading = ref(false)
-const canCheckUpdate = computed(() => auth.can('system.manage'))
-
-// ── 公网出口 IP（核准） ──
-// 值来自 config.toml [info]（init 探测一次写入）；「核准 IP」重新探测并写回。
-// owner 专属（写 config.toml，与重启同档）；admin 看得到值但看不到按钮。
-const pubIp = ref<string | null>(null)
-const pubIpBusy = ref(false)
-const pubIpErr = ref('')
-const canApproveIp = computed(() => auth.can('system.manage') && auth.me?.role === 'owner')
-
-async function approvePublicIp() {
-  if (pubIpBusy.value) return
-  pubIpBusy.value = true
-  pubIpErr.value = ''
-  try {
-    const r = await api.post<{ public_ip: string }>(API.system.publicIp(), {})
-    pubIp.value = r.public_ip
-    toast(`已核准公网 IP：${r.public_ip}`)
-  } catch (e) {
-    pubIpErr.value = errorText(e)
-  } finally {
-    pubIpBusy.value = false
-  }
-}
-
 // 页签：按权限过滤后展示，默认落在「AI 接入」（本页重点配置）。
 // 用 v-show 而非 v-if 承载内容：切换只改可见性，表单输入、测试连接结果、
 // 表格分页/排序等状态原地保留（组件卸载会丢 DOM 焦点与滚动位置）。
@@ -102,111 +70,40 @@ const supportedCount = computed(() => caps.value.filter(([, c]) => c.supported).
 
 // ── 面板设置（三段）──
 const report = ref<SettingsReport | null>(null)
-const saving = ref(false)
 const formError = ref('')
 
-/** 安装与运行位置；旧后端缺该字段时按 null 处理，不伪造默认值。
- *  仍被维护操作消费：can_restart / can_upgrade / 升级确认框与 waitForUpgrade 的基准版本。 */
-const installation = computed(() => report.value?.deployment.installation ?? null)
+/** 「重启面板」按钮的悬停说明：重启会中断当前连接（saving 归 useLlmSettings 管）。 */
+const restartHint = '重启会中断当前连接；服务恢复后页面自动刷新。'
+
+// ── 面板维护：升级 / 重启 / 公网 IP 核准见 useMaintenance.ts ──
+// 等待逻辑一律走 serviceResume（判据形态由 scripts/check-maintenance-wait.mjs 钉住）。
+const {
+  restartOpen, restarting, upgrade, checkingUpgrade, upgradeErr, upgradeOpen, upgrading,
+  canCheckUpdate, installation, pubIp, pubIpBusy, pubIpErr, canApproveIp,
+  loadPublicIp, approvePublicIp, checkUpgrade, doUpgrade, doRestart,
+} = useMaintenance({ report })
 
 // ── 首屏面板设置加载：useAsync 收敛 loading/error 状态机 ──
 // formError 被 save/clearKey/testConn 共享，故 onError 写回 formError（不改名）；
 // 用 useAsync(false)：load 有 canManage 早退，权限不足时不应卡在「加载中…」。
 const { loading, run } = useAsync(false)
 const onError = (e: unknown) => { formError.value = errorText(e) }
-const llmEndpoint = ref('')
-const llmModel = ref('')
-const llmKey = ref('')            // 留空 = 保持不变；输入 = 覆盖
-// P0-2：叙事层独立开关。缺省关（后端 narrative_on 同款语义）——外发第三方端点
-// 必须显式同意，不搞「配齐三键就自动外发」。关时后端 llm_config() 直接 None。
-const llmNarrative = ref(false)
-// chat 系统上下文开关。缺省关——自由对话默认不把任何系统数据带出本机；开启后
-// 自由输入也能结合本机实况（脱敏）作答。仅当叙事开关已开时才有意义。
-const llmChatContext = ref(false)
-const showKey = ref(false)
+// ── AI 接入：LLM 四键、测试连接与密钥清除见 useLlmSettings.ts ──
+// F-02①：测试连接锁「已保存 Endpoint」，快照在加载与保存两处更新。
+const {
+  llmEndpoint, llmModel, llmKey, llmNarrative, llmChatContext, showKey,
+  saving, testing, testResult, narrativeTip, chatContextTip,
+  applyFromReport, save, clearKey, testConn,
+} = useLlmSettings({ report, formError })
 
-/* 两个开关的说明气泡文案。
- * 披露正文由后端 NARRATIVE_NOTE / CHAT_CONTEXT_NOTE 单一维护、原样透传——
- * 前端不改写，杜绝「文档说已脱敏、代码没脱敏」的漂移；前端只补一句状态摘要。
- * 两段都收进气泡（悬停/聚焦展开），不再常驻占版面。 */
-const narrativeTip = computed(() => [
-  '关闭（默认）时仅内置规则诊断，不外发任何数据。',
-  report.value?.runtime.narrative_note ?? '',
-].filter(Boolean).join('\n\n'))
-const chatContextTip = computed(() => [
-  '开启后，自由输入的问题也会结合本机实况（脱敏）作答；默认关。',
-  report.value?.runtime.chat_context_note ?? '',
-].filter(Boolean).join('\n\n'))
-/** 「重启面板」按钮的悬停说明：重启会中断当前连接。 */
-const restartHint = '重启会中断当前连接；服务恢复后页面自动刷新。'
-
-// ── C10 测试连接：配模型时真实探测 /v1/chat/completions，否则 /v1/models ──
-// F-02①：Endpoint 锁定已保存值（改动须先保存）；api_key 框留空时后端回退到
-// 库里已存的密钥（Endpoint 已锁定，无外带风险），填了则优先用填的（先测后存），
-// Model 一样可先测后存——避免"保存后才知道配置是否可用"。配模型时改打
-// /chat/completions 是修复：部分服务商（如 Agnes）即便密钥有效也对 /v1/models
-// 返回 401，却对 /chat/completions 正常，只探 /models 会误报 401。
-// savedLlmEndpoint 是「后端已保存的 Endpoint」快照，比较基准不能取输入框自身。
-const savedLlmEndpoint = ref('')
-const testing = ref(false)
-const testResult = ref<LlmTestResult | null>(null)
-async function testConn() {
-  if (testing.value) return
-  // F-02①：后端会硬拒绝「临时改 Endpoint」，这里提前给出可操作的提示。
-  const block = llmTestBlockReason(savedLlmEndpoint.value, llmEndpoint.value)
-  if (block) {
-    formError.value = block
-    return
-  }
-  testing.value = true
-  formError.value = ''
-  testResult.value = null
-  try {
-    testResult.value = await api.post<LlmTestResult>(API.settings.llmTest(), {
-      endpoint: llmEndpoint.value.trim() || undefined,
-      model: llmModel.value.trim() || undefined,
-      api_key: llmKey.value.trim() || undefined,
-    })
-  } catch (e) {
-    // 400（未配置 / URL 非法）走这里；探测失败是 ok:false 而非异常
-    formError.value = errorText(e)
-  } finally {
-    testing.value = false
-  }
-}
-
-// ── 角色管理（RBAC 自定义角色）──
-// 安全判断全在后端：防提权（权限必须是自身权限的子集）、内置角色名保留、
-// 被用户引用的角色不可删。前端只把后端给的 known_permissions 渲染成勾选项，
-// **绝不自己发明权限名**——前端多一个后端不认的名字，只会得到一次 400。
+// ── 角色管理（RBAC 自定义角色）：状态与增删改见 useRoles.ts ──
 // RoleRow 类型唯一源在 composables/roleCatalog.ts（用户弹窗与本页共用）。
-const roles = ref<RoleRow[]>([])
-const rolesLoaded = ref(false)
-const knownPerms = ref<string[]>([])
-const roleName = ref('')
-const rolePerms = ref<string[]>([])
-const roleBusy = ref(false)
-const roleErr = ref('')
-const canRoles = computed(() => auth.can('user.manage'))
-
-/** 权限明细展开：点角色行 / 行内「权限」按钮切换。默认收起，避免 28 项铺满表格。 */
-const expandedRole = ref<string | null>(null)
-
-/**
- * 正在编辑权限的自定义角色名（null = 未在编辑）。
- * 前端原先只有「建」和「删」——权限一旦建错就只能删了重建，而删又会因
- * 「仍被用户引用」被拒，实际等于**改不了**。后端 PATCH /roles/{name} 一直是通的。
- */
-const editRole = ref<string | null>(null)
-const editPerms = ref<string[]>([])
-/** 编辑态的刷新基准：用于判断「没改就点保存」并给出准确反馈（而不是一律报成功）。 */
-const editBaseline = ref<string[]>([])
-const editErr = ref('')
-
-/** 该角色里当前登录者没有的权限（非空 ⇒ 后端 check_permissions 会 400）。 */
-function missingFor(perms: string[]): string[] {
-  return missingFromGranted(perms, auth.me?.permissions ?? [])
-}
+const {
+  roles, rolesLoaded, knownPerms, roleName, rolePerms, roleBusy, roleErr, canRoles,
+  expandedRole, editRole, editPerms, editBaseline, editErr, delRole,
+  missingFor, loadRoles, createRole, startEditPermissions, cancelEditPermissions,
+  saveEditPermissions, deleteRole,
+} = useRoles()
 
 // 可见页签随权限收敛；当前签若因权限变化消失，退回第一个可见签（能力矩阵恒在）。
 const visibleTabs = computed(() => {
@@ -239,249 +136,22 @@ const { size, page, pageCount, pageRows, total, sortDir, toggleSort, changeSize,
     columns: roleSortCols, persistKey: 'settings.roles',
   })
 
-async function loadRoles() {
-  if (!canRoles.value) return
-  try {
-    // 与新建用户弹窗共用同一个加载器：两处各写一份解析，就会出现「这里能看到
-    // 自定义角色、那里看不到」的漂移（正是本次的根因形态）。
-    const cat = await loadRoleCatalog()
-    roles.value = cat.roles
-    knownPerms.value = cat.knownPermissions
-  } catch (e) { roleErr.value = errorText(e) }
-  finally { rolesLoaded.value = true }
-}
-
-async function createRole() {
-  if (!roleName.value.trim() || !rolePerms.value.length) {
-    roleErr.value = '需要角色名与至少一项权限'
-    return
-  }
-  roleBusy.value = true; roleErr.value = ''
-  try {
-    await api.post(API.roles.create(), { name: roleName.value.trim(), permissions: rolePerms.value })
-    roleName.value = ''; rolePerms.value = []
-    await loadRoles()
-  } catch (e) { roleErr.value = errorText(e) }
-  finally { roleBusy.value = false }
-}
-
-/** 进入权限编辑：以当前落库权限为基准，取消时直接丢弃草稿。 */
-function startEditPermissions(r: RoleRow) {
-  editErr.value = ''
-  editRole.value = r.name
-  editPerms.value = [...r.permissions]
-  editBaseline.value = [...r.permissions].sort()
-}
-function cancelEditPermissions() {
-  editRole.value = null
-  editPerms.value = []
-  editBaseline.value = []
-  editErr.value = ''
-}
-
-/**
- * 保存角色权限（PATCH /roles/{name}）。
- *
- * 为什么必须给「编辑」而不是只给「删除重建」：后端删角色时会拒绝「仍被用户引用」
- * 的角色，所以权限写错的自定义角色**实际改不动**——只能先把人都挪走再删再建。
- */
-async function saveEditPermissions() {
-  const name = editRole.value
-  if (!name) return
-  if (!editPerms.value.length) { editErr.value = '至少要保留一项权限'; return }
-  const missing = missingFor(editPerms.value)
-  if (missing.length) {
-    editErr.value = `不能授予自己不具备的权限：${missing.join('、')}`
-    return
-  }
-  const same = [...editPerms.value].sort().join(',') === editBaseline.value.join(',')
-  if (same) { cancelEditPermissions(); toast('权限未改动'); return }
-  roleBusy.value = true; editErr.value = ''
-  try {
-    await api.patch(API.roles.item(name), { permissions: editPerms.value })
-    cancelEditPermissions()
-    await loadRoles()
-    toast(`角色 ${name} 的权限已更新`)
-  } catch (e) { editErr.value = errorText(e) }
-  finally { roleBusy.value = false }
-}
-
-/** 待删除角色（审计 U5：window.confirm → ConfirmDialog） */
-const delRole = ref<string | null>(null)
-async function deleteRole(name: string) {
-  roleErr.value = ''
-  try {
-    await api.del(API.roles.item(name))
-    delRole.value = null
-    await loadRoles()
-  } catch (e) { roleErr.value = errorText(e) }
-}
-
 async function load() {
   if (!canManage.value) return
   formError.value = ''
   await run(async () => {
     report.value = await api.get<SettingsReport>(API.settings.get())
-    llmEndpoint.value = report.value.runtime.endpoint ?? ''
-    savedLlmEndpoint.value = report.value.runtime.endpoint ?? ''
-    llmModel.value = report.value.runtime.model ?? ''
-    llmNarrative.value = report.value.runtime.narrative ?? false
-    llmChatContext.value = report.value.runtime.chat_context ?? false
+    // 回填表单 + 刷新「已保存 Endpoint」快照（F-02① 的第 1 处更新）
+    applyFromReport()
   }, onError)
 }
 
-async function save() {
-  if (saving.value) return
-  saving.value = true
-  formError.value = ''
-  try {
-    // narrative 是布尔，其余三键是 string|null——类型如实反映后端白名单
-    const patch: Record<string, string | boolean | null> = {
-      'assistant.llm_endpoint': llmEndpoint.value.trim() || null,
-      'assistant.llm_model': llmModel.value.trim() || null,
-      'assistant.llm_narrative': llmNarrative.value,
-      'assistant.llm_chat_context': llmChatContext.value,
-    }
-    if (llmKey.value.trim()) patch['assistant.llm_api_key'] = llmKey.value.trim()
-    report.value = await api.patch<SettingsReport>(API.settings.patch(), { settings: patch })
-    // 保存后基准要跟着更新，否则刚保存完点测试会被自己的前端误拦
-    savedLlmEndpoint.value = report.value.runtime.endpoint ?? ''
-    llmKey.value = ''
-    toast('设置已保存并即时生效')
-  } catch (e) {
-    formError.value = errorText(e)
-  } finally { saving.value = false }
-}
-
-async function clearKey() {
-  if (saving.value) return
-  saving.value = true
-  formError.value = ''
-  try {
-    report.value = await api.patch<SettingsReport>(API.settings.patch(), {
-      settings: { 'assistant.llm_api_key': null },
-    })
-    llmKey.value = ''
-    toast('API 密钥已清除')
-  } catch (e) {
-    formError.value = errorText(e)
-  } finally { saving.value = false }
-}
-
-/**
- * 重启后面板会短暂断连：请求本身失败是**预期**，不能据此报错。
- * 真正的判据是 `/api/v1/version` 重新可用——恢复后刷新页面即可拿到新进程。
- * 40 秒上限：Type=simple 单元通常 1~3 秒起来；超过说明没起来，必须让用户去查。
- */
-async function waitForRestart() {
-  await waitForRecovery({
-    probe: fetchAppVersion,
-    rule: { kind: 'any-response' },
-    intervalMs: 1000,
-    timeoutMs: 40_000,
-    onTimeout: () => {
-      restarting.value = false
-      toast('面板 40 秒内未恢复：请用 SSH 执行 systemctl status panel 查看', 'err')
-    },
-  })
-}
-
-async function checkUpgrade() {
-  if (checkingUpgrade.value) return
-  checkingUpgrade.value = true
-  upgradeErr.value = ''
-  try {
-    const r = await api.get<UpgradeCheck>(API.system.upgradeCheck())
-    upgrade.value = r
-    // 网络失败也是 200：不要把「检查失败」渲染成整块红色错误
-    if (r.error) upgradeErr.value = r.error
-  } catch (e) {
-    upgradeErr.value = errorText(e)
-  } finally {
-    checkingUpgrade.value = false
-  }
-}
-
-/** 升级期间服务会先退出再回来：等「见过断连」或「版本号变了」再刷新，避免旧进程
- *  刚一应答就 reload、页面看起来像没升级。3 分钟兜底。
- *  轮询骨架与判据在 `composables/serviceResume.ts`（顶栏同一份，别在这里改循环）。 */
-async function waitForUpgrade(from: string) {
-  await waitForRecovery({
-    probe: fetchAppVersion,
-    rule: { kind: 'version-changed', from },
-    intervalMs: 2000,
-    timeoutMs: 180_000,
-    onTimeout: () => {
-      upgrading.value = false
-      toast('升级 3 分钟内未完成：请 SSH 执行 journalctl -u panel-upgrade -n 50 查看', 'err')
-    },
-  })
-}
-
-async function doUpgrade() {
-  upgradeOpen.value = false
-  if (upgrading.value) return
-  upgrading.value = true
-  try {
-    await api.post(API.system.upgrade(), { version: upgrade.value?.latest ?? null })
-    toast('升级已交给后台执行，页面会在服务恢复后刷新')
-    await waitForUpgrade(installation.value?.app_version ?? '')
-  } catch (e) {
-    upgrading.value = false
-    toastError(e)
-  }
-}
-
-async function doRestart() {
-  restartOpen.value = false
-  if (restarting.value) return
-  restarting.value = true
-  try {
-    await api.post(API.system.restart(), {})
-  } catch {
-    // 重启瞬间连接被切断是预期行为；是否真的起来由 /version 轮询判定
-  }
-  toast('重启已发起，页面会在服务恢复后自动刷新')
-  await waitForRestart()
-}
-
-// ── 外部告警事件规则（G8）──
-// 规则与 webhook 地址同目录存文件。未配置通道时 GET 仍回默认规则，但 configured=false：
-// 此时保存按钮禁用，后端 PUT 也会拒绝——不给用户「改了就生效」的错觉。
-const alertRules = ref<AlertRule[]>([])
-const alertRulesConfigured = ref(false)
-const alertRulesLoading = ref(false)
-const alertRulesSaving = ref(false)
-const alertRulesErr = ref('')
-
-async function loadAlertRules() {
-  alertRulesLoading.value = true
-  alertRulesErr.value = ''
-  try {
-    const r = await api.get<AlertRulesResp>(API.system.alertRules())
-    alertRulesConfigured.value = r.configured
-    alertRules.value = r.rules ?? []
-  } catch (e) {
-    alertRulesErr.value = errorText(e)
-  } finally {
-    alertRulesLoading.value = false
-  }
-}
-
-async function saveAlertRules() {
-  if (!alertRulesConfigured.value || alertRulesSaving.value) return
-  alertRulesSaving.value = true
-  alertRulesErr.value = ''
-  try {
-    const r = await api.put<{ rules: AlertRule[] }>(API.system.alertRules(), { rules: alertRules.value })
-    alertRules.value = r.rules ?? alertRules.value
-    toast('告警规则已保存')
-  } catch (e) {
-    alertRulesErr.value = errorText(e)
-  } finally {
-    alertRulesSaving.value = false
-  }
-}
+// ── 外部告警事件规则（G8）：加载与保存见 useAlertRules.ts ──
+// 未配置通道时 configured=false ⇒ 保存禁用、后端也拒绝，不给「改了就生效」的错觉。
+const {
+  alertRules, alertRulesConfigured, alertRulesLoading, alertRulesSaving, alertRulesErr,
+  loadAlertRules, saveAlertRules,
+} = useAlertRules()
 
 onMounted(async () => {
   await load()
@@ -490,9 +160,7 @@ onMounted(async () => {
   // 外部告警规则：读失败只在卡片内提示，不打红整页
   await loadAlertRules()
   // 公网 IP：只读展示（GET 失败静默显示「—」，不打红整页）
-  api.get<{ public_ip: string | null }>(API.system.publicIp())
-    .then((r) => { pubIp.value = r.public_ip })
-    .catch(() => {})
+  loadPublicIp()
   scrollToHash()
 })
 </script>

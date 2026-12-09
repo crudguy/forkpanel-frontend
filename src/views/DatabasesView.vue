@@ -41,10 +41,9 @@ import TablePager from '@/components/TablePager.vue'
 import SortTh from '@/components/SortTh.vue'
 import { useTableControls, type SortColumn } from '@/composables/useTableControls'
 import { matchFields } from '@/composables/listSearch'
-import {
-  dbCrumbs, dbHint, dbLevel, defaultSchema, hasSchemaLayer, resolveInitialDb, tableOptionLabel,
-  type DbLevelInput, type DbSchemaNode,
-} from '@/composables/dbBrowsePath'
+import { useDbTest, testLabel, testTitle } from '@/composables/useDbTest'
+import { useDbBrowse } from '@/composables/useDbBrowse'
+import { hasSchemaLayer, resolveInitialDb, tableOptionLabel } from '@/composables/dbBrowsePath'
 
 interface Conn {
   id: number; name: string; engine: string; host: string | null
@@ -76,12 +75,6 @@ interface EngineOption {
   client_ready: boolean; readonly_sql: boolean
   artifact_ext: string; schema_label: string
 }
-interface DbTableInfo { name: string; rows: number; engine: string | null; kind?: 'table' | 'view' }
-interface RowsData { columns: string[]; rows: (string | null)[][]; page: number; total: number }
-
-// 浏览数据表时的每页条数（可切换，回传到后端 page_size）；默认 50 沿用历史值
-const browseSize = ref(50)
-
 const auth = useAuthStore()
 const conns = ref<Conn[]>([])
 const engines = ref<EngineOption[]>([])
@@ -278,92 +271,15 @@ async function saveRemark(c: Conn, v: string) {
   c.remark = v
 }
 
-// ── 连通性自检（POST /db/test-connection）──
-//
-// 一条最小语句（SELECT 1 / PING）真的连一次。`client_ready` 只说本机装了客户端，
-// 不代表连接可达——那句边界就写在列表徽标的 title 里。这个功能给用户一个
-// 低成本的验证手段：建好连接后当场确认口令/网络/权限，而不是等备份失败。
-//
-// 三个入口：列表行（已存连接，只需 id）、新增卡（无 id，按表单值）、编辑弹窗
-// （id + 表单值：改了口令/主机就测新值；口令留空时后端沿用已存密文）。
-//
-// ⚠️ 成败由后端 `data.ok` 表达（连接失败也是 HTTP 200）：这里不能按 HTTP 状态
-// 判成败，否则「连不上」会被当成系统故障，页面红条一盖就看不清原因。
-type TestState =
-  | { status: 'testing' }
-  | { status: 'ok'; ms: number }
-  | { status: 'fail'; msg: string }
-const connTests = ref<Record<number, TestState>>({})
-const createTest = ref<TestState | null>(null)
-const editTest = ref<TestState | null>(null)
-
-/** 前端超时比后端命令超时（20s）长：默认 15s 会先于后端失败，白白拿到"请求超时"。 */
-const TEST_TIMEOUT_MS = 30_000
-
-async function runTest(payload: Record<string, unknown>): Promise<TestState> {
-  try {
-    const r = await api.post<{ ok: boolean; latency_ms: number; error?: string }>(
-      API.db.testConnection(), payload, { signal: AbortSignal.timeout(TEST_TIMEOUT_MS) },
-    )
-    return r.ok
-      ? { status: 'ok', ms: r.latency_ms }
-      : { status: 'fail', msg: r.error || '连接失败' }
-  } catch (e) {
-    // 4xx（参数非法/权限/平台不支持）走这里；errorText 会取 detail.reason
-    return { status: 'fail', msg: errorText(e) }
-  }
-}
-
-/** 表单 → 请求体。与 create/saveEdit 的提交口径一致：空串不发（后端把空串视同未填）。 */
-function formTestPayload(f: typeof form.value) {
-  const ext = !isLocalEngine(f.engine)
-  return {
-    engine: f.engine,
-    host: ext ? (f.host || undefined) : undefined,
-    port: ext && f.port ? Number(f.port) : undefined,
-    user: ext && f.user.trim() ? f.user.trim() : undefined,
-    password: ext && f.password ? f.password : undefined,
-    default_db: f.default_db || undefined,
-  }
-}
-
-/** 按钮文案：结果就地反馈在按钮上，不额外占一行、不搅动表格列宽。 */
-function testLabel(s: TestState | null | undefined): string {
-  if (!s) return '测试'
-  if (s.status === 'testing') return '测试中…'
-  return s.status === 'ok' ? `正常 ${s.ms}ms` : '连接失败'
-}
-
-/** 悬停看完整原因（按钮只有几个字放不下 stderr）。 */
-function testTitle(s: TestState | null | undefined, idle: string): string {
-  if (!s) return idle
-  if (s.status === 'fail') return s.msg
-  if (s.status === 'ok') return `连通，耗时 ${s.ms} ms`
-  return '正在连接…'
-}
-
-async function testConn(c: Conn) {
-  connTests.value[c.id] = { status: 'testing' }
-  const s = await runTest({ id: c.id })
-  connTests.value[c.id] = s
-  // 失败原因可能是一整段 stderr：按钮 title 只能悬停看，再弹一条可读的 toast
-  if (s.status === 'fail') toast(`「${c.name}」${s.msg}`, 'err')
-}
-
-async function testCreateForm() {
-  createTest.value = { status: 'testing' }
-  const s = await runTest(formTestPayload(form.value))
-  createTest.value = s
-  if (s.status === 'fail') toast(s.msg, 'err')
-}
-
-async function testEditForm() {
+// ── 连通性自检：状态与三入口逻辑见 useDbTest.ts ──
+// 成败由后端 data.ok 表达（连接失败也是 HTTP 200），判据与纯函数都由该模块单测钉住。
+const { connTests, createTest, editTest, testConn, testCreateForm, testEditForm } = useDbTest(isLocalEngine)
+// 新增卡自检按当前表单值；编辑弹窗自检按 editTarget + editForm（口令留空沿用已存）。
+function testCreateFormFromView() { void testCreateForm(form.value) }
+function testEditFormFromView() {
   const c = editTarget.value
   if (!c) return
-  editTest.value = { status: 'testing' }
-  const s = await runTest({ id: c.id, ...formTestPayload(editForm.value) })
-  editTest.value = s
-  if (s.status === 'fail') toast(s.msg, 'err')
+  void testEditForm(c.id, editForm.value)
 }
 
 // ── 恢复（高危，覆盖当前库）──
@@ -398,68 +314,14 @@ async function doRestore() {
   finally { busy.value = false }
 }
 
-// ── 只读浏览：连接 → 库 →（schema）→ 表 → 行预览 ──
-//
-// 「库」的下一级在各引擎里不是同一种东西（MySQL/MariaDB 下直接是表；PG 下是 schema；
-// SQLite 的「库」其实是文件里的 catalog），所以 `schemas` 是**后端如实回答的结果**，
-// 空数组 = 该引擎没有这一层，而不是「这一层是空的」。层级判定与文案见
-// composables/dbBrowsePath.ts（那边有测试钉住"每层说每层的话"）。
-//
-// `tablesLoading` 单独存在的原因：`tables` 为空既可能是「真没有」也可能是「还没查回来」
-// 这两种情况该说的话完全不同，共用一个判据就会出现"刚点进去闪一下空库再变成有表"。
-const browse = ref<{
-  conn: Conn
-  dbs: string[]
-  db: string
-  schemas: DbSchemaNode[]
-  schema: string
-  tables: DbTableInfo[]
-  tablesLoading: boolean
-  table: string
-  data: RowsData | null
-} | null>(null)
-
-/** 浏览分页的总页数（依赖当前表的总行数与每页条数） */
-const browsePageCount = computed(() =>
-  browse.value?.data ? Math.max(1, Math.ceil(browse.value.data.total / browseSize.value)) : 1)
-
-/** 导出进行中：置灰按钮，避免连点产生多个 object URL 与重复下载 */
-const exporting = ref(false)
-
-// 层级判定输入集中一处：模板里不再写 `browse.db && browse.tables.length === 0` 这类
-// 复合表达式——那正是「点哪一层都说无表」的来源。
-const browseInput = computed<DbLevelInput>(() => {
-  const b = browse.value
-  if (!b) return { db: '', schemas: [], schema: '', tables: [], tablesLoading: false }
-  return {
-    db: b.db, schemas: b.schemas, schema: b.schema,
-    tables: b.tables, tablesLoading: b.tablesLoading,
-  }
-})
-const bLevel = computed(() => dbLevel(browseInput.value))
-const bHint = computed(() =>
-  browse.value ? dbHint(bLevel.value, browseInput.value, browse.value.conn.engine) : null)
-const bCrumbs = computed(() => dbCrumbs(browseInput.value))
-
-let browseSeq = 0
-async function openBrowse(c: Conn) {
-  error.value = ''
-  tab.value = 'data'
-  const seq = ++browseSeq
-  browse.value = {
-    conn: c, dbs: [], db: '', schemas: [], schema: '',
-    tables: [], tablesLoading: false, table: '', data: null,
-  }
-  try {
-    const dbs = await api.get<string[]>(API.db.databases(c.id))
-    if (seq !== browseSeq || !browse.value) return
-    browse.value.dbs = dbs ?? []
-    // 「当前库」就是连接的 default_db（SQL 控制台走的也是它）。命中清单才自动下钻，
-    // 否则保留「选择库…」让人手选——不猜一个库，猜错了看到的是别的库的数据。
-    const initial = resolveInitialDb(isLocalEngine(c.engine), c.default_db, browse.value.dbs)
-    if (initial) await pickDb(initial)
-  } catch (e) { if (seq === browseSeq) error.value = errorText(e) }
-}
+// ── 只读浏览：状态与下钻时序守卫见 useDbBrowse.ts ──
+// 序号守卫（丢弃过期响应）、层级文案（每层说每层的话）都在该模块单测钉住。
+// error / tab / busy 是跨块共享状态，用 Ref 注入，composable 不持有视图状态。
+const {
+  browse, browseSize, exporting,
+  browsePage: browsePageCount, bLevel, bHint, bCrumbs,
+  openBrowse, pickDb, pickSchema, changeBrowseSize, pickTable, closeBrowse, exportCsv,
+} = useDbBrowse({ error, tab, busy, isLocalEngine })
 
 /** 从空态的连接选择器进入浏览（与列表行的「浏览」共用同一入口） */
 function startBrowseFromPicker() {
@@ -468,90 +330,6 @@ function startBrowseFromPicker() {
   void openBrowse(c)
 }
 
-/** 选库：清空所有下游状态，再按该库**重新**查下一级与表清单 */
-async function pickDb(db: string) {
-  const b = browse.value; if (!b) return
-  const seq = ++browseSeq
-  b.db = db
-  b.schemas = []; b.schema = ''
-  b.tables = []; b.table = ''; b.data = null
-  b.tablesLoading = true
-  try {
-    const schemas = await api.get<DbSchemaNode[]>(API.db.schemas(b.conn.id, db))
-    if (seq !== browseSeq) return   // 已切到别的库，丢弃本次 schema
-    b.schemas = schemas ?? []
-    // 有 schema 层时**自动选中可预览的第一个**（PG 恒为 public）。原因见 defaultSchema 注释：
-    // tables() 本来就只读 public，界面停在"未选"与事实不符。
-    b.schema = defaultSchema(b.schemas)
-  } catch (e) { if (seq === browseSeq) error.value = errorText(e) }
-  await loadTables()
-}
-
-/** 选 schema（仅 PG 有这一层）：换 schema 必须重查表，否则表清单还是上一个 schema 的 */
-async function pickSchema(schema: string) {
-  const b = browse.value; if (!b) return
-  b.schema = schema
-  b.table = ''; b.data = null
-  await loadTables()
-}
-
-async function loadTables() {
-  const b = browse.value; if (!b || !b.db) return
-  const seq = ++browseSeq
-  const connId = b.conn.id, db = b.db
-  b.tablesLoading = true
-  try {
-    const tables = await api.get<DbTableInfo[]>(API.db.tables(connId, db))
-    if (seq !== browseSeq) return   // 已切库/切 schema，丢弃本次表清单
-    b.tables = tables ?? []
-  } catch (e) { if (seq === browseSeq) { error.value = errorText(e); b.tables = [] } }
-  finally { if (seq === browseSeq) b.tablesLoading = false }
-}
-
-function changeBrowseSize(n: number) {
-  browseSize.value = n
-  if (browse.value?.table) pickTable(browse.value.table, 1)
-}
-async function pickTable(table: string, page = 1) {
-  const b = browse.value; if (!b || !table) { if (b) b.data = null; return }
-  const seq = ++browseSeq
-  const connId = b.conn.id, db = b.db
-  b.table = table
-  const url = `${API.db.rows(connId, db, table)}?page=${page}&page_size=${browseSize.value}`
-  try {
-    const data = await api.get<RowsData>(url)
-    if (seq !== browseSeq) return   // 已翻到别的页/表，丢弃本次结果
-    b.data = data
-  } catch (e) { if (seq === browseSeq) { error.value = errorText(e); b.data = null } }
-}
-
-function closeBrowse() { browseSeq++; browse.value = null; tab.value = 'conns' }
-
-/** 导出当前表为 CSV。
- *
- * 走 `api.download` 拿 Blob 再用 object URL 触发下载，**不走 `window.open`**：
- * 后者拿不到 4xx 的响应体，后端超限时那句"请用 SQL 控制台加 WHERE 收窄"
- * 就白写了——用户只会看到浏览器下载了一个文件或什么也没发生。
- * 单次请求、错误可见，代价是要自己管 object URL 的释放。 */
-async function exportCsv() {
-  const b = browse.value
-  if (!b || !b.table) return
-  exporting.value = true
-  try {
-    const blob = await api.download(API.db.exportCsv(b.conn.id, b.db, b.table))
-    const a = document.createElement('a')
-    a.href = URL.createObjectURL(blob)
-    a.download = `${b.table}.csv`
-    a.click()
-    // 立即回收：留着会钉住整个 Blob 直到页面卸载
-    URL.revokeObjectURL(a.href)
-  } catch (e) {
-    // 表级动作失败回页面级 error（与列表行的错误归位一致，不另起一处）
-    error.value = errorText(e)
-  } finally {
-    exporting.value = false
-  }
-}
 </script>
 
 <template>
@@ -599,7 +377,7 @@ async function exportCsv() {
             :disabled="busy || createTest?.status === 'testing'
               || (!!engineOpt(form.engine)?.user_required && !form.user.trim())"
             :title="testTitle(createTest, '用当前表单里的参数连一次，不保存')"
-            @click="testCreateForm">{{ testLabel(createTest) }}</button>
+            @click="testCreateFormFromView">{{ testLabel(createTest) }}</button>
           <button class="btn-primary" :disabled="!canManage || busy || !form.name || (!!engineOpt(form.engine)?.user_required && !form.user.trim())" @click="create">添加</button>
         </div>
       </section>
@@ -947,7 +725,7 @@ async function exportCsv() {
           <div class="modal-actions">
             <button class="btn-ghost btn-test" :disabled="editSaving || editTest?.status === 'testing'"
               :title="testTitle(editTest, '按当前表单里的值连一次（口令留空则用已存口令）')"
-              @click="testEditForm">{{ testLabel(editTest) }}</button>
+              @click="testEditFormFromView">{{ testLabel(editTest) }}</button>
             <button class="btn-ghost" @click="closeEdit" :disabled="editSaving">取消</button>
             <button class="btn-primary" :disabled="editSaving || !editForm.name.trim()" @click="saveEdit">
               {{ editSaving ? '保存中…' : '保存' }}

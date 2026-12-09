@@ -13,7 +13,7 @@ import { ref, onMounted, computed } from 'vue'
 import { api, errorText } from '@/api/client'
 import { API } from '@/api/endpoints'
 import { useAuthStore } from '@/stores/auth'
-import { fmtDateTime, fmtAgo, roleLabel, CAP } from '@/api/types'
+import { fmtDateTime, fmtAgo, roleLabel } from '@/api/types'
 import Icon from '@/components/Icon.vue'
 import QrCode from '@/components/QrCode.vue'
 import RefreshBtn from '@/components/RefreshBtn.vue'
@@ -25,17 +25,15 @@ import EmptyState from '@/components/EmptyState.vue'
 import HintTip from '@/components/HintTip.vue'
 import { type MetricItem } from '@/components/MetricHeader.vue'
 import { toast } from '@/composables/useToast'
-import { useModal } from '@/composables/useModal'
 import { useAsync } from '@/composables/useAsync'
 import { useTableControls, type SortColumn } from '@/composables/useTableControls'
-import {
-  SSH_PORT_CONFIRM_WORD, validatePortInput, portSummary, riskNotice,
-  canSubmit, changeMessage, type SshPortState, type SshPortChange,
-} from '@/composables/sshPort'
+import { useSshPort } from '@/composables/useSshPort'
+import { useSshLogins } from '@/composables/useSshLogins'
+import { useMfa } from '@/composables/useMfa'
+import { SSH_PORT_CONFIRM_WORD, portSummary, riskNotice } from '@/composables/sshPort'
 import {
   baselineStatus, BASELINE_STATUS_LABEL, canFixBaseline, baselineOpNote, baselineAdvice,
-  sshResultLabel, sshRiskLabel, sshRiskBadge, sshLogTime, banIpIssue, BAN_IP_HINT,
-  type SshLoginEvent,
+  sshResultLabel, sshRiskLabel, sshRiskBadge, sshLogTime, BAN_IP_HINT,
 } from '@/composables/securityBaseline'
 
 interface BaselineItem {
@@ -81,142 +79,23 @@ const { size, page, pageCount, pageRows, total, sortDir, toggleSort, changeSize,
 /** 区分「加载失败」与「动作失败」：前者不渲染汇总卡（否则显示风险 0），后者保留页面内容 */
 const loadFailed = ref(false)
 
-// ─────────────── SSH 端口（P1-7） ───────────────
-// 端口现状单独用一个 ref：它读的是 sshd 配置文件，与基线扫描失败互不牵连
-// （基线挂了不该连带把端口区也藏起来，反之亦然）。
-const sshPort = ref<SshPortState | null>(null)
-const sshPortErr = ref('')
-const editingPort = ref(false)
-const portInput = ref('')
-const portConfirm = ref('')
-const keepOld = ref(true)
-/** 弹窗内的错误位：页面级 error 会被 .mask 挡住 */
-const portDialogErr = ref('')
-/** 确认词校验错误：显示在确认输入框下方，底部条只留给服务端错误。 */
-const confirmErr = ref('')
-const portBox = ref<HTMLElement | null>(null)
-const { close: closePort } = useModal(
-  () => editingPort.value, portBox,
-  () => { editingPort.value = false; portDialogErr.value = ''; confirmErr.value = '' },
-)
+// 全页共享的动作锁：端口 / 基线修复 / MFA 共用同一个「提交中」状态，
+// 避免两个动作并发下发。必须声明在三个 composable 之前（它们注入同一个 ref）。
+const acting = ref(false)
 
-const portInvalid = computed(() => {
-  if (!editingPort.value) return ''
-  return validatePortInput(portInput.value, sshPort.value?.effective ?? null)
-})
-const portSubmittable = computed(() => canSubmit(
-  portInput.value, sshPort.value?.effective ?? null, portConfirm.value,
-))
+// ── SSH 端口（P1-7）：弹窗状态机与二次确认见 useSshPort.ts ──
+const {
+  sshPort, sshPortErr, editingPort, portInput, portConfirm, keepOld,
+  portDialogErr, confirmErr, portBox, portInvalid, portSubmittable,
+  loadSshPort, askEditPort, submitPort, closePort,
+} = useSshPort({ acting })
 
-async function loadSshPort() {
-  sshPortErr.value = ''
-  try {
-    sshPort.value = await api.get<SshPortState>(API.security.sshPort())
-  }
-  // 单独失败只标这一块，不让整页进入错误态
-  catch (e) { sshPortErr.value = errorText(e) }
-}
-
-function askEditPort() {
-  portInput.value = String(sshPort.value?.effective ?? 22)
-  portConfirm.value = ''
-  portDialogErr.value = ''; confirmErr.value = ''
-  keepOld.value = true
-  editingPort.value = true
-}
-
-async function submitPort() {
-  const msg = validatePortInput(portInput.value, sshPort.value?.effective ?? null)
-  // 端口错误由下方 portInvalid 就近显示，不再往弹窗底部堆同一句话。
-  if (msg) return
-  if (portConfirm.value.trim() !== SSH_PORT_CONFIRM_WORD) {
-    confirmErr.value = `请输入确认词「${SSH_PORT_CONFIRM_WORD}」`
-    return
-  }
-  confirmErr.value = ''
-  portDialogErr.value = ''
-  acting.value = true
-  try {
-    const r = await api.put<SshPortChange>(API.security.sshPort(), {
-      port: Number(portInput.value.trim()),
-      keep_old: keepOld.value,
-      confirm_token: portConfirm.value.trim(),
-    })
-    toast(changeMessage(r))
-    editingPort.value = false
-    await loadSshPort()
-  }
-  // 失败留在弹窗里：端口被占用之类的错误必须让用户在还能改输入的地方看到
-  catch (e) { portDialogErr.value = errorText(e) }
-  finally { acting.value = false }
-}
-
-// ─────────────── SSH 登录 / 爆破记录 ───────────────
-interface SshLogResult {
-  rows: SshLoginEvent[]
-  total: number
-  source: 'journald' | 'unavailable'
-  truncated: boolean
-}
-const sshLogRows = ref<SshLoginEvent[]>([])
-const sshLogTotal = ref(0)
-const sshLogSource = ref<'journald' | 'unavailable'>('unavailable')
-const sshLogTruncated = ref(false)
-const sshLogErr = ref('')
-const sshLogLoading = ref(false)
-const sshLogQ = ref({ ip: '', user: '', result: '', risk: '' })
-
-async function loadSshLogins() {
-  sshLogLoading.value = true
-  sshLogErr.value = ''
-  try {
-    const r = await api.get<SshLogResult>(API.security.sshLogins(sshLogQ.value))
-    sshLogRows.value = Array.isArray(r?.rows) ? r.rows : []
-    sshLogTotal.value = r?.total ?? 0
-    sshLogSource.value = r?.source ?? 'unavailable'
-    sshLogTruncated.value = !!r?.truncated
-  }
-  // 日志分区独立失败：不牵连基线 / 会话 / 端口三块的展示
-  catch (e) { sshLogErr.value = errorText(e); sshLogRows.value = [] }
-  finally { sshLogLoading.value = false }
-}
-
-function resetSshLogFilter() {
-  sshLogQ.value = { ip: '', user: '', result: '', risk: '' }
-  loadSshLogins()
-}
-
-// 从日志 IP 直接封禁：能力位 + 权限双门控；后端还会再复核并严格校验 IP。
-// 这里先拦是为了把失败原因留在用户还能看到的地方，而不是一次注定失败的往返。
-const canBanIp = computed(() => auth.can('firewall.manage') && auth.supported(CAP.FAIL2BAN))
-const banBusy = ref('')
-const banErr = ref('')
-
-async function banFromLog(ip: string) {
-  if (!canBanIp.value) return
-  const target = ip.trim()
-  const issue = banIpIssue(target)
-  if (issue) {
-    banErr.value = `无法封禁 ${target}：${issue}`
-    toast(banErr.value, 'warn')
-    return
-  }
-  banErr.value = ''
-  banBusy.value = target
-  try {
-    const r = await api.post<{ jail: string; ip: string; already_banned: boolean }>(
-      API.firewall.fail2banBan(), { ip: target })
-    toast(r?.already_banned
-      ? `${target} 已在封禁列表，未重复下发`
-      : `已封禁 ${target}（jail: ${r?.jail ?? '—'}）`,
-      r?.already_banned ? 'info' : 'ok')
-  } catch (e) {
-    banErr.value = `封禁 ${target} 失败：${errorText(e)}`
-    toast(banErr.value, 'err')
-  } finally {
-    banBusy.value = ''
-  }
-}
+// ── SSH 登录 / 爆破记录：加载、筛选与就地封禁见 useSshLogins.ts ──
+// 日志来自 journald；source=unavailable 是「本机没提供日志」，不是错误。
+const {
+  sshLogRows, sshLogTotal, sshLogSource, sshLogTruncated, sshLogErr, sshLogLoading, sshLogQ,
+  loadSshLogins, resetSshLogFilter, canBanIp, banBusy, banErr, banFromLog,
+} = useSshLogins()
 
 async function load() {
   await run(async () => {
@@ -300,7 +179,6 @@ const blEmptyText = computed(() => blFilter.value === 'all'
 
 // ─────────────── 基线一键修复 ───────────────
 // 白名单与文案判定统一下沉到 composable，避免前端两处手写清单各自漂移。
-const acting = ref(false)
 
 function canFix(c: BaselineItem): boolean { return canFixBaseline(c) }
 
@@ -323,66 +201,13 @@ async function fix(c: BaselineItem) {
   finally { acting.value = false }
 }
 
-// ─────────────── 两步验证（MFA / TOTP） ───────────────
-interface MfaEnroll { secret: string; otpauth_uri: string; recovery_codes: string[] }
+// ── 两步验证（MFA / TOTP）：enroll / 校验 / 关闭见 useMfa.ts ──
+// mfaEnabled 初值来自 /auth/me 权威下发（审计 F8），不再靠错误文案反推。
+const {
+  mfaEnrolling, mfaCode, mfaEnabled, disableMfa, mfaBox, closeMfa,
+  mfaDisableCode, mfaDisableError, doEnroll, doVerify, doDisable,
+} = useMfa({ acting, error })
 
-const mfaEnrolling = ref<MfaEnroll | null>(null)
-const mfaCode = ref('')
-// 初值来自 /auth/me 权威下发（审计 F8）。此前初值恒为 false 且挂载时无查询，
-// 已启用 MFA 的用户刷新后显示「未启用」；后来靠「重复 enroll 的 400 文案含
-// 「已启用」」反推——后端改文案即失效。
-const mfaEnabled = ref(auth.me?.mfa_enabled ?? false)
-
-async function doEnroll() {
-  error.value = ''
-  acting.value = true
-  try {
-    mfaEnrolling.value = await api.post<MfaEnroll>(API.auth.mfaEnroll())
-    mfaCode.value = ''
-  } catch (e) { error.value = errorText(e) } finally { acting.value = false }
-}
-
-async function doVerify() {
-  error.value = ''
-  acting.value = true
-  try {
-    await api.post(API.auth.mfaVerify(), { code: mfaCode.value.trim() })
-    mfaEnabled.value = true
-    if (auth.me) auth.me.mfa_enabled = true
-    mfaEnrolling.value = null
-    mfaCode.value = ''
-    toast('MFA 已启用：下次登录需额外输入动态口令。')
-  } catch (e) { error.value = errorText(e) }
-  finally { acting.value = false }
-}
-
-/** 关闭 MFA 需出示第二因子（动态口令/恢复码）——这是真实凭据而非确认词，
- *  不能用 ConfirmDialog 确认词模式，用专用输入弹窗（审计 U5：替代 window.prompt） */
-const disableMfa = ref(false)
-// Esc 关闭 + Tab 焦点陷阱 + 打开聚焦 + 关闭后焦点返还（此前本弹窗三者皆无）。
-// X / 点遮罩 / 取消按钮统一走 closeMfa。
-const mfaBox = ref<HTMLElement | null>(null)
-const { close: closeMfa } = useModal(() => disableMfa.value, mfaBox, () => { disableMfa.value = false; mfaDisableError.value = '' })
-const mfaDisableCode = ref('')
-/** MFA 关闭弹窗内的错误位：页面级 error 会被 .mask 挡住 */
-const mfaDisableError = ref('')
-
-async function doDisable() {
-  const code = mfaDisableCode.value.trim()
-  if (!code) return
-  error.value = ''
-  mfaDisableError.value = ''
-  acting.value = true
-  try {
-    await api.post(API.auth.mfaDisable(), { code })
-    mfaEnabled.value = false
-    if (auth.me) auth.me.mfa_enabled = false
-    toast('MFA 已关闭。')
-    disableMfa.value = false
-    mfaDisableCode.value = ''
-  } catch (e) { mfaDisableError.value = errorText(e) }
-  finally { acting.value = false }
-}
 </script>
 
 <template>
