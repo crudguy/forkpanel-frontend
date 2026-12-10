@@ -70,11 +70,12 @@ const timed = () => view.value.mode === 'daily' || view.value.mode === 'weekly' 
         <option value="custom">自定义</option>
       </select>
 
-      <label v-show="view.mode === 'custom'" class="cron-expr-label">表达式<HintTip
-        text="按当前平台的 cron 格式填写（分 时 日 月 周）。格式有误会在下方原样提示。"
-        label="表达式说明" />
+      <label v-show="view.mode === 'custom'" class="cron-expr-label">表达式
         <input class="cron-expr-input" :value="view.custom || modelValue" :disabled="disabled"
           aria-label="表达式" placeholder="0 3 * * *" @input="setCustom" />
+        <HintTip
+          text="按当前平台的 cron 格式填写（分 时 日 月 周）。格式有误会在下方原样提示。"
+          label="表达式说明" />
       </label>
 
       <label v-if="view.mode === 'every'">
@@ -120,9 +121,13 @@ const timed = () => view.value.mode === 'daily' || view.value.mode === 'weekly' 
 .cron-sched-row > select:first-child { width: 88px; }
 .cron-sched-row > select.mode-every { width: 124px; }
 .cron-sched input[type='number'] { width: 96px; }
-/* 自定义模式表达式框与下拉同排，宽度对齐「每月」档三控件总宽；文字用 font-size:0 保留给测试定位。 */
-.cron-sched .cron-expr-label { flex: 0 1 200px; min-width: 0; font-size: 0; }
-.cron-sched .cron-expr-input { width: 100%; font-size: var(--fs-13); }
+/* 自定义模式表达式框与下拉同排。整行必须有布局约束：label 默认是 block、
+   input 又宽 100%，气泡图标会先占掉首行，把输入框挤到第二行 ⇒ 整个字段从
+   38px 涨到 53px、把「回调与频率」网格行撑高 10px。故 label 自身改成横向
+   flex（输入框可伸缩、气泡跟在输入框右侧），文字用 font-size:0 保留给测试定位。 */
+.cron-sched .cron-expr-label { display: flex; flex-direction: row; align-items: center;
+  flex: 1 1 200px; min-width: 0; font-size: 0; }
+.cron-sched .cron-expr-input { flex: 1 1 auto; width: auto; min-width: 0; font-size: var(--fs-13); }
 /* 原生时间控件在深色主题下需显式声明配色，否则弹出的时间面板是白底黑字。 */
 .cron-sched input[type='time'] { width: 100px; color-scheme: dark; }
 </style>
