@@ -918,7 +918,13 @@ th.sortable.on { color: var(--c-primary); }
   display: flex; flex-direction: column;
   overflow: hidden;
 }
-.card.flush > .t-scroll { flex: 1 1 auto; min-height: 0; overflow: auto; }
+/* ⭐ 必须显式解除全局限高：main.css 的 `.content .t-scroll { max-height:
+   max(240px, calc(100vh - 300px)) }` 是按「整页滚动」设计的，这里卡片已经被
+   .drop-zone 定死高度、由 flex 分配剩余空间 ⇒ 两套限高叠加会把表格截在
+   更矮的那一个上。实际后果是表格与卡片底之间恒定空出 86px 死区
+   （(100vh-120) - 表头 42 - (100vh-300) - 分页条 52），分页条悬在半空、
+   下方一片空白，看起来就是「底部条太高」。限高只留 flex 这一套。 */
+.card.flush > .t-scroll { flex: 1 1 auto; min-height: 0; max-height: none; overflow: auto; }
 /* 页签栏 + 功能按钮完全固定：滚动时零位移，消除「先往上顶一下再吸住」的偏移感。
    ⭐关键：sticky 的 top 阈值必须等于元素**未滚动时的视口顶边位置**。原先顶边在
    58px + .content 的 padding-top(22px) = 80px，却吸附到 58px ⇒ 滚动瞬间先跟内容
