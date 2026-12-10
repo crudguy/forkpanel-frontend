@@ -253,8 +253,8 @@ const EXEC_NOTE = '进入容器执行命令（docker exec）需要 system.manage
       <div class="t-scroll" v-if="total">
         <table class="fixed" v-table-nav>
           <colgroup>
-            <!-- 镜像为唯一弹性列（width:auto）吸收余量；操作列 470px 按六个带文字按钮
-                 实测（启动/停止/重启/编辑/日志/删除，各含 13px 图标）；
+            <!-- 镜像为唯一弹性列（width:auto）吸收余量；操作列 540px 按七个带文字按钮
+                 实测（启动/停止/重启/编辑/日志/终端/删除，各含 13px 图标）；
                  备注列固定 170px，ellipsis + title 兜长文。ID 列次要，窄屏隐藏。 -->
             <col class="w-name" /><col class="w-cremark" /><col class="w-img" /><col class="w-state" /><col class="w-ports" /><col class="w-id" /><col class="w-acts" />
           </colgroup>
@@ -338,7 +338,7 @@ const EXEC_NOTE = '进入容器执行命令（docker exec）需要 system.manage
     <EmptyState v-else-if="!loading" title="没有容器"
       hint="该 Docker 守护进程上没有任何容器（含已停止）。" />
 
-    <ConfirmDialog :open="!!delTarget" danger title="删除容器"
+    <ConfirmDialog :open="!!delTarget" danger boxed-detail title="删除容器"
       :detail="delDetail" confirm-word="删除" @confirm="doRemove" @cancel="onDelCancel">
       <label v-if="delTarget && (delTarget.state === 'running' || delTarget.state === 'paused')" class="force-row">
         <input type="checkbox" v-model="delForce" />
@@ -370,7 +370,7 @@ col.w-img { width: auto; }
 col.w-state { width: 18%; }
 col.w-ports { width: 9%; }
 col.w-id { width: 112px; }
-col.w-acts { width: 470px; }
+col.w-acts { width: 540px; } /* 实际由下方媒体查询覆盖；此值与超宽屏文字档保持一致 */
 td.remark-cell { padding: var(--row-py) 10px; }
 .ellipsis { max-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* 状态单元格：徽章 + 原始串一行，原始串吃满剩余宽度并 ellipsis。
@@ -388,17 +388,19 @@ td.state-cell > .badge { flex: 0 0 auto; }
   col.w-state { width: 12%; }
 }
 /* ── 操作列默认只留图标 ──────────────────────────────────────────────
-   六个**带文字**的按钮要 470px，而这张表有 7 列。实测（真机 getBoundingClientRect）：
+   七个**带文字**的按钮要 540px，而这张表有 7 列。实测（真机 getBoundingClientRect）：
    表格宽 = 视口 − 280，弹性列（镜像）只剩  0.53 × 表格宽 − 640：
      1440 视口 → 镜像 0px（名称列同时掉到 107px）
      1280 视口 → 镜像 0px
      1600 视口 → 镜像 60px（`hello-world:latest` 要 148px，只显示出 `he...`）
    即镜像名在 1767 以下视口全部读不全 —— 文字态在常见分辨率下没有可用空间。
-   故默认图标化（按钮 67→29、列宽 470→230），镜像列回到 1600:230 / 1440:239 / 1280:130。
+   故默认图标化（按钮 67→29、列宽 540→270），镜像列回到 1600:230 / 1440:239 / 1280:130。
    ⚠ 可访问名称靠 aria-label（模板里恒给）：按钮 title 是「可操作时为空」的条件
      表达式，图标化后只靠 title 会出现无名按钮。
    ⚠ 超宽屏（≥1767）才恢复文字，那里镜像列还有 ≥148px。 */
-col.w-acts { width: 262px; }
+/* 7 个 29px 图标按钮 + 6×6 间距 + 左右内边距 = 265px（真机 scrollWidth），
+   262px 会留 3px 溢出；取 270px 给足余量。 */
+col.w-acts { width: 270px; }
 .acts .btn-label { display: none; }
 .acts .btn-sm { padding: 4px 7px; }
 /* 图标化后按钮之间没有任何间距（实测相邻按钮 gap 全为 0）：模板里按钮间的换行空白
@@ -406,7 +408,10 @@ col.w-acts { width: 262px; }
    靠相邻兄弟选择器补 6px，不加在 td 上（td 改 flex 会脱离表格布局）。 */
 .acts .btn-sm + .btn-sm { margin-left: 6px; }
 @media (min-width: 1767px) {
-  col.w-acts { width: 500px; }
+  /* 7 个带文字按钮（启动/停止/重启/编辑/日志/终端/删除）实测需要 531px：
+     7×67 + 6×6 间距 + 单元格左右内边距 26。此前按 6 个按钮留的 500px 把「删除」
+     裁掉 18px（真机 getBoundingClientRect：按钮 right=1927 > 单元格 right=1909）。 */
+  col.w-acts { width: 540px; }
   .acts .btn-label { display: inline; }
   .acts .btn-sm { padding: 4px 10px; }
 }
@@ -417,9 +422,9 @@ col.w-acts { width: 262px; }
    整列连表头都看不见）。800 视口同样为 0。
    这里不隐藏任何一列（备注是用户数据、ID 是对 docker 命令的唯一线索），
    而是把四个定宽/百分比列各让一点：备注 170→140、状态 13→12%、
-   端口 11→10%、ID 9→7%，操作列 230→216（按钮内容 174 + 5×6 间距 +
-   2×8 内边距 = 210，留 6px 余量）。合计让出 ~66px，1024 下镜像回到 ~66px。
-   ⚠ 按钮内容宽度是实测值（6 个 29px 图标按钮），改按钮尺寸时要同步改这里。 */
+   端口 11→10%、ID 9→7%，操作列 270→250（7 个 29px 图标按钮 + 6×4 间距 +
+   2×8 内边距 = 243，留 7px 余量）。合计让出 ~66px，1024 下镜像回到 ~66px。
+   ⚠ 按钮内容宽度是实测值（7 个 29px 图标按钮），改按钮尺寸时要同步改这里。 */
 @media (max-width: 1140px) {
   col.w-cremark { width: 140px; }
   col.w-state { width: 12%; }

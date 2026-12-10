@@ -17,6 +17,13 @@ const props = defineProps<{
   confirmWord?: string
   danger?: boolean
   /**
+   * 把「说明正文 + 扩展内容」框进同一个边框里。
+   * 默认保持全站既有版式（正文无框、扩展内容单独有框）；像「删除容器」这种
+   * 正文里含风险后果、下方还有强制删除勾选框的场景，两个块必须视觉上属于同一组，
+   * 否则用户看到的是「边框只框住了勾选项，没框住说明」。
+   */
+  boxedDetail?: boolean
+  /**
    * 二级浮层（`.mask.level-2`，z-index 60）：**当确认框叠在另一个已打开的弹窗之上时必传**。
    *
    * 默认的 `.mask` 是 z-index 50，与一级弹窗同级——同时存在时谁在上面完全取决于
@@ -74,10 +81,12 @@ const { close } = useModal(() => props.open, box, cancel)
           <Icon name="close" :size="16" />
         </button>
       </div>
-      <p v-if="detail" class="modal-lead">{{ detail }}</p>
-
-      <!-- 可选自定义内容（如强制删除开关）；全项目复用，不传则无影响 -->
-      <div v-if="$slots.default" class="modal-extra"><slot /></div>
+      <!-- 说明正文 + 可选扩展内容。默认整组不参与布局（display:contents），
+           boxedDetail 时整组套同一个边框；不复制两套模板，避免公共弹窗体积白涨。 -->
+      <div v-if="detail || $slots.default" class="modal-detail-group" :class="{ boxed: boxedDetail }">
+        <p v-if="detail" class="modal-lead">{{ detail }}</p>
+        <div v-if="$slots.default" class="modal-extra" :class="{ 'in-box': boxedDetail }"><slot /></div>
+      </div>
 
       <label v-if="confirmWord">
         <span>请输入 <code>{{ confirmWord }}</code> 以确认</span>
@@ -102,6 +111,11 @@ const { close } = useModal(() => props.open, box, cancel)
    此处只留本组件独有的「确认词输入框」排布。 */
 label { display: flex; flex-direction: column; gap: 6px; font-size: var(--fs-13); }
 
+/* 默认不新增布局盒子：让正文与扩展内容仍像直接子元素一样参与 .modal 的 flex 列。 */
+.modal-detail-group { display: contents; }
+.modal-detail-group.boxed { display: block; padding: 10px 12px; margin: 8px 0 4px; border: 1px solid var(--c-border); border-radius: var(--radius-sm); font-size: var(--fs-13); color: var(--c-text); }
+.modal-detail-group.boxed .modal-lead { margin: 0; white-space: pre-line; color: var(--c-text-dim); }
+.modal-detail-group.boxed .modal-extra.in-box { padding: 0; margin: 10px 0 0; border: 0; border-radius: 0; }
 .modal-extra { display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; margin: 8px 0 4px; border: 1px solid var(--c-border); border-radius: var(--radius-sm); font-size: var(--fs-13); color: var(--c-text); line-height: 1.5; }
 .modal-extra :deep(input[type="checkbox"]) { margin-top: 2px; width: 15px; height: 15px; accent-color: var(--c-primary); }
 </style>
