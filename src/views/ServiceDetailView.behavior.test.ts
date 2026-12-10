@@ -87,10 +87,10 @@ describe('失败 (failed)', () => {
 })
 
 describe('过渡态不误触', () => {
-  it('activating：三者统一禁用', async () => {
+  it('activating：启动/重启禁用，停止可用（可中断长启动）', async () => {
     const v = await mountWithState('activating')
     expect(btn(v.host, '启动').disabled).toBe(true)
-    expect(btn(v.host, '停止').disabled).toBe(true)
+    expect(btn(v.host, '停止').disabled).toBe(false)
     expect(btn(v.host, '重启').disabled).toBe(true)
   })
   it('deactivating：三者统一禁用', async () => {

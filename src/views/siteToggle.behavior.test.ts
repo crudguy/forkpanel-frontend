@@ -106,4 +106,42 @@ describe('站点行级停止/启动', () => {
     expect(toggleBtn().disabled).toBe(true)
     expect(toggleBtn().title).toContain('需 Web 服务器')
   })
+
+  it('启动请求在途时同一行按钮切换为「停止」，点击会再发 PATCH enabled=false 中断', async () => {
+    let current = makeSite(false)
+    let patchCalls = 0
+    let releaseStart!: () => void
+    const startGate = new Promise<void>((r) => { releaseStart = r })
+    m = await mountView({
+      component: SitesView,
+      perms: ['site.manage', 'webserver.manage', 'system.view'],
+      caps: capsAllOk(),
+      routes: {
+        [API.sites.list()]: () => [current],
+        [API.certs.list()]: [],
+        [API.certs.renewSweep()]: { last_at: 0, last_queued: 0, next_at: 0 },
+        [API.sites.root()]: { site_root: '/www' },
+        [API.sites.patch(7)]: async (ctx: { body: unknown }) => {
+          patchCalls++
+          if (patchCalls === 1) await startGate
+          const body = ctx.body as { enabled: boolean }
+          current = { ...current, enabled: body.enabled, deployed: body.enabled }
+          return current
+        },
+      },
+    })
+    expect(toggleBtn().textContent).toContain('启动')
+    toggleBtn().click()
+    await m.flush()
+    // 启动还没返回：按钮已切换成「停止」且可点，提示可中断
+    expect(toggleBtn().textContent).toContain('停止')
+    expect(toggleBtn().disabled).toBe(false)
+    expect(toggleBtn().title).toContain('中断')
+    toggleBtn().click()
+    await m.flush()
+    expect(m.fake.count(API.sites.patch(7), 'PATCH')).toBe(2)
+    expect(m.fake.lastBody(API.sites.patch(7), 'PATCH')).toEqual({ enabled: false })
+    releaseStart()
+    await m.flush()
+  })
 })

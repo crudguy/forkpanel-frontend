@@ -89,9 +89,10 @@ describe('应用启停/重启按钮状态', () => {
     expect(row('c-failed').querySelector('.badge')?.textContent?.trim()).toBe('失败')
   })
 
-  it('切换中锁全部动作；探测失败不猜状态、不锁死用户', async () => {
+  it('启动中（activating）可点停止中断；探测失败不猜状态、不锁死用户', async () => {
     await mountApps()
-    expect(actions('d-activating').map((b) => b.disabled)).toEqual([true, true, true])
+    expect(actions('d-activating').map((b) => b.disabled)).toEqual([true, false, true])
+    expect(actions('d-activating')[1].title).toContain('中断启动')
     expect(actions('e-unknown').map((b) => b.disabled)).toEqual([false, false, false])
     expect(actions('f-null').map((b) => b.disabled)).toEqual([false, false, false])
     expect(row('e-unknown').querySelector('.badge')?.textContent?.trim()).toBe('状态未知')
@@ -104,5 +105,37 @@ describe('应用启停/重启按钮状态', () => {
     await mm.flush()
     expect(mm.fake.count(API.apps.act(2), 'POST')).toBe(1)
     expect(mm.fake.lastBody(API.apps.act(2), 'POST')).toEqual({ act: 'start' })
+  })
+
+  it('启动请求在途时停止可用，点击会再发 act=stop 中断', async () => {
+    let releaseStart!: () => void
+    const startGate = new Promise<void>((r) => { releaseStart = r })
+    let actCalls = 0
+    const mm = await mountView({
+      component: AppsView,
+      perms: ['service.view', 'service.manage', 'system.view'],
+      routes: {
+        [API.apps.list()]: [makeApp(2, 'b-inactive', 'inactive')],
+        [API.apps.catalog()]: { runtimes: [] },
+        [API.system.users()]: [],
+        [API.apps.act(2)]: async () => {
+          actCalls++
+          if (actCalls === 1) await startGate
+          return {}
+        },
+      },
+    })
+    m = mm
+    expect(actions('b-inactive').map((b) => b.disabled)).toEqual([false, true, true])
+    actions('b-inactive')[0].click()
+    await mm.flush()
+    expect(actions('b-inactive').map((b) => b.disabled)).toEqual([true, false, true])
+    expect(actions('b-inactive')[1].title).toContain('中断')
+    actions('b-inactive')[1].click()
+    await mm.flush()
+    expect(mm.fake.count(API.apps.act(2), 'POST')).toBe(2)
+    expect(mm.fake.lastBody(API.apps.act(2), 'POST')).toEqual({ act: 'stop' })
+    releaseStart()
+    await mm.flush()
   })
 })

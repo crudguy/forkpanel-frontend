@@ -70,23 +70,27 @@ watch(() => props.active, (v) => { if (v) void load() }, { immediate: true })
 // 容器 5s 一轮（状态会因外部 docker CLI 操作变化）；切走即停。
 usePolling({ fn: () => load(true), ms: 5000, enabled: () => props.active })
 
-// ── 行级 busy（只禁用正在操作的那一行，不误伤其它行）──
-const acting = ref<Set<string>>(new Set())
-function isActing(id: string) { return acting.value.has(id) }
-function setActing(id: string, on: boolean) {
-  const s = new Set(acting.value)
-  if (on) s.add(id); else s.delete(id)
-  acting.value = s
+// ── 行级 busy（只锁正在操作的那一行，不误伤其它行）──
+// 记录「哪个容器正在执行哪个动作」而不仅是 id：启动/重启在途时同一行仍允许
+// 下发停止来中断，所以不能用一个布尔把整行包死；并存的动作也不能互相清状态。
+type ContainerOp = 'start' | 'stop' | 'restart' | 'remove'
+const acting = ref<{ id: string; op: ContainerOp }[]>([])
+function isActing(id: string) { return acting.value.some((x) => x.id === id) }
+function hasOp(id: string, op: ContainerOp) { return acting.value.some((x) => x.id === id && x.op === op) }
+function beginAct(id: string, op: ContainerOp) { acting.value = [...acting.value, { id, op }] }
+function endAct(id: string, op: ContainerOp) {
+  const i = acting.value.findIndex((x) => x.id === id && x.op === op)
+  if (i >= 0) acting.value = acting.value.filter((_, j) => j !== i)
 }
 
 async function act(c: Container, op: 'start' | 'stop' | 'restart') {
   const labels = { start: '启动', stop: '停止', restart: '重启' } as const
-  setActing(c.id, true)
+  beginAct(c.id, op)
   try {
     await api.post(API.containers[op](c.id), {})
     toast(`已${labels[op]}容器 ${c.name}`)
   } catch (e) { toastError(e) }
-  finally { setActing(c.id, false); await load() }
+  finally { endAct(c.id, op); await load() }
 }
 
 // ── 删除 ──
@@ -97,12 +101,12 @@ async function doRemove() {
   const c = delTarget.value
   if (!c) return
   const force = delForce.value
-  setActing(c.id, true)
+  beginAct(c.id, 'remove')
   try {
     await api.del(API.containers.remove(c.id, force))
     toast(`已删除容器 ${c.name}`)
   } catch (e) { toastError(e) }
-  finally { setActing(c.id, false); delForce.value = false; delTarget.value = null; await load() }
+  finally { endAct(c.id, 'remove'); delForce.value = false; delTarget.value = null; await load() }
 }
 function onDelCancel() { delForce.value = false; delTarget.value = null }
 
@@ -165,8 +169,23 @@ function onEditCancel() { editTarget.value = null }
 /** 生命周期按钮可用性（边界处理）：按归一化状态精确判定，避免对 paused/restarting/dead
  *  发出后端会拒绝的动作（如 paused 需 docker unpause、restarting 为瞬态）。 */
 function startable(c: Container) { return c.state === 'created' || c.state === 'exited' }
-function stoppable(c: Container) { return c.state === 'running' }
+/** `restarting` 也允许停止：它正是 Docker 正在重启的瞬态，停是中断它的手段。 */
+function stoppable(c: Container) { return c.state === 'running' || c.state === 'restarting' }
 function restartable(c: Container) { return c.state === 'running' }
+/** 停止按钮的禁用判定：启动/重启在途时放行停止（长启动可手动中断），
+ *  停止本身在途或删除在途时锁住；其余按 Docker 状态判断。 */
+function stopDisabled(c: Container) {
+  if (!props.canManage) return true
+  if (hasOp(c.id, 'stop') || hasOp(c.id, 'remove')) return true
+  if (hasOp(c.id, 'start') || hasOp(c.id, 'restart')) return false
+  return !stoppable(c)
+}
+function stopTitle(c: Container) {
+  if (hasOp(c.id, 'stop')) return '正在停止，请稍候'
+  if (hasOp(c.id, 'start') || hasOp(c.id, 'restart')) return '中断当前启动/重启'
+  if (c.state === 'restarting') return '中断当前重启'
+  return stoppable(c) ? '' : '未在运行'
+}
 function removable(c: Container) {
   // restarting 为瞬态跳过；running/paused 需 force（确认框提供显式 opt-in），其余状态均可删
   return c.state !== 'restarting'
@@ -295,9 +314,9 @@ const EXEC_NOTE = '进入容器执行命令（docker exec）需要 system.manage
                   :title="startable(c) ? '' : '当前状态不可启动'" @click="act(c, 'start')">
                   <Icon name="play" :size="13" /><span class="btn-label">启动</span>
                 </button>
-                <button class="btn-ghost btn-sm" aria-label="停止" :disabled="!canManage || isActing(c.id) || !stoppable(c)"
-                  :title="stoppable(c) ? '' : '未在运行'" @click="act(c, 'stop')">
-                  <Icon name="stop" :size="13" /><span class="btn-label">停止</span>
+                <button class="btn-ghost btn-sm" aria-label="停止" :disabled="stopDisabled(c)"
+                  :title="stopTitle(c)" @click="act(c, 'stop')">
+                  <Icon name="stop" :size="13" /><span class="btn-label">{{ hasOp(c.id, 'stop') ? '停止中…' : '停止' }}</span>
                 </button>
                 <button class="btn-ghost btn-sm" aria-label="重启" :disabled="!canManage || isActing(c.id) || !restartable(c)"
                   :title="restartable(c) ? '' : '仅运行中可重启'" @click="act(c, 'restart')">

@@ -6,21 +6,25 @@
  * 加状态或改规则时极易漏改一处。抽到一处后，组件渲染、负向单测都从它取数，
  * 且能直接单测锁死「状态 ↔ 按钮可用性」的矩阵（见 serviceActionState.test.ts）。
  *
- * 判定依据 =「用户可见状态」（与 serviceStateLabel 同口径的 systemd 状态字符串）：
- *  - active                  运行中     → 启动已无意义（已处于目标态），禁用；停止/重启可用
- *  - inactive                已停止     → 停止无可停，禁用；启动/重启可用
- *  - failed                  失败       → 视为未运行（没有可停的进程），启动/重启可用、停止禁用
- *  - activating/deactivating 过渡态     → 状态正在变化，起停都不适用，统一禁用，避免对正在
- *                                        切换的服务重复起停
- *  - 叠加规则：无管理权限 / 正在执行(busy) 一律禁用；sshd/ssh 永不许停止（防失联，双保险）。
+ * 判定依据 =「用户可见状态」（与 serviceStateLabel 同口径的 systemd 状态字符串），
+ * 叠加「当前正在进行中的操作」：
+ *  - active                  运行中     → 启动无意义禁用；停止/重启可用
+ *  - inactive / failed       已停止     → 停止无可停禁用；启动/重启可用
+ *  - activating              启动中     → 停止**可用**（长启动可手动中断），启动/重启禁用
+ *  - deactivating            停止中     → 停止已在执行，三者都禁用
+ *  - 启动 / 重启请求在途                 → 停止**可用**（手动中断），启动/重启禁用
+ *  - 停止请求在途                       → 停止禁用（已在停），启动/重启禁用
+ *  - 叠加规则：无管理权限一律禁用；sshd/ssh 永不许停止（防失联，双保险）。
  */
+export type ServiceActionKind = 'start' | 'stop' | 'restart' | 'enable' | null
+
 export interface ServiceActionFlags {
   name: string
   state: string
   managed: boolean
   canManage: boolean
-  /** 是否有某个启停操作正在进行中（与 action 一一对应，整组按钮统一锁住） */
-  busy: boolean
+  /** 当前正在进行中的操作；null 表示空闲（enable 等非启停操作也占位） */
+  busyAction: ServiceActionKind
 }
 
 export interface ServiceActionDisabled {
@@ -33,20 +37,20 @@ export interface ServiceActionDisabled {
 
 export function serviceActionDisabled(f: ServiceActionFlags): ServiceActionDisabled {
   const running = f.state === 'active'
-  const stopped = f.state === 'inactive' || f.state === 'failed'
-  const transitioning = f.state === 'activating' || f.state === 'deactivating'
+  const activating = f.state === 'activating'
+  const deactivating = f.state === 'deactivating'
+  const transitioning = activating || deactivating
+  const busy = f.busyAction !== null
+  // 启动 / 重启在途时停止是可用的：这正是「长耗时启动允许用户中断」的入口。
+  const interruptible = f.busyAction === 'start' || f.busyAction === 'restart'
   // sshd/ssh 永不许停止：防失联。后端也会拒绝，此处是前端双保险。
   const ssh = f.name === 'sshd' || f.name === 'ssh'
 
-  // 启动：仅当服务「已停止/失败」时可用；运行中或过渡态都属「已处于目标态」或
-  // 「正在切换」，无需也不能再启动。
-  const start = !f.canManage || f.busy || running || transitioning
-  // 停止：仅当服务「运行中」且非 sshd 时可用；已停止/失败没有可停的进程，
-  // 过渡态也不可停，避免对正在停止的服务重复下发 stop。
-  const stop = !f.canManage || f.busy || !running || transitioning || ssh
-  // 重启：运行中与已停止都允许（systemctl restart 对 dead 服务等价于启动）；
-  // 仅过渡态禁用，避免对正在切换的服务叠加重启。
-  const restart = !f.canManage || f.busy || transitioning
+  const start = !f.canManage || busy || running || transitioning
+  const stop = !f.canManage || ssh || deactivating
+    || (busy && !interruptible)
+    || (!running && !activating && !interruptible)
+  const restart = !f.canManage || busy || transitioning
 
   return { start, stop, restart, ssh }
 }

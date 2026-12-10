@@ -87,7 +87,24 @@ function toggleDrill(name: string) {
 // ── 生命周期动作（写，container.manage）──
 // 危险度分级：up/stop/restart 可逆、日常，点了就执行；
 // down 会**整项目停服**，需在确认框里手输项目名。
-const composeBusy = ref(false)
+//
+// 在途动作记录到列表而不是布尔：up/restart 可能很久，期间必须允许同一项目再点
+// 「停止」把它中断；单值 busy 会被第二个动作覆盖，先完成的那次还会清掉后一次的忙态。
+type ComposeOp = ComposeActionKey | 'down'
+const composePending = ref<ComposeOp[]>([])
+const composeBusy = computed(() => composePending.value.length > 0)
+function hasComposeOp(op: ComposeOp) { return composePending.value.includes(op) }
+function beginComposeOp(op: ComposeOp) { composePending.value = [...composePending.value, op] }
+function endComposeOp(op: ComposeOp) {
+  const i = composePending.value.indexOf(op)
+  if (i >= 0) composePending.value = composePending.value.filter((_, j) => j !== i)
+}
+/** 动作按钮禁用：up/restart 在途时放行停止；停止/down 在途时全锁。 */
+function composeActDisabled(op: ComposeActionKey): boolean {
+  if (!composeBusy.value) return false
+  if (hasComposeOp(op)) return true
+  return !(op === 'stop' && (hasComposeOp('up') || hasComposeOp('restart')))
+}
 const composeDownOpen = ref(false)
 const composeDownTarget = ref<string | null>(null)
 /** down 弹窗里展示的服务数，让用户在停之前看清影响范围 */
@@ -163,8 +180,15 @@ watch(() => props.active, (v) => { if (v) void load() }, { immediate: true })
 
 async function runComposeAct(action: ComposeActionKey) {
   const project = drillProject.value
-  if (!project || composeBusy.value) return
-  composeBusy.value = true
+  if (!project) return
+  if (composeBusy.value) {
+    // 唯一允许的并发：up/restart 还没结束时点停止，用于中断长启动。
+    const canInterrupt = action === 'stop'
+      && !hasComposeOp('stop') && !hasComposeOp('down')
+      && (hasComposeOp('up') || hasComposeOp('restart'))
+    if (!canInterrupt) return
+  }
+  beginComposeOp(action)
   try {
     // up 需要工作目录：compose 靠它找配置文件（后端会强制校验）
     const body: Record<string, unknown> = { action }
@@ -182,7 +206,7 @@ async function runComposeAct(action: ComposeActionKey) {
   } catch (e) {
     error.value = errorText(e)
   } finally {
-    composeBusy.value = false
+    endComposeOp(action)
   }
 }
 
@@ -207,8 +231,8 @@ function askComposeDown() {
 
 async function doComposeDown() {
   const project = composeDownTarget.value
-  if (!project) return
-  composeBusy.value = true
+  if (!project || composeBusy.value) return
+  beginComposeOp('down')
   try {
     // confirm_token 由 ConfirmDialog 的 confirm-word 校验（必须是项目名本身）
     await api.post(API.containers.composeAct(project), { action: 'down', confirm_token: project })
@@ -219,7 +243,7 @@ async function doComposeDown() {
   } catch (e) {
     error.value = errorText(e)
   } finally {
-    composeBusy.value = false
+    endComposeOp('down')
     composeDownTarget.value = null
   }
 }
@@ -389,7 +413,7 @@ const {
           <!-- 动作按危险度分级：up/stop/restart 可逆、日常；down 整项目停服，需手输项目名 -->
           <template v-if="canManage">
             <button v-for="a in COMPOSE_ACTIONS" :key="a.key" class="btn-ghost btn-sm"
-              :disabled="composeBusy" @click="runComposeAct(a.key)">
+              :disabled="composeActDisabled(a.key)" @click="runComposeAct(a.key)">
               {{ a.label }}
             </button>
             <button class="btn-ghost btn-sm danger" :disabled="composeBusy" @click="askComposeDown">

@@ -102,7 +102,19 @@ async function loadSystemUsers() {
     // 拉取失败（权限不足 / 后端未接入）不阻断表单：用户仍可手填任意已存在账号
   }
 }
-const busyId = ref<number | null>(null)
+type AppAction = 'start' | 'stop' | 'restart'
+type AppOp = AppAction | 'enable' | 'remove'
+/** 在途操作（按行记录、可并存）：启动/重启在途时允许同一行再下发停止以中断。
+ *  单值 busyId 会被并存的第二个操作覆盖，先完成的那次还会把后一次的在途状态清掉。 */
+const pending = ref<{ id: number; op: AppOp }[]>([])
+function rowBusy(id: number) { return pending.value.some((p) => p.id === id) }
+function hasOp(id: number, op: AppOp) { return pending.value.some((p) => p.id === id && p.op === op) }
+function beginOp(id: number, op: AppOp) { pending.value = [...pending.value, { id, op }] }
+function endOp(id: number, op: AppOp) {
+  const i = pending.value.findIndex((p) => p.id === id && p.op === op)
+  if (i >= 0) pending.value = pending.value.filter((_, j) => j !== i)
+}
+const anyBusy = computed(() => pending.value.length > 0)
 const canManage = computed(() => auth.can('service.manage'))
 const webSupported = computed(() => auth.supported(CAP.WEBSERVER_MANAGE))
 
@@ -135,8 +147,8 @@ async function loadCatalog() {
   } catch { pkgDetectable.value = false }
 }
 
-async function act(a: AppInfo, action: 'start' | 'stop' | 'restart') {
-  busyId.value = a.id
+async function act(a: AppInfo, action: AppAction) {
+  beginOp(a.id, action)
   try {
     await api.post(API.apps.act(a.id), { act: action })
     await load(true)
@@ -144,12 +156,12 @@ async function act(a: AppInfo, action: 'start' | 'stop' | 'restart') {
   } catch (e) {
     toastError(e)
   } finally {
-    busyId.value = null
+    endOp(a.id, action)
   }
 }
 
 async function toggleEnabled(a: AppInfo, val: boolean) {
-  busyId.value = a.id
+  beginOp(a.id, 'enable')
   try {
     await api.patch(API.apps.patch(a.id), { enabled: val })
     await load(true)
@@ -158,7 +170,7 @@ async function toggleEnabled(a: AppInfo, val: boolean) {
     toastError(e)
     await load(true) // 失败时回滚开关的真实状态，不靠前端猜
   } finally {
-    busyId.value = null
+    endOp(a.id, 'enable')
   }
 }
 
@@ -169,7 +181,7 @@ async function doRemove() {
   const a = pendingRemove.value
   pendingRemove.value = null
   if (!a) return
-  busyId.value = a.id
+  beginOp(a.id, 'remove')
   try {
     await api.del(API.apps.remove(a.id))
     await load()
@@ -177,7 +189,7 @@ async function doRemove() {
   } catch (e) {
     toastError(e)
   } finally {
-    busyId.value = null
+    endOp(a.id, 'remove')
   }
 }
 
@@ -198,21 +210,33 @@ function stateBadge(s: string | null): { cls: string; text: string } {
   return { cls: 'dim', text: '已停止' }
 }
 
-type AppAction = 'start' | 'stop' | 'restart'
 const TRANSITION_STATES = new Set(['activating', 'deactivating', 'reloading'])
 const STOPPED_STATES = new Set(['inactive', 'failed'])
 const ACTION_LABEL: Record<AppAction, string> = { start: '启动', stop: '停止', restart: '重启' }
 
 /**
  * 动作按钮的真实状态控制：托管开关只是「单元在不在」，运行态才是「能不能这么点」。
- * - 运行中 / 正在切换：三个动作全锁，避免和 systemd 正在进行的切换打架；
+ * - 启动 / 重启在途：停止可用（长启动可手动中断），其余动作锁住；
+ * - 停止在途：三者全锁，避免重复下发停止；
  * - 已停止 / 失败：锁停止与重启（重启在 UI 语义上要求当前在跑），保留启动作为恢复入口；
+ * - activating（启动中）：停止可用（可中断），启动/重启锁住；deactivating/reloading 全锁；
  * - 探测失败（null / unknown）：不猜状态，不锁死用户，仍允许操作并交由后端给出真实错误。
  */
 function actionDisabled(a: AppInfo, action: AppAction): boolean {
-  if (!canManage.value || !a.enabled || busyId.value === a.id) return true
+  if (!canManage.value || !a.enabled) return true
+  if (hasOp(a.id, action)) return true
+  const ops = pending.value.filter((p) => p.id === a.id).map((p) => p.op)
+  const interruptible = ops.includes('start') || ops.includes('restart')
+  if (action === 'stop') {
+    if (interruptible) return false
+    if (ops.length) return true
+  } else if (ops.length) {
+    return true
+  }
   const s = a.state
-  if (s && TRANSITION_STATES.has(s)) return true
+  if (s && TRANSITION_STATES.has(s)) {
+    return action === 'stop' ? s !== 'activating' : true
+  }
   // 运行中：只有「启动」无意义要锁；停止 / 重启是用户要用的操作。
   if (s === 'active') return action === 'start'
   if (s && STOPPED_STATES.has(s)) return action === 'start' ? false : true
@@ -222,7 +246,11 @@ function actionDisabled(a: AppInfo, action: AppAction): boolean {
 function actionTitle(a: AppInfo, action: AppAction): string {
   if (!canManage.value) return '无 service.manage 权限'
   if (!a.enabled) return '先启用托管才能' + ACTION_LABEL[action]
-  if (busyId.value === a.id) return '正在执行，请稍候'
+  if (hasOp(a.id, action)) return `正在${ACTION_LABEL[action]}，请稍候`
+  if (action === 'stop' && (hasOp(a.id, 'start') || hasOp(a.id, 'restart')))
+    return '停止应用（中断当前启动/重启）'
+  if (rowBusy(a.id)) return '正在执行，请稍候'
+  if (a.state === 'activating' && action === 'stop') return '停止应用（中断启动）'
   if (!actionDisabled(a, action)) return ACTION_LABEL[action]
   const s = a.state
   if (s && TRANSITION_STATES.has(s)) return `状态为 ${s}，切换完成后再操作`
@@ -257,8 +285,8 @@ onMounted(() => { void load(); void loadCatalog(); void loadSystemUsers() })
           aria-label="搜索应用" />
         <button v-if="q" class="btn-ghost btn-sm" type="button" title="清空搜索" @click="q = ''">清空</button>
         <HelpBtn title="应用说明" aria-label="应用说明" :expanded="helpOpen" @click="helpOpen = true" />
-        <RefreshBtn :disabled="loading || busyId !== null" @click="load()" />
-        <button class="btn-primary" :disabled="(!canManage || !webSupported) || busyId !== null"
+        <RefreshBtn :disabled="loading || anyBusy" @click="load()" />
+        <button class="btn-primary" :disabled="(!canManage || !webSupported) || anyBusy"
           :title="canManage ? (webSupported ? '' : '需要 webserver 能力才能建反代站点') : '无 service.manage 权限'"
           @click="openCreate">
           <Icon name="plus" :size="14" /> 新建应用
@@ -297,7 +325,7 @@ onMounted(() => { void load(); void loadCatalog(); void loadSystemUsers() })
             <td class="mono ellipsis dim" :title="a.unit">{{ a.unit }}</td>
             <td>
               <label class="switch" :title="a.enabled ? '点击停止托管（撤站点 + 删单元）' : '点击托管（装单元 + 建站点）'">
-                <input type="checkbox" :checked="a.enabled" :disabled="!canManage || busyId === a.id"
+                <input type="checkbox" :checked="a.enabled" :disabled="!canManage || rowBusy(a.id)"
                   @change="toggleEnabled(a, ($event.target as HTMLInputElement).checked)" />
                 <i />
               </label>
@@ -309,11 +337,11 @@ onMounted(() => { void load(); void loadCatalog(); void loadSystemUsers() })
                 :title="actionTitle(a, 'stop')" @click="act(a, 'stop')"><Icon name="stop" :size="13" /></button>
               <button class="btn-ghost btn-sm" :disabled="actionDisabled(a, 'restart')"
                 :title="actionTitle(a, 'restart')" @click="act(a, 'restart')"><Icon name="refresh" :size="13" /></button>
-              <button class="btn-ghost btn-sm" :disabled="!canManage || busyId === a.id"
+              <button class="btn-ghost btn-sm" :disabled="!canManage || rowBusy(a.id)"
                 :title="canManage ? '编辑' : '无 service.manage 权限'" @click="openEdit(a)">
                 <Icon name="edit" :size="13" />
               </button>
-              <button class="btn-ghost btn-sm" :disabled="!canManage || busyId === a.id"
+              <button class="btn-ghost btn-sm" :disabled="!canManage || rowBusy(a.id)"
                 :title="canManage ? '删除' : '无 service.manage 权限'" @click="askRemove(a)">
                 <Icon name="trash" :size="13" />
               </button>
@@ -337,7 +365,7 @@ onMounted(() => { void load(); void loadCatalog(); void loadSystemUsers() })
     <EmptyState v-else title="暂无托管应用"
       hint="点「新建应用」登记一个进程：选运行时、填工作目录与启动命令，面板会装好 systemd 单元并自动建好反代站点">
       <template #cta>
-        <button class="btn-primary" :disabled="(!canManage || !webSupported) || busyId !== null"
+        <button class="btn-primary" :disabled="(!canManage || !webSupported) || anyBusy"
           :title="canManage ? (webSupported ? '' : '需要 webserver 能力才能建反代站点') : '无 service.manage 权限'"
           @click="openCreate">
           <Icon name="plus" :size="13" /> 新建应用

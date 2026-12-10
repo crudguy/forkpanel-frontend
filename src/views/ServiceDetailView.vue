@@ -25,7 +25,7 @@ import { useAuthStore } from '@/stores/auth'
 import { serviceAbout } from '@/composables/serviceAbout'
 import { useServiceLogs } from '@/composables/useServiceLogs'
 import { useServiceConfig } from '@/composables/useServiceConfig'
-import { serviceActionDisabled } from '@/composables/serviceActionState'
+import { serviceActionDisabled, type ServiceActionKind } from '@/composables/serviceActionState'
 import { findPkgByUnit, pkgAboutRows } from '@/composables/pkgUnitLookup'
 import EmptyState from '@/components/EmptyState.vue'
 import Icon from '@/components/Icon.vue'
@@ -52,12 +52,34 @@ const svc = ref<ServiceInfo | null>(null)
 const loading = ref(true)
 const error = ref('')
 const actError = ref('')
-const busy = ref('')            // `${name}:${action}`（启停/改自启/保存配置；整组操作锁）
 const notFound = ref(false)
 
-/** 整组操作锁：任一启停/改自启操作进行中时为真。
- *  用于按钮 `:disabled`——操作在跑时不该再叠一次动作。 */
-const anyOp = computed(() => !!busy.value)
+type ServiceOp = Exclude<ServiceActionKind, null>
+/** 在途操作集合（而不是单值）：启动/重启在途时可以再下发停止以手动中断，
+ *  两个请求并存时后完成的那次不能把另一次仍在途的状态清掉。 */
+const busyOps = ref<Set<ServiceOp>>(new Set())
+function beginOp(op: ServiceOp) {
+  const s = new Set(busyOps.value)
+  s.add(op)
+  busyOps.value = s
+}
+function endOp(op: ServiceOp) {
+  const s = new Set(busyOps.value)
+  s.delete(op)
+  busyOps.value = s
+}
+function isBusy(op: ServiceOp) { return busyOps.value.has(op) }
+
+/** 整组操作锁：任一启停/改自启操作进行中时为真（用于自启开关等非中断入口）。 */
+const anyOp = computed(() => busyOps.value.size > 0)
+/** 交给禁用矩阵的「当前动作」：多个操作并存时以停止优先——
+ *  已经点了停止，就不该再显示/允许启动或重启。 */
+const busyAction = computed<ServiceActionKind>(() =>
+  isBusy('stop') ? 'stop'
+    : isBusy('start') ? 'start'
+      : isBusy('restart') ? 'restart'
+        : isBusy('enable') ? 'enable'
+          : null)
 
 /**
  * 「说明」区的展示模型（判定规则在 composables/serviceAbout.ts，有单测）。
@@ -140,25 +162,29 @@ async function loadSvc() {
  * 修「svcAct 只改 state 留下 stale enabled」——停服务后自启态会跟旧值走；
  * 外部 systemd 改动同理。集中在此作为单一事实源，避免启停/自启各处再写一遍（重复且易漂）。
  */
+let reloadSeq = 0
 async function reloadServiceInfo() {
   if (!svc.value) return
+  const name = svc.value.name
+  // 序号守卫：启动与中断它的停止可能同时在途，后发起的刷新才是最终事实。
+  // 否则先发起的旧响应晚到会把刚刷新的状态覆盖回旧值。
+  const seq = ++reloadSeq
   const [st, show] = await Promise.all([
-    api.get<{ name: string; state: string }>(API.services.status(svc.value.name)),
-    api.get<{ service: ServiceInfo }>(API.services.show(svc.value.name)),
+    api.get<{ name: string; state: string }>(API.services.status(name)),
+    api.get<{ service: ServiceInfo }>(API.services.show(name)),
   ])
-  if (svc.value) {
-    svc.value.state = st.state
-    const s = show.service
-    svc.value.enabled = s.enabled
-    svc.value.managed = s.managed
-    svc.value.description = s.description
-  }
+  if (seq !== reloadSeq || !svc.value || svc.value.name !== name) return
+  svc.value.state = st.state
+  const s = show.service
+  svc.value.enabled = s.enabled
+  svc.value.managed = s.managed
+  svc.value.description = s.description
 }
 
 async function svcAct(action: 'start' | 'stop' | 'restart') {
   if (!svc.value) return
   const name = svc.value.name
-  busy.value = `${name}:${action}`; actError.value = ''
+  beginOp(action); actError.value = ''
   try {
     const url = action === 'start' ? API.services.start(name)
       : action === 'stop' ? API.services.stop(name)
@@ -168,18 +194,18 @@ async function svcAct(action: 'start' | 'stop' | 'restart') {
     // （修 svcAct 只改 state 留下的 stale enabled——停服务后自启态会跟旧值走）。
     await reloadServiceInfo()
   } catch (e) { actError.value = errorText(e) }
-  finally { busy.value = '' }
+  finally { endOp(action) }
 }
 
 async function toggleEnable() {
   if (!svc.value) return
   const name = svc.value.name
-  busy.value = `${name}:enable`; actError.value = ''
+  beginOp('enable'); actError.value = ''
   try {
     await api.put(API.services.setEnabled(name), { enabled: !svc.value.enabled })
     if (svc.value) svc.value.enabled = !svc.value.enabled
   } catch (e) { actError.value = errorText(e) }
-  finally { busy.value = '' }
+  finally { endOp('enable') }
 }
 
 /** 运行态判定（与 serviceStateLabel / serviceActionDisabled 同一套 systemd 口径）。
@@ -197,9 +223,29 @@ const isTransitioning = computed(() =>
 const actionDisabled = computed(() => svc.value
   ? serviceActionDisabled({
     name: svc.value.name, state: svc.value.state, managed: svc.value.managed,
-    canManage: canManage.value, busy: anyOp.value,
+    canManage: canManage.value, busyAction: busyAction.value,
   })
   : { start: true, stop: true, restart: true, ssh: false })
+
+/** 按钮文案：只有真正在途的那个动作显示「…中」，并存的另一个（如启动在途时
+ *  可用的停止）仍显示原动词，用户才看得出它现在可点。 */
+function actLabel(op: 'start' | 'stop' | 'restart', text: string) {
+  return isBusy(op) ? `${text}中…` : text
+}
+
+/** 停止按钮的提示：优先解释「为什么现在不能停」，其次说明可中断。 */
+const stopTitle = computed(() => {
+  if (!canManage.value) return '无 service.manage 权限'
+  if (actionDisabled.value.ssh) return '禁止停止 SSH 服务以防失联'
+  if (isBusy('stop')) return '正在停止，请稍候'
+  if (isBusy('start') || isBusy('restart')) return '中断当前启动/重启'
+  if (svc.value?.state === 'deactivating') return '服务正在停止，请稍候'
+  if (actionDisabled.value.stop) {
+    const s = svc.value?.state
+    return s === 'inactive' || s === 'failed' ? '服务已停止，无需停止' : '正在执行其他操作，请稍候'
+  }
+  return ''
+})
 
 function stateBadge(s: string) {
   return s === 'active' ? 'badge-ok' : s === 'failed' ? 'badge-danger'
@@ -325,18 +371,19 @@ onUnmounted(teardownLogs)
 
           <div class="m-acts">
             <button class="btn-ghost" :disabled="actionDisabled.start"
-              :title="actionDisabled.start && isRunning ? '服务已在运行中'
-                : (actionDisabled.start && isTransitioning ? '服务状态切换中，请稍候' : '')"
+              :title="isBusy('start') ? '正在启动，请稍候'
+                : (actionDisabled.start && isRunning ? '服务已在运行中'
+                : (actionDisabled.start && isTransitioning ? '服务状态切换中，请稍候' : ''))"
               @click="svcAct('start')">
-              {{ anyOp ? '执行中…' : '启动' }}
+              {{ actLabel('start', '启动') }}
             </button>
             <button class="btn-ghost danger" :disabled="actionDisabled.stop"
-              :title="actionDisabled.ssh ? '禁止停止 SSH 服务以防失联'
-                : (actionDisabled.stop && !isRunning ? '服务已停止，无需停止' : '')" @click="askStop">
-              {{ anyOp ? '执行中…' : '停止' }}
+              :title="stopTitle" @click="askStop">
+              {{ actLabel('stop', '停止') }}
             </button>
-            <button class="btn-ghost" :disabled="actionDisabled.restart" @click="svcAct('restart')">
-              {{ anyOp ? '执行中…' : '重启' }}
+            <button class="btn-ghost" :disabled="actionDisabled.restart"
+              :title="isBusy('restart') ? '正在重启，请稍候' : ''" @click="svcAct('restart')">
+              {{ actLabel('restart', '重启') }}
             </button>
             <span class="spacer" />
             <label class="switch-row" :class="{ on: svc.enabled }">

@@ -112,6 +112,23 @@ const error = ref('')
  */
 const rowSsl = ref<InstanceType<typeof SiteSslSection> | null>(null)
 const busy = ref(false)
+// 行级动作在途记录（与弹窗的 busy 分开）：启动/重载可能较久，
+// 启动在途时同一行仍要允许点「停止」中断；单值 busy 会挡住这个入口。
+type SiteRowOp = 'start' | 'stop' | 'reload'
+const rowPending = ref<{ id: number; action: SiteRowOp }[]>([])
+function rowHasOp(id: number, action: SiteRowOp) {
+  return rowPending.value.some((p) => p.id === id && p.action === action)
+}
+function beginRowOp(id: number, action: SiteRowOp) {
+  rowPending.value = [...rowPending.value, { id, action }]
+}
+function endRowOp(id: number, action: SiteRowOp) {
+  const i = rowPending.value.findIndex((p) => p.id === id && p.action === action)
+  if (i >= 0) rowPending.value = rowPending.value.filter((_, j) => j !== i)
+}
+const rowBusy = computed(() => rowPending.value.length > 0)
+/** 行操作或弹窗操作任一在途：除「中断启动」外，其余行内按钮统一锁住。 */
+const anyBusy = computed(() => busy.value || rowBusy.value)
 const loading = ref(false)
 /** 站点托管根目录（后端只读下发）。目录选择器的初始定位——不可硬编码，config 可覆盖。 */
 const siteRoot = ref('')
@@ -233,15 +250,21 @@ async function doDelete() {
 
 // ── 重载（受 webserver 能力门禁）──
 /**
- * 正在重载的站点 id。
- * 行内按钮此前只按能力/权限禁用、**完全不反映进行中状态**——点「重载」后界面毫无变化，
- * 连点还会并发触发多次 reload。这里给出 per-row 忙碌态（按钮文案 + 全局 busy 兜底）。
+ * 正在操作的行与动作（由在途记录派生，供按钮文案使用）。
+ * 多个动作并存时以最后发起的那个为准——例如启动在途时又点了停止，
+ * 文案应立刻变成「停止中…」，而不是继续显示「启动中…」。
  */
-const rowBusyId = ref<number | null>(null)
-/** 同一行的忙碌按钮要显示自己的文案，不能把「启动中…」说成「重载中…」。 */
-const rowBusyAction = ref<'reload' | 'start' | 'stop' | null>(null)
+const rowBusyId = computed<number | null>(() => {
+  const last = rowPending.value[rowPending.value.length - 1]
+  return last ? last.id : null
+})
+const rowBusyAction = computed<SiteRowOp | null>(() => {
+  const last = rowPending.value[rowPending.value.length - 1]
+  return last ? last.action : null
+})
 async function reloadSite(s: Site) {
-  busy.value = true; error.value = ''; rowBusyId.value = s.id; rowBusyAction.value = 'reload'
+  if (rowHasOp(s.id, 'reload')) return
+  error.value = ''; beginRowOp(s.id, 'reload')
   try {
     await api.post(API.sites.reload(s.id), {})
     toast(`已重载 ${s.name}`)
@@ -249,7 +272,7 @@ async function reloadSite(s: Site) {
     if (isUnsupported(e)) toast('当前环境未接入 Web 服务器，无法重载配置', 'warn')
     // 写失败必须留在页面上：随后的静默刷新会把 error 清掉（此前失败对用户完全静默）
     else toast(`重载 ${s.name} 失败：${errorText(e)}`, 'err')
-  } finally { rowBusyId.value = null; rowBusyAction.value = null; busy.value = false; await load(true) }
+  } finally { endRowOp(s.id, 'reload'); await load(true) }
 }
 
 /**
@@ -258,18 +281,57 @@ async function reloadSite(s: Site) {
  * 后端 PATCH 在翻转时同步 Web 服务器配置——停用先备份手改配置再摘除并 reload，
  * 启用按库内保留的域名/根目录等重新渲染下发。因此这条路径与批量启用/停用同语义，
  * 区别只是把入口放到用户正在看的那一行。
+ *
+ * 启动在途时允许再点同一行「停止」：`interrupt` 用来绕过「值没变/全局忙」的早退，
+ * 否则 `s.enabled` 还是旧值 false，"停止"会被误判成重复启动。
  */
 async function setSiteEnabled(s: Site, on: boolean) {
-  if (s.enabled === on || busy.value) return
-  busy.value = true; error.value = ''; rowBusyId.value = s.id
-  rowBusyAction.value = on ? 'start' : 'stop'
+  const interrupt = on === false && rowHasOp(s.id, 'start')
+  if (interrupt) {
+    if (rowHasOp(s.id, 'stop') || rowHasOp(s.id, 'reload')) return
+  } else if (s.enabled === on || anyBusy.value) {
+    return
+  }
+  error.value = ''
+  beginRowOp(s.id, on ? 'start' : 'stop')
   try {
     await api.patch(API.sites.patch(s.id), { enabled: on })
     toast(`${on ? '已启动' : '已停止'} ${s.name}${on ? '（配置已下发）' : '（配置已摘除，定义保留）'}`)
   } catch (e) {
     if (isUnsupported(e)) toast('当前环境未接入 Web 服务器，无法变更站点对外状态', 'warn')
     else toast(`${on ? '启动' : '停止'} ${s.name} 失败：${errorText(e)}`, 'err')
-  } finally { rowBusyId.value = null; rowBusyAction.value = null; busy.value = false; await load(true) }
+  } finally { endRowOp(s.id, on ? 'start' : 'stop'); await load(true) }
+}
+
+function rowStarting(id: number) { return rowHasOp(id, 'start') }
+function rowStopping(id: number) { return rowHasOp(id, 'stop') }
+
+/** 该行启停按钮的点击语义：启动在途时按钮已切换为「停止」，点它是中断启动。 */
+function toggleSite(s: Site) {
+  setSiteEnabled(s, rowStarting(s.id) ? false : !s.enabled)
+}
+function toggleDisabled(s: Site) {
+  if (!canManage.value || !webSupported.value) return true
+  if (rowStopping(s.id)) return true
+  if (rowStarting(s.id)) return false
+  return anyBusy.value
+}
+function toggleLabel(s: Site) {
+  if (rowStopping(s.id)) return '停止中…'
+  if (rowStarting(s.id)) return '停止'
+  return s.enabled ? '停止' : '启动'
+}
+function toggleIcon(s: Site): 'stop' | 'play' {
+  return s.enabled || rowStarting(s.id) ? 'stop' : 'play'
+}
+function toggleTitle(s: Site) {
+  if (!canManage.value) return '需 site.manage 权限'
+  if (!webSupported.value) return '需 Web 服务器'
+  if (rowStarting(s.id)) return '启动进行中，点击停止可中断'
+  if (rowStopping(s.id)) return '正在停止，请稍候'
+  return s.enabled
+    ? '停止外部访问（保留站点配置，可从这里再启动）'
+    : '启动外部访问（按保留的配置重新下发）'
 }
 
 // ── 列表批量操作（评估 G3：批量启用 / 停用 / 删除）──
@@ -370,8 +432,8 @@ async function batchDelete() {
              统一强制隐藏（见 NARROW_HIDDEN），勾选框会呈现"勾了也不生效"的假象。 -->
         <ColumnPicker v-if="!narrow" :cols="SITE_COLS" :hidden="hiddenCols" label="站点列表"
           @toggle="toggleCol" @reset="resetCols" />
-        <RefreshBtn :disabled="busy" sm @click="load()" />
-        <button class="btn-primary" :disabled="!canCreate || busy" :title="createHint" @click="openCreate">
+        <RefreshBtn :disabled="anyBusy" sm @click="load()" />
+        <button class="btn-primary" :disabled="!canCreate || anyBusy" :title="createHint" @click="openCreate">
           <Icon name="plus" :size="13" /> 新建站点
         </button>
       </div>
@@ -494,18 +556,18 @@ async function batchDelete() {
                  td.col-actions 规则），否则 5 个按钮在 210px 窄列里会横向溢出、后两个
                  按钮被 overflow:hidden 裁掉；≤720px 再由 main.css 统一收起。 -->
             <td class="col-actions">
-              <button class="btn-ghost btn-sm" :disabled="!canManage || busy" title="编辑" @click="openEdit(s)"><Icon name="edit" :size="13" /><span class="btn-label">编辑</span></button>
-              <button class="btn-ghost btn-sm" :disabled="!canReload || busy" :title="canReload ? '按磁盘上现有配置重载 Web 服务器（不重新渲染，改配置请用「编辑」）' : '需 Web 服务器'" @click="reloadSite(s)"><Icon name="refresh" :size="13" /><span class="btn-label">{{ rowBusyId === s.id && rowBusyAction === 'reload' ? '重载中…' : '重载' }}</span></button>
+              <button class="btn-ghost btn-sm" :disabled="!canManage || anyBusy" title="编辑" @click="openEdit(s)"><Icon name="edit" :size="13" /><span class="btn-label">编辑</span></button>
+              <button class="btn-ghost btn-sm" :disabled="!canReload || anyBusy" :title="canReload ? '按磁盘上现有配置重载 Web 服务器（不重新渲染，改配置请用「编辑」）' : '需 Web 服务器'" @click="reloadSite(s)"><Icon name="refresh" :size="13" /><span class="btn-label">{{ rowBusyId === s.id && rowBusyAction === 'reload' ? '重载中…' : '重载' }}</span></button>
               <!-- 停止 / 启动只翻转 enabled：停用摘掉 Web 服务器配置但保留站点定义，
-                   重新启动时按保留的定义重建下发。用户不必删掉站点再新建。 -->
-              <button class="btn-ghost btn-sm" :disabled="!canManage || !webSupported || busy"
-                :title="!canManage ? '需 site.manage 权限' : (!webSupported ? '需 Web 服务器' : (s.enabled ? '停止外部访问（保留站点配置，可从这里再启动）' : '启动外部访问（按保留的配置重新下发）'))"
-                @click="setSiteEnabled(s, !s.enabled)">
-                <Icon :name="s.enabled ? 'stop' : 'play'" :size="13" />
-                <span class="btn-label">{{ rowBusyId === s.id && rowBusyAction ? (rowBusyAction === 'start' ? '启动中…' : '停止中…') : (s.enabled ? '停止' : '启动') }}</span>
+                   重新启动时按保留的定义重建下发。用户不必删掉站点再新建。
+                   启动在途时按钮切换为「停止」且保持可点——长耗时启动可手动中断。 -->
+              <button class="btn-ghost btn-sm" :disabled="toggleDisabled(s)" :title="toggleTitle(s)"
+                @click="toggleSite(s)">
+                <Icon :name="toggleIcon(s)" :size="13" />
+                <span class="btn-label">{{ toggleLabel(s) }}</span>
               </button>
-              <button class="btn-ghost btn-sm" :disabled="!sslReady || busy" :title="sslReady ? '为该站点申请 / 续签证书' : sslHint" @click="rowSsl?.applySsl(s)"><Icon name="lock" :size="13" /><span class="btn-label">证书</span></button>
-              <button class="btn-ghost btn-sm danger" :disabled="!canManage || busy" title="删除" @click="delTarget = s"><Icon name="trash" :size="13" /><span class="btn-label">删除</span></button>
+              <button class="btn-ghost btn-sm" :disabled="!sslReady || anyBusy" :title="sslReady ? '为该站点申请 / 续签证书' : sslHint" @click="rowSsl?.applySsl(s)"><Icon name="lock" :size="13" /><span class="btn-label">证书</span></button>
+              <button class="btn-ghost btn-sm danger" :disabled="!canManage || anyBusy" title="删除" @click="delTarget = s"><Icon name="trash" :size="13" /><span class="btn-label">删除</span></button>
             </td>
           </tr>
 
@@ -559,7 +621,7 @@ async function batchDelete() {
     <EmptyState v-else-if="loadFailed" title="站点列表加载失败" hint="请确认后端服务正常后重试"
       :reason="error || undefined">
       <template #cta>
-        <button class="btn-primary btn-sm" :disabled="busy" @click="load()">
+        <button class="btn-primary btn-sm" :disabled="anyBusy" @click="load()">
           <Icon name="refresh" :size="13" /> 重试
         </button>
       </template>
@@ -567,7 +629,7 @@ async function batchDelete() {
     <EmptyState v-else title="暂无站点"
       :hint="canCreate ? '添加第一个虚拟主机：面板会生成站点配置并按需签发证书' : '当前未接入 Web 服务器（nginx / caddy）：需先安装并启动，才能新建站点'">
       <template #cta>
-        <button v-if="canCreate" class="btn-primary" :disabled="!canCreate || busy" @click="openCreate">
+        <button v-if="canCreate" class="btn-primary" :disabled="!canCreate || anyBusy" @click="openCreate">
           <Icon name="plus" :size="13" /> 新建站点
         </button>
       </template>

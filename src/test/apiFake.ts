@@ -149,7 +149,7 @@ export function installApiFake(routes: Record<string, FakeRoute>): ApiFake {
     }
     const route = routes[key]
     const data = typeof route === 'function'
-      ? (route as (ctx: FakeCall) => unknown)({ url, method, body })
+      ? await (route as (ctx: FakeCall) => unknown)({ url, method, body })
       : route
     if (isFakeError(data)) return json(data.body, data.status)
     if (isFakeRaw(data)) {
