@@ -111,6 +111,9 @@ export const UI_GUARDS = [
   // 只检出自己——三种布局下后端仓位置都不同。写死兄弟目录会让后端仓 CI 直接
   // ENOENT，前端仓 CI 则退成 describe.skip 恒绿。钉住唯一探测模块与两端 CI 接线。
   'check-cross-repo-paths.mjs',
+  // 2026-12-10 跨仓配套版本 pin：CI 必须按提交 SHA 检出对方仓，不取 main 移动靶。
+  // 不加这条守卫，pin 文件写错或 checkout 退回 main 时 tsc/build/单测全绿。
+  'check-cross-repo-pin.mjs',
   // 2026-12-07 toast 离场：host 若用 width:max-content，离场元素 position:absolute
   // 一脱离流 host 就塌成 0，left/right:0 把提示压成 32px 竖条（文字逐字换行）。
   // 钉住「host 定宽 + 每条 fit-content 居中」；真实几何由 CDP 探针验证，非本守卫。

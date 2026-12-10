@@ -29,15 +29,21 @@ jobs:
       # ENOENT，cron 守卫落到 describe.skip —— 跳过被当成通过是恒绿缺口。
       # 检出到 workspace 根下的 forkpanel-backend/，并用 PANEL_BACKEND_ROOT
       # 显式指定；三处跨仓入口统一走 scripts/backend-root.mjs 探测，不再猜布局。
-      # ⚠ 发布顺序契约：checkout 默认取后端仓 main，不是本仓提交配套的后端版本。
-      #   跨仓守卫只要新增了「读后端仓新文件」的判据，就必须先推后端仓、再推前端仓；
-      #   反过来先推前端仓会检出旧后端树，守卫 fail-closed 判红（不是偶发抖动）。
-      #   守卫侧已把这种版本落后转成可诊断的失败原因，见 check-expose-acme.mjs。
-      - name: 检出后端仓（跨仓守卫需要）
+      # ⭐ 配套版本用 `ci/backend-pin.txt` 钉死，不再取后端仓 main 的移动靶。
+      #   之前两边 CI 各取对方 main：先推的一边必然读到对方旧树，2026-12-10
+      #   前端 CI 因此把「后端还没推的 unsafe-inline」判成源码缺陷（其实只是版本落后）。
+      #   现在跨仓守卫读的永远是**本提交配套**的后端源码；后端代码变了而前端守卫依赖
+      #   它时，必须在同一条前端提交里更新 pin（见 scripts/check-cross-repo-pin.mjs）。
+      - name: 读取配套后端版本 pin
+        id: backend_pin
+        run: echo "sha=$(tr -d '[:space:]' < ci/backend-pin.txt)" >> "$GITHUB_OUTPUT"
+
+      - name: 检出后端仓（跨仓守卫需要，按 pin 配套版本）
         uses: actions/checkout@v5
         with:
           repository: crudguy/forkpanel-backend
           path: forkpanel-backend
+          ref: ${{ steps.backend_pin.outputs.sha }}
 
       - uses: pnpm/action-setup@v6
         with:
