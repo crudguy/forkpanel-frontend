@@ -184,12 +184,53 @@ async function doRemove() {
 /** systemd 状态 → 徽章类。null（探测失败）单独一档，别混成 unknown。
  *  配色走全站统一的 badge-* 彩色药丸（main.css），与 Sites/WAF 一致——
  *  此前这里用 .ok/.warn/.err 文字色工具类配 .badge，得到的是「灰底彩字」而非药丸。 */
+/**
+ * systemd 状态（后端下发 `ServiceState` 的小写形式）→ 徽章。
+ * ⚠ 这里不是 Docker 的 `running`：应用页的 state 来自 `systemctl`，
+ * 运行中是 `active`，历史上误写成 `running` 会让运行中应用显示「已停止」。
+ */
 function stateBadge(s: string | null): { cls: string; text: string } {
   if (s === null) return { cls: '', text: '—' }
-  if (s === 'running') return { cls: 'badge-ok', text: '运行中' }
+  if (s === 'active') return { cls: 'badge-ok', text: '运行中' }
   if (s === 'failed') return { cls: 'badge-danger', text: '失败' }
   if (s === 'activating' || s === 'deactivating' || s === 'reloading') return { cls: 'badge-info', text: s }
+  if (s === 'unknown') return { cls: 'dim', text: '状态未知' }
   return { cls: 'dim', text: '已停止' }
+}
+
+type AppAction = 'start' | 'stop' | 'restart'
+const TRANSITION_STATES = new Set(['activating', 'deactivating', 'reloading'])
+const STOPPED_STATES = new Set(['inactive', 'failed'])
+const ACTION_LABEL: Record<AppAction, string> = { start: '启动', stop: '停止', restart: '重启' }
+
+/**
+ * 动作按钮的真实状态控制：托管开关只是「单元在不在」，运行态才是「能不能这么点」。
+ * - 运行中 / 正在切换：三个动作全锁，避免和 systemd 正在进行的切换打架；
+ * - 已停止 / 失败：锁停止与重启（重启在 UI 语义上要求当前在跑），保留启动作为恢复入口；
+ * - 探测失败（null / unknown）：不猜状态，不锁死用户，仍允许操作并交由后端给出真实错误。
+ */
+function actionDisabled(a: AppInfo, action: AppAction): boolean {
+  if (!canManage.value || !a.enabled || busyId.value === a.id) return true
+  const s = a.state
+  if (s && TRANSITION_STATES.has(s)) return true
+  // 运行中：只有「启动」无意义要锁；停止 / 重启是用户要用的操作。
+  if (s === 'active') return action === 'start'
+  if (s && STOPPED_STATES.has(s)) return action === 'start' ? false : true
+  return false
+}
+
+function actionTitle(a: AppInfo, action: AppAction): string {
+  if (!canManage.value) return '无 service.manage 权限'
+  if (!a.enabled) return '先启用托管才能' + ACTION_LABEL[action]
+  if (busyId.value === a.id) return '正在执行，请稍候'
+  if (!actionDisabled(a, action)) return ACTION_LABEL[action]
+  const s = a.state
+  if (s && TRANSITION_STATES.has(s)) return `状态为 ${s}，切换完成后再操作`
+  if (s === 'active') return action === 'start' ? '应用已在运行' : ACTION_LABEL[action]
+  if (s && STOPPED_STATES.has(s)) {
+    return action === 'start' ? `启动应用（当前 ${s}）` : `应用未运行（${s}），无需${ACTION_LABEL[action]}`
+  }
+  return '状态探测失败，仍可尝试操作'
 }
 
 onMounted(() => { void load(); void loadCatalog(); void loadSystemUsers() })
@@ -262,15 +303,12 @@ onMounted(() => { void load(); void loadCatalog(); void loadSystemUsers() })
               </label>
             </td>
             <td class="col-actions">
-              <button class="btn-ghost btn-sm" :disabled="!canManage || !a.enabled || busyId === a.id"
-                :title="!canManage ? '无 service.manage 权限' : (!a.enabled ? '先启用托管才能启动' : '启动')"
-                @click="act(a, 'start')"><Icon name="play" :size="13" /></button>
-              <button class="btn-ghost btn-sm" :disabled="!canManage || !a.enabled || busyId === a.id"
-                :title="!canManage ? '无 service.manage 权限' : (!a.enabled ? '应用未托管，无法停止' : '停止')"
-                @click="act(a, 'stop')"><Icon name="stop" :size="13" /></button>
-              <button class="btn-ghost btn-sm" :disabled="!canManage || !a.enabled || busyId === a.id"
-                :title="!canManage ? '无 service.manage 权限' : (!a.enabled ? '先启用托管才能重启' : '重启')"
-                @click="act(a, 'restart')"><Icon name="refresh" :size="13" /></button>
+              <button class="btn-ghost btn-sm" :disabled="actionDisabled(a, 'start')"
+                :title="actionTitle(a, 'start')" @click="act(a, 'start')"><Icon name="play" :size="13" /></button>
+              <button class="btn-ghost btn-sm" :disabled="actionDisabled(a, 'stop')"
+                :title="actionTitle(a, 'stop')" @click="act(a, 'stop')"><Icon name="stop" :size="13" /></button>
+              <button class="btn-ghost btn-sm" :disabled="actionDisabled(a, 'restart')"
+                :title="actionTitle(a, 'restart')" @click="act(a, 'restart')"><Icon name="refresh" :size="13" /></button>
               <button class="btn-ghost btn-sm" :disabled="!canManage || busyId === a.id"
                 :title="canManage ? '编辑' : '无 service.manage 权限'" @click="openEdit(a)">
                 <Icon name="edit" :size="13" />
