@@ -16,6 +16,8 @@
 import { describe, it, expect, afterEach } from 'vitest'
 import { mountView, type Mounted } from '@/test/mount'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
+import PkgHelpDialog from '@/components/PkgHelpDialog.vue'
+import InstallPackageDialog from '@/components/InstallPackageDialog.vue'
 
 let m: Mounted | null = null
 afterEach(() => {
@@ -55,5 +57,65 @@ describe('弹窗自动聚焦', () => {
     const dialog = document.querySelector('[role="dialog"]')
     expect(dialog, '弹窗没渲染出来').toBeTruthy()
     expect(dialog!.contains(document.activeElement)).toBe(true)
+  })
+})
+
+/**
+ * 第二轮：焦点落点不能是「说明气泡」按钮。
+ *
+ * 真机现象（2026-12-10）：软件卡片点「说明」打开说明弹窗后，标题旁的那个 `?`
+ * 会自动把一整段说明展开；「切换版本」弹窗同样——版本列表还在异步查询时
+ * `<select>` 是 disabled 的，focusables() 过滤后只剩标题旁的 HintTip 与关闭按钮，
+ * 于是 list[0] 落到了 HintTip 上。HintTip 的 `@focus` 就是「展开气泡」，
+ * 对鼠标用户来说等于弹窗一打开就冒出说明。
+ *
+ * 判据用气泡节点的**实际存在性**，不是「有没有调用 focus」：焦点落在气泡按钮上
+ * 才会渲染 `.hint-tip-bubble`（Teleport 到 body），这才是用户看得见的结果。
+ */
+const INFO = {
+  name: 'nginx', label: 'Nginx', summary: '用途', features: '功能',
+  scenes: '场景', entry: '入口', howto: '怎么配',
+}
+
+describe('弹窗自动聚焦 · 说明按钮不得抢焦点', () => {
+  it('打开软件说明弹窗：焦点不在标题旁的 ? 上，气泡不展开', async () => {
+    m = await mountView({
+      component: PkgHelpDialog,
+      props: { open: true, info: INFO },
+    })
+    await m.flush()
+
+    const hint = document.querySelector<HTMLButtonElement>('.dlg .hint-tip')
+    expect(hint, '弹窗标题旁的 ? 没渲染（用例前提不成立）').toBeTruthy()
+    expect(document.activeElement).not.toBe(hint)
+    expect(document.querySelector('.hint-tip-bubble'), '说明气泡被自动展开了').toBeNull()
+  })
+
+  it('说明气泡没有被改坏：鼠标移入 ? 时仍然展开', async () => {
+    m = await mountView({
+      component: PkgHelpDialog,
+      props: { open: true, info: INFO },
+    })
+    await m.flush()
+
+    const hint = document.querySelector<HTMLButtonElement>('.dlg .hint-tip')!
+    hint.dispatchEvent(new MouseEvent('mouseenter'))
+    await m.flush()
+    expect(document.querySelector('.hint-tip-bubble'), '悬停再也打不开气泡').toBeTruthy()
+  })
+
+  it('切换版本弹窗（版本还在查询、下拉 disabled）同样不展开标题旁的 ?', async () => {
+    m = await mountView({
+      component: InstallPackageDialog,
+      props: {
+        open: true, name: 'nginx', label: 'Nginx', versions: [], installed: '1.24.0-1', loading: true,
+      },
+    })
+    await m.flush()
+
+    const hint = document.querySelector<HTMLButtonElement>('.modal .hint-tip')
+    expect(hint, '标题旁的 ? 没渲染（用例前提不成立）').toBeTruthy()
+    expect(document.activeElement).not.toBe(hint)
+    expect(document.querySelector('.hint-tip-bubble'), '说明气泡被自动展开了').toBeNull()
   })
 })

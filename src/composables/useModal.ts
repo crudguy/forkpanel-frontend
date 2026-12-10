@@ -70,6 +70,17 @@ export function useModal(
   }
 
   /**
+   * 说明气泡的触发按钮（HintTip 的 `<button class="hint-tip">`）。
+   * 它**留在 focusables() 里**（Tab 仍能到达，键盘用户照样能读说明），
+   * 但不能作为「打开弹窗时的自动焦点」：HintTip 在 `@focus` 上展开气泡，
+   * 聚焦它等于弹窗一打开就弹出一整段说明。真机实例（2026-12-10）：
+   * 软件「说明」弹窗（没有输入字段 ⇒ list[0] 就是标题旁的 ?）、
+   * 「切换版本」弹窗（版本列表异步查询期间 `<select>` 是 disabled，
+   * 过滤后 list[0] 又落到 ? 上）——鼠标用户什么都没点，说明就自己展开了。
+   */
+  const isHintTrigger = (el: HTMLElement) => el.classList.contains('hint-tip')
+
+  /**
    * 统一关闭出口：先给遮罩加 .is-closing 播完离场动画，再真正卸载。
    * 用 v-if 卸载的元素没法做纯 CSS 出场动画——必须在卸载**之前**先播完。
    */
@@ -125,10 +136,14 @@ export function useModal(
           // 「重命名」「确认删除（要输确认词）」这些弹窗打开后，用户得先按两次
           // Tab 才能开始打字。实测（2026-11-09 真机）：FilesView 的通用输入弹窗
           // 打开后 document.activeElement 是 `<button aria-label="关闭">`。
-          // 无输入字段的浮层（回收站 / 日志 / 帮助）行为不变，仍落到首个按钮。
+          // 无输入字段的浮层（回收站 / 日志 / 帮助）仍落到首个可聚焦元素上，
+          // 只是跳过「说明气泡」按钮（见 isHintTrigger）。
+          // 说明气泡按钮永远不做打开焦点（见 isHintTrigger）——它一被聚焦就展开
+          // 一整段说明，属于用户没要求的动作。
           const list = focusables()
           const field = list.find((el) => el.matches('input:not([type="hidden"]), textarea, select'))
-          ;(field ?? list[0])?.focus()
+          const target = field ?? list.find((el) => !isHintTrigger(el)) ?? list[0]
+          target?.focus()
         })
       } else {
         pop()
