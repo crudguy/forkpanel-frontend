@@ -76,7 +76,7 @@ export function applyConfirm(
   }
   return {
     title: '确认封禁 SSH 端口（须迁移）',
-    detail: `将封禁端口：${list}${src}。其中含当前 SSH 端口，直接封禁会导致失联。面板会先把 SSH 迁移到你在表单中填写的新端口并放行，再封禁旧端口；任一步失败自动回滚。迁移完成后请用新端口重新连接。`,
+    detail: `将封禁端口：${list}${src}。其中命中仍在监听的 SSH 端口，直接封禁会导致失联。表单中填写的端口若是当前生效端口则无需迁移，面板会放行它后直接封禁；若是其它端口，则先迁移并放行、再封禁旧端口。任一步失败自动回滚。`,
     danger: true,
   }
 }
@@ -91,16 +91,19 @@ export function needsMigration(action: FirewallAction, hitsSsh: boolean): boolea
 
 /**
  * 校验用户填写的"新 SSH 端口"（与后端 new_port_is_safe 同口径）。
- * 三条判据：合法范围 / 不等于当前 SSH 端口 / 不在本次封禁范围内。
+ * 两条判据：合法范围 / 不在本次封禁范围内。
+ *
+ * ⚠ 不再要求「不同于受保护端口」：SSH 过渡期会同时监听旧端口与新端口，
+ * 用户想封掉旧 22、填当前已生效的 22222 是「无需迁移」的合法选择；后端按
+ * `new_port != 生效端口` 决定是否真的迁移，前端不能用旧保护集把这条路堵死。
  * 返回 null 表示可用，否则是可直接展示给用户的错误原因。
  */
 export function newPortError(
-  raw: string, parsed: PortParse, protectedPorts: number[],
+  raw: string, parsed: PortParse, _protectedPorts: number[],
 ): string | null {
   if (!/^\d+$/.test(raw.trim())) return '请填写新 SSH 端口（1-65535 的数字）'
   const n = Number(raw.trim())
   if (n < 1 || n > 65535) return '新 SSH 端口超出范围（1-65535）'
-  if (protectedPorts.includes(n)) return `新 SSH 端口 ${n} 与当前 SSH 端口相同，等于没有迁移`
   if (parsed.ok) {
     if (parsed.all) return '不能封禁全部端口：没有任何端口可用于 SSH 迁移，请先缩小封禁范围'
     if (parsed.singles.includes(n)) return `新 SSH 端口 ${n} 也在本次封禁的端口中，迁过去仍会被封`

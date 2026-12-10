@@ -68,9 +68,11 @@ describe('newPortError', () => {
     expect(newPortError('65536', blocked, [22])).toContain('超出范围')
   })
 
-  it('新端口等于当前 SSH 端口＝没迁移，必须拦', () => {
-    // 自定义 SSH 端口同样受保护，不能只盯 22
-    expect(newPortError('2222', blocked, [22, 2222])).toContain('相同')
+  it('过渡期已在监听的端口可作目标：未落在封禁范围就合法', () => {
+    // 安全基线把 SSH 迁到 2222 后 protected=[22,2222]；封 22 时填当前生效的 2222 是「无需迁移」
+    expect(newPortError('2222', parsePorts('22', 'deny'), [22, 2222])).toBeNull()
+    // 但填的端口本身也在封禁集里仍要拦
+    expect(newPortError('2222', parsePorts('22,2222', 'deny'), [22, 2222])).toContain('封禁的端口中')
   })
 
   it('新端口落在本次封禁的单端口 / 范围 / all 内都要拦', () => {

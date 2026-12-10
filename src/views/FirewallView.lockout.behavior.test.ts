@@ -199,7 +199,7 @@ describe('防火墙禁用端口入口（真挂载）', () => {
     m.fake.assertClean(); m.cleanup()
   })
 
-  it('新端口等于当前自定义 SSH 端口被拦（不能只盯 22）', async () => {
+  it('受保护端口若同时也在本次封禁集里仍被拦（不能只盯 22）', async () => {
     const m = await setup([22, 2222])
     setAction(m, 'deny')
     setInput(portsInput(m), '2222')
@@ -208,7 +208,22 @@ describe('防火墙禁用端口入口（真挂载）', () => {
     await prepare(m)
 
     expect(document.querySelector('.mask')).toBeNull()
-    expect(inlineError(m)).toContain('与当前 SSH 端口相同')
+    expect(inlineError(m)).toContain('也在本次封禁的端口中')
+    m.fake.assertClean(); m.cleanup()
+  })
+
+  it('过渡期封旧 22 时可填当前生效端口 22222：无需迁移死锁，POST 带该端口', async () => {
+    const m = await setup([22, 22222])
+    setAction(m, 'deny')
+    setInput(portsInput(m), '22')
+    await m.flush()
+    setInput(newPortInput(m), '22222')
+    await prepare(m)
+
+    expect(dlg().textContent).toContain('须迁移')
+    buttonByText(document, '确认执行').click()
+    await m.flush()
+    expect(lastBody(m).new_ssh_port).toBe(22222)
     m.fake.assertClean(); m.cleanup()
   })
 
