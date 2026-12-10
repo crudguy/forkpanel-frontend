@@ -53,7 +53,7 @@ const NARROW_HIDDEN = ['root', 'kind', 'feat', 'applied']
 const SEL_W = 40
 /** 与 main.css `@media (max-width:1799px) { col.w-sacts }` 一致；≥1800 时容器够宽，
  *  下限根本用不上，故这里恒取窄档值即可，不必把断点也复制到 JS。 */
-const ACTS_W = 168
+const ACTS_W = 210 // 5 个带文字按钮收纯图标后的实测宽：5×29 + 4×6 + 内边距 34
 
 export function useSiteColumns() {
   // 解构成顶层 ref 后由本函数逐个返回：模板里 `cols.hidden` 拿到的是 Ref 对象

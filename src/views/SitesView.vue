@@ -238,8 +238,10 @@ async function doDelete() {
  * 连点还会并发触发多次 reload。这里给出 per-row 忙碌态（按钮文案 + 全局 busy 兜底）。
  */
 const rowBusyId = ref<number | null>(null)
+/** 同一行的忙碌按钮要显示自己的文案，不能把「启动中…」说成「重载中…」。 */
+const rowBusyAction = ref<'reload' | 'start' | 'stop' | null>(null)
 async function reloadSite(s: Site) {
-  busy.value = true; error.value = ''; rowBusyId.value = s.id
+  busy.value = true; error.value = ''; rowBusyId.value = s.id; rowBusyAction.value = 'reload'
   try {
     await api.post(API.sites.reload(s.id), {})
     toast(`已重载 ${s.name}`)
@@ -247,7 +249,27 @@ async function reloadSite(s: Site) {
     if (isUnsupported(e)) toast('当前环境未接入 Web 服务器，无法重载配置', 'warn')
     // 写失败必须留在页面上：随后的静默刷新会把 error 清掉（此前失败对用户完全静默）
     else toast(`重载 ${s.name} 失败：${errorText(e)}`, 'err')
-  } finally { rowBusyId.value = null; busy.value = false; await load(true) }
+  } finally { rowBusyId.value = null; rowBusyAction.value = null; busy.value = false; await load(true) }
+}
+
+/**
+ * 行级停止 / 启动：只翻转 `enabled`，**不删站点定义**。
+ *
+ * 后端 PATCH 在翻转时同步 Web 服务器配置——停用先备份手改配置再摘除并 reload，
+ * 启用按库内保留的域名/根目录等重新渲染下发。因此这条路径与批量启用/停用同语义，
+ * 区别只是把入口放到用户正在看的那一行。
+ */
+async function setSiteEnabled(s: Site, on: boolean) {
+  if (s.enabled === on || busy.value) return
+  busy.value = true; error.value = ''; rowBusyId.value = s.id
+  rowBusyAction.value = on ? 'start' : 'stop'
+  try {
+    await api.patch(API.sites.patch(s.id), { enabled: on })
+    toast(`${on ? '已启动' : '已停止'} ${s.name}${on ? '（配置已下发）' : '（配置已摘除，定义保留）'}`)
+  } catch (e) {
+    if (isUnsupported(e)) toast('当前环境未接入 Web 服务器，无法变更站点对外状态', 'warn')
+    else toast(`${on ? '启动' : '停止'} ${s.name} 失败：${errorText(e)}`, 'err')
+  } finally { rowBusyId.value = null; rowBusyAction.value = null; busy.value = false; await load(true) }
 }
 
 // ── 列表批量操作（评估 G3：批量启用 / 停用 / 删除）──
@@ -467,13 +489,21 @@ async function batchDelete() {
               :title="s.last_applied_at ? `上次下发：${fmtDateTime(s.last_applied_at)}` : '从未下发过：尚无「配置写入磁盘且重载成功」的记录'">{{ fmtApplied(s.last_applied_at) }}</td>
             <td v-if="shown('tls')"><span class="badge" :class="tlsState(s).cls" :title="tlsState(s).title">{{ tlsState(s).label }}</span></td>
             <!-- 操作列补常驻文字（审计 U2）：纯图标靠 hover title 才能辨认，触屏无 hover、
-                 新手也分不清哪个是删除。列宽 w-sacts 19% 本就是按「4 个带文字按钮」实测的。
+                 新手也分不清哪个是删除。列宽 w-sacts 现按「5 个带文字按钮」实测（含行级停止/启动）。
                  文字装在 .btn-label 里：≤1799px 由本文件收起只留图标（见下方
-                 td.col-actions 规则），否则 4 个按钮在 168px 窄列里会横向溢出、后两个
+                 td.col-actions 规则），否则 5 个按钮在 210px 窄列里会横向溢出、后两个
                  按钮被 overflow:hidden 裁掉；≤720px 再由 main.css 统一收起。 -->
             <td class="col-actions">
               <button class="btn-ghost btn-sm" :disabled="!canManage || busy" title="编辑" @click="openEdit(s)"><Icon name="edit" :size="13" /><span class="btn-label">编辑</span></button>
-              <button class="btn-ghost btn-sm" :disabled="!canReload || busy" :title="canReload ? '按磁盘上现有配置重载 Web 服务器（不重新渲染，改配置请用「编辑」）' : '需 Web 服务器'" @click="reloadSite(s)"><Icon name="refresh" :size="13" /><span class="btn-label">{{ rowBusyId === s.id ? '重载中…' : '重载' }}</span></button>
+              <button class="btn-ghost btn-sm" :disabled="!canReload || busy" :title="canReload ? '按磁盘上现有配置重载 Web 服务器（不重新渲染，改配置请用「编辑」）' : '需 Web 服务器'" @click="reloadSite(s)"><Icon name="refresh" :size="13" /><span class="btn-label">{{ rowBusyId === s.id && rowBusyAction === 'reload' ? '重载中…' : '重载' }}</span></button>
+              <!-- 停止 / 启动只翻转 enabled：停用摘掉 Web 服务器配置但保留站点定义，
+                   重新启动时按保留的定义重建下发。用户不必删掉站点再新建。 -->
+              <button class="btn-ghost btn-sm" :disabled="!canManage || !webSupported || busy"
+                :title="!canManage ? '需 site.manage 权限' : (!webSupported ? '需 Web 服务器' : (s.enabled ? '停止外部访问（保留站点配置，可从这里再启动）' : '启动外部访问（按保留的配置重新下发）'))"
+                @click="setSiteEnabled(s, !s.enabled)">
+                <Icon :name="s.enabled ? 'stop' : 'play'" :size="13" />
+                <span class="btn-label">{{ rowBusyId === s.id && rowBusyAction ? (rowBusyAction === 'start' ? '启动中…' : '停止中…') : (s.enabled ? '停止' : '启动') }}</span>
+              </button>
               <button class="btn-ghost btn-sm" :disabled="!sslReady || busy" :title="sslReady ? '为该站点申请 / 续签证书' : sslHint" @click="rowSsl?.applySsl(s)"><Icon name="lock" :size="13" /><span class="btn-label">证书</span></button>
               <button class="btn-ghost btn-sm danger" :disabled="!canManage || busy" title="删除" @click="delTarget = s"><Icon name="trash" :size="13" /><span class="btn-label">删除</span></button>
             </td>
@@ -656,20 +686,19 @@ table.fixed th, table.fixed td { overflow: hidden; }
       一起放大，把唯一弹性列（根目录）压到 **9px**——连表头都看不见。
    现在非弹性列一律实测 px，余量全部给弹性列；装不下就让表格横向滚动（tableMinW）。 */
 
-col.w-sacts { width: 320px; }  /* 4 个带文字按钮并排：各 67px + 3×6 间距 = 286，加单元格左右内边距 26
-                                  = 312；取 320 留 8px 余量。⚠️ 内边距要从里面扣——写 310 时内容区只有
-                                  284px，仍差 2px，第 4 个按钮照样掉到第二行（实测行高 91px）。
-                                  ⚠️ 320px 按 1920 表宽实测；<1800px 收纯图标见下方 @media。 */
+col.w-sacts { width: 400px; }  /* 5 个带文字按钮并排：各 67px + 4×6 间距 = 359，加单元格左右内边距 26
+                                  = 385；取 400 留 15px 余量。⚠️ 内边距要从里面扣——按内容宽刚好算会
+                                  让最后一个按钮掉到第二行（实测行高翻倍）。
+                                  ⚠️ 400px 按 1920 表宽实测；<1800px 收纯图标见下方 @media。 */
 /* 中宽屏动作列收纯图标：
-   1×40(sel) + 1×320(sacts 带文字) + 其余固定列，在 <1800px 会超过表宽——动作列收成纯图标
-   后只需 4×29 + 3×6 间距 + 单元格内边距 34 = 168px（与 <=720 全局规则同规格，main.css 实测值），
-   省出的 152px 还给弹性列，多数窗口下就不必横向滚动了。
-   ⚠️ 脚本里的 ACTS_W 常量必须与此处的 168 保持一致（它参与 tableMinW 计算）。
+   1×40(sel) + 1×400(sacts 带文字) + 其余固定列，在 <1800px 会超过表宽——动作列收成纯图标
+   后只需 5×29 + 4×6 间距 + 单元格内边距 34 = 203px（与 <=720 全局规则同规格），取 210 留余量
+   （与 useSiteColumns.ts 的 ACTS_W 一致，它参与 tableMinW 计算）。
    按钮可辨识性由 title / aria-label 保留（<=720 本就只显图标）。 */
 @media (max-width: 1799px) {
-  col.w-sacts { width: 168px; }
+  col.w-sacts { width: 210px; }
   /* ⚠ 原选择器写成 `.actions ...`，而模板类名是 `td.col-actions`，规则从未命中：
-     1440px 实测 4×61px 按钮溢出单元格 107px，「证书」「删除」完全不可见。 */
+     1440px 实测多按钮溢出单元格，「证书」「删除」完全不可见。 */
   td.col-actions .btn-label { display: none; }
   td.col-actions .btn-sm { padding: 4px 7px; }
 }
