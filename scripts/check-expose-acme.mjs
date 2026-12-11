@@ -102,7 +102,7 @@ const hookTpl = stripShellComments(be('deploy/expose-cert-deploy-hook.sh'))
 const api = rustProd(be('crates/panel-api/src/routes/expose.rs'))
 const shared = rustProd(be('crates/panel-api/src/expose_acme.rs'))
 const cli = rustProd(be('crates/panel-cli/src/cmd/security.rs'))
-const cliMain = rustProd(be('crates/panel-cli/src/main.rs'))
+const cliMain = rustProd(be('crates/panel-cli/src/main.rs')) + '\n' + rustProd(be('crates/panel-cli/src/cli.rs'))
 const doc = be('docs/deployment.md')
 const view = stripComments(fe('src/views/ExposeWizardView.vue'))
 const types = stripComments(fe('src/api/types.ts'))
@@ -117,7 +117,7 @@ const sentinels = [
   [api, 'pub async fn apply(', 'expose.rs'],
   [shared, 'pub async fn run(plan: &Plan, r: &dyn Reporter)', 'expose_acme.rs'],
   [cli, 'pub(crate) fn expose(', 'cmd/security.rs'],
-  [cliMain, 'Cmd::Expose {', 'main.rs'],
+  [cliMain, 'Cmd::Expose {', 'cli.rs'],
   [doc, '### 2.5 公网远程访问', 'docs/deployment.md'],
   [view, 'const tlsMode = ref<TlsMode>', 'ExposeWizardView.vue'],
   [types, 'export interface ExposeApplyReq', 'types.ts'],
@@ -280,10 +280,10 @@ for (const [needle, who] of [
   ['cmd::security::expose(cmd::security::ExposeOpts {', '委派入口收进具名结构体'],
   ['acme, email, no_tls,\n', 'Cmd::Expose 全字段下发'],
 ]) {
-  must(cliMain, needle, `main.rs（${who}）`)
+  must(cliMain, needle, `cli.rs（${who}）`)
 }
-exactly(cliMain, 'acme: bool', 1, 'main.rs')
-exactly(cliMain, 'no_tls: bool', 1, 'main.rs')
+exactly(cliMain, 'acme: bool', 1, 'cli.rs')
+exactly(cliMain, 'no_tls: bool', 1, 'cli.rs')
 
 for (const [needle, who] of [
   ['pub(crate) struct ExposeOpts', '十个入参收进具名结构体'],
