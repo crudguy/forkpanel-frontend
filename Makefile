@@ -6,13 +6,13 @@
 #
 # 一律走 node_modules/.bin 下的二进制，不依赖 npm/pnpm/yarn 哪一种包管理器。
 
-.PHONY: check typecheck test coverage contract build ui size audit
+.PHONY: check typecheck test coverage contract gen-types build ui size audit
 
 # 提交前 / CI 跑这个。
 # 注意 build 自身已含 vue-tsc --noEmit，故不另跑 typecheck（省一次全量类型检查）；
 # typecheck 保留为独立目标，供改动中快速单跑。
 # size 放在最后：它校验的是 build 的产物，必须等构建出来才有意义（审计 P2-2）。
-check: test contract build ui size
+check: test contract check-gen-types build ui size
 
 typecheck:
 	./node_modules/.bin/vue-tsc --noEmit
@@ -36,9 +36,15 @@ coverage:
 contract:
 	bash ci/check-contract.sh
 
+gen-types:
+	node scripts/gen-api-types.mjs
+
+check-gen-types:
+	node scripts/gen-api-types.mjs && git diff --exit-code src/api/gen/types.ts
+
 build:
-	./node_modules/.bin/vue-tsc --noEmit && ./node_modules/.bin/vite build && \
-		node scripts/check-no-comments.mjs
+	node scripts/gen-api-types.mjs && ./node_modules/.bin/vue-tsc --noEmit && ./node_modules/.bin/vite build && \
+		node scripts/check-no-comments.mjs && node scripts/sync-embed.mjs
 
 # 清单只在 scripts/run-ui-guards.mjs 里维护一份：Makefile 与 package.json
 # 都转发到它，避免"本地跑一套、CI 跑另一套"的静默缺口（守卫条数以该文件为准）。

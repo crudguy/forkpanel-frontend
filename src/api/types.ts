@@ -1,4 +1,7 @@
 import { ref } from 'vue'
+import type { components as GenComponents } from './gen/types'
+
+export type GenSchemas = GenComponents['schemas']
 
 /**
  * 能力矩阵类型与判定。
