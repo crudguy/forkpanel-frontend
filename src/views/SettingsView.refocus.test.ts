@@ -7,10 +7,10 @@ import { readFileSync } from 'node:fs'
  * 断言读 SettingsView.vue 的真实模板/脚本锚点（不是注释措辞）：
  * - 已移除的只读系统信息展示不得复活（运行环境卡 / 部署配置键值表 / 面板与安装
  *   键值表 / 预留项卡 / 独立权限徽章卡）——复活即回到"两处信息互相冲突"的老路。
- * - 可编辑 / 可操作锚点仍在：LLM 保存、角色创建、重启、升级、能力矩阵 #caps
+ * - 可编辑 / 可操作锚点仍在：LLM 保存、角色创建、公网 IP 核准、能力矩阵 #caps
  *   （设置内的能力总览入口；topbar 徽标已改指主机监控，锚点仍是手动深链落点）。
- *   其中 LLM 保存与重启/升级的**实现**已抽到 composable（2026-12-09），
- *   这里同时断言「实现处有调用」+「视图仍接线」。
+ *   重启 / 检查更新 / 升级统一在右上角版本号入口（2026-12-11 移出设置页），
+ *   设置页若再复制一份，两处门控与提示就会各自漂移。
  * - 「我的权限」徽章并入角色卡（顺序断言），不再独立成卡。
  */
 const SRC = readFileSync(new URL('./SettingsView.vue', import.meta.url), 'utf8')
@@ -49,15 +49,23 @@ describe('设置页重构守卫：可编辑与可操作锚点保持', () => {
     expect(SRC.match(/id="caps"/g)?.length).toBe(1)
   })
   it('四类操作/保存入口各就位', () => {
-    // 保存入口在 useLlmSettings.ts；维护操作在 useMaintenance.ts；角色增删在 useRoles.ts
+    // 保存入口在 useLlmSettings.ts；本页维护只剩公网 IP 核准；角色增删在 useRoles.ts
     expect(LLM.includes('API.settings.patch()')).toBe(true)
     expect(SRC.includes('useLlmSettings(')).toBe(true)
     expect(ROLES.match(/API\.roles\.create\(\)/g)?.length).toBe(1)
     expect(SRC.includes('useRoles(')).toBe(true)
-    expect(MAINT.match(/API\.system\.restart\(\)/g)?.length).toBe(1)
-    expect(MAINT.match(/API\.system\.upgrade\(\)/g)?.length).toBe(1)
+    expect(MAINT.includes('API.system.publicIp()')).toBe(true)
     expect(SRC.includes('useMaintenance(')).toBe(true)
     expect(SRC.includes('class="restart-row"')).toBe(true)
+  })
+  it('重启 / 检查更新 / 升级只在右上角，设置页不再重复一份', () => {
+    const TOP = readFileSync(
+      new URL('../components/TopbarMaintenance.vue', import.meta.url), 'utf8')
+    expect(TOP.match(/API\.system\.restart\(\)/g)?.length).toBe(1)
+    expect(TOP.match(/API\.system\.upgradeCheck\(\)/g)?.length).toBe(1)
+    expect(TOP.match(/API\.system\.upgrade\(\)/g)?.length).toBe(1)
+    expect(MAINT.includes('API.system.restart()')).toBe(false)
+    expect(MAINT.includes('API.system.upgrade()')).toBe(false)
   })
   it('「我的权限」徽章并入角色卡：位于角色卡标题之后', () => {
     expect(SRC.match(/class="myperms"/g)?.length).toBe(1)

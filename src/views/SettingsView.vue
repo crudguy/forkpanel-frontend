@@ -8,7 +8,8 @@
  *   关时后端不外发任何诊断数据（diagnose 回退纯规则报告），与未配置同路
  * - 角色与权限（RBAC）：创建/删除自定义角色；「我的权限」徽章并入本卡作参照
  *   （创建角色的规则 = 权限必须是自身权限的子集，徽章就是那个"自身权限"）
- * - 面板维护：重启 / 检查更新 / 执行升级 / 核准公网 IP（owner 门控）+ localhost_only 可达性引导
+ * - 面板维护：核准公网 IP（owner 门控）+ localhost_only 可达性引导；
+ *   检查更新 / 升级 / 重启面板统一在右上角版本号入口，本页不再重复
  * - 能力矩阵（#caps）：功能模块开关状态总览（只读），「设置 → 能力矩阵」页签入口
  *
  * 已移除的只读展示（勿复活，守卫 SettingsView.refocus.test.ts 钉住）：
@@ -72,16 +73,8 @@ const supportedCount = computed(() => caps.value.filter(([, c]) => c.supported).
 const report = ref<SettingsReport | null>(null)
 const formError = ref('')
 
-/** 「重启面板」按钮的悬停说明：重启会中断当前连接。 */
-const restartHint = '重启会中断当前连接；服务恢复后页面自动刷新。'
-
-// ── 面板维护：升级 / 重启 / 公网 IP 核准见 useMaintenance.ts ──
-// 等待逻辑一律走 serviceResume（判据形态由 scripts/check-maintenance-wait.mjs 钉住）。
-const {
-  restartOpen, restarting, upgrade, checkingUpgrade, upgradeErr, upgradeOpen, upgrading,
-  canCheckUpdate, installation, pubIp, pubIpBusy, pubIpErr, canApproveIp,
-  loadPublicIp, approvePublicIp, checkUpgrade, doUpgrade, doRestart,
-} = useMaintenance({ report })
+// ── 面板维护：本页只留独有的公网 IP 核准（升级/重启在右上角版本号入口）──
+const { pubIp, pubIpBusy, pubIpErr, canApproveIp, loadPublicIp, approvePublicIp } = useMaintenance()
 
 // ── 首屏面板设置加载：useAsync 收敛 loading/error 状态机 ──
 // formError 被 save/clearKey/testConn 共享，故 onError 写回 formError（不改名）；
@@ -258,29 +251,14 @@ onMounted(async () => {
         <div class="sec-head">
           <Icon name="gear" :size="16" /> 面板维护
           <HintTip wide label="面板维护说明">
-            <p>重启、升级与公网 IP 核准是本页仅有的系统级操作；部署级参数（监听、会话、审计、备份等）
-              在面板内<strong>不可改</strong>，需按下方提示编辑 config.toml 后重启生效——</p>
+            <p>公网 IP 核准是本页仅有的系统级操作；重启与升级在右上角版本号里完成。
+              部署级参数（监听、会话、审计、备份等）在面板内<strong>不可改</strong>，
+              需按下方提示编辑 config.toml 后重启生效——</p>
             <p>那类只读数值不再在此罗列，安装落点见「系统 → 目录」页。</p>
             <p v-if="report.deployment.hint">{{ report.deployment.hint }}</p>
           </HintTip>
         </div>
 
-        <!-- 操作行：重启是 owner 专属（后端 can_restart 判定），admin 只看到说明。 -->
-        <div class="restart-row">
-          <button v-if="installation?.can_restart" class="btn-ghost btn-sm" type="button"
-            :disabled="restarting" :title="restartHint" @click="restartOpen = true">
-            {{ restarting ? '重启中…' : '重启面板' }}
-          </button>
-          <button v-if="canCheckUpdate" class="btn-ghost btn-sm" type="button"
-            :disabled="checkingUpgrade" @click="checkUpgrade">
-            {{ checkingUpgrade ? '检查中…' : '检查更新' }}
-          </button>
-          <button v-if="upgrade?.available && installation?.can_upgrade" class="btn-ghost btn-sm" type="button"
-            :disabled="upgrading" @click="upgradeOpen = true">
-            {{ upgrading ? '升级中…' : '执行升级' }}
-          </button>
-          <span v-if="!installation?.can_restart" class="dim tiny">仅 owner 可重启面板。</span>
-        </div>
         <!-- 公网 IP：展示性事实（config.toml [info]）；「核准 IP」重新探测一次并写回。
              owner 专属——写的是面板自身部署文件，与重启同档；admin 只读值。 -->
         <div class="restart-row">
@@ -292,18 +270,6 @@ onMounted(async () => {
           </button>
         </div>
         <p v-if="pubIpErr" class="sec-note">核准失败：{{ pubIpErr }}</p>
-        <!-- 检查更新反馈：只在点过「检查更新」后出现（操作反馈，不是常驻系统信息）。 -->
-        <p v-if="checkingUpgrade" class="sec-note">检查中…</p>
-        <p v-else-if="upgradeErr" class="sec-note">检查失败：{{ upgradeErr }}</p>
-        <p v-else-if="upgrade?.available" class="sec-note">
-          有新版本 <b>{{ upgrade.latest }}</b>（当前 {{ upgrade.current }}）。命令行：<code class="mono">sudo panel upgrade</code>
-          （下载 → 验签 → 失败自动回滚；配置与数据保留）。
-        </p>
-        <p v-else-if="upgrade" class="sec-note">已是最新（{{ upgrade.current }}）。</p>
-        <p v-if="upgrade?.available && installation && !installation.can_upgrade" class="sec-note">
-          Web 升级不可用：{{ installation.upgrade_blocked_reason }}
-        </p>
-
         <!-- 部署级参数说明（report.deployment.hint）已并入上方「面板维护」标题旁的气泡，
              原样透传后端文案，不在此处重复常驻。 -->
 
@@ -519,13 +485,6 @@ onMounted(async () => {
       detail="将删除加密存储的 API Key；AI 助手会退回纯规则诊断，重新启用需再次填写服务商密钥。"
       @confirm="clearKeyOpen = false; clearKey()" @cancel="clearKeyOpen = false" />
 
-    <ConfirmDialog :open="restartOpen" danger title="重启面板"
-      detail="将执行 systemctl restart panel：当前页面会短暂断连，服务恢复后自动刷新；正在运行的任务与上传会被中断。"
-      @confirm="doRestart" @cancel="restartOpen = false" />
-
-    <ConfirmDialog :open="upgradeOpen" danger title="执行升级" confirm-word="UPGRADE"
-      :detail="`将从 ${installation?.app_version ?? '当前版本'} 升级到 ${upgrade?.latest ?? '最新版'}：下载签名包并验签后替换二进制并重启；失败会自动回滚旧版本。输入 UPGRADE 确认。`"
-      @confirm="doUpgrade" @cancel="upgradeOpen = false" />
   </div>
 </template>
 

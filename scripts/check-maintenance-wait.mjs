@@ -9,8 +9,9 @@
  * 操作"时才看得见。
  *
  * 现在已抽到 `src/composables/serviceResume.ts`（`isRecovered` 纯判据 +
- * `waitForRecovery` 轮询骨架）。本守卫钉的**不是**那份实现（它有 14 条行为单测），
+ * `waitForRecovery` 轮询骨架）。本守卫钉的**不是**那份实现（它有 21 条行为单测），
  * 而是「调用方不许再各写一份」，以及「判据语义不许在调用方被降级」。
+ * 设置页入口移除后（2026-12-11），唯一调用方是 TopbarMaintenance.vue。
  *
  * 为什么判据要在调用方钉：`after-down`（重启系统）要求**先见过断连**才算恢复，
  * 若被顺手改成 `any-response`（能应答就算恢复），那么 reboot 因权限不足根本没生效时
@@ -35,13 +36,8 @@ const TARGETS = [
     // 升级 / 重装 → version-changed；重启面板 → any-response；重启系统 → after-down
     kinds: ['version-changed', 'any-response', 'after-down'],
   },
-  {
-    // 2026-12-09 从 SettingsView.vue 抽出：判据跟着被检查的那份文件走，
-    // 不收宽成「全仓 grep 到就算过」（那样谁都能在别处复制一份而守卫照绿）。
-    file: 'src/composables/useMaintenance.ts',
-    // 升级 → version-changed；重启面板 → any-response
-    kinds: ['version-changed', 'any-response'],
-  },
+  // 2026-12-11：设置页的「检查更新 / 执行升级 / 重启面板」已移除，统一到右上角，
+  // 故这里只剩一个调用方。若将来再有人复制一份等待循环到别处，TOTAL 对不上会当场判红。
 ]
 
 const TOTAL = TARGETS.reduce((n, t) => n + t.kinds.length, 0)
@@ -117,7 +113,7 @@ if (callsSeen !== TOTAL) {
 // [3] 逻辑搬进 composable 后，调用方必须真的接线：
 // 被登记文件里写对了、页面却没用上，等于没做（本项目「假控制」的同族失败）。
 const WIRED = [
-  { file: 'src/views/SettingsView.vue', needle: 'useMaintenance(', why: '维护操作' },
+  { file: 'src/views/SettingsView.vue', needle: 'useMaintenance(', why: '公网 IP 核准（升级/重启已移至右上角）' },
 ]
 for (const w of WIRED) {
   let src = ''

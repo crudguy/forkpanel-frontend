@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 顶栏维护簇：版本号（点击弹出版本面板：检查更新 + 升级）、重装、重启（面板 / 系统）。
+ * 顶栏维护簇：版本号（点击弹出版本面板：检查更新 + 升级 + 重装）、重启（面板 / 系统）。
  *
  * 门控：整体只对 `system.manage` 可见；owner 判定由后端最终裁决（非 owner 点击后
  * 返回 10003，前端 toast 提示）。
@@ -10,8 +10,8 @@
  * 会被错误解算（遮罩只覆盖顶栏一条、点外面关不掉）。坐标由 placeXxx() 按触发按钮
  * 实测 getBoundingClientRect 下发（fixed + right 对齐），窗口缩放时重算。
  *
- * 重装 = 复用现有 `upgrade` 路由（发行包重新部署，保留配置与数据）；与「执行升级」
- * 同源，故同样受 `[danger] allow_web_upgrade` 门控（can_upgrade）。
+ * 重装 = 复用现有 `upgrade` 路由（发行包重新部署，保留配置与数据），与「执行升级」
+ * 同源，故一并收进版本面板、同受 can_upgrade 门控；不再单独占一个顶栏按钮。
  *
  * 重启系统打破「高危操作不暴露 Web UI」的默认纪律，故用「输入确认词 REBOOT」强二次确认。
  */
@@ -260,13 +260,6 @@ usePolling({ fn: () => { if (canSys.value) void checkUpgrade() }, ms: 12 * 60 * 
       <span v-if="updateBadge" class="up-dot" :title="`有新版本 ${upgrade?.latest ?? ''}`" />
     </button>
 
-    <!-- 重装：复用 upgrade 路由（发行包重新部署） -->
-    <button v-if="canUpgrade" type="button" class="m-btn" title="重新安装最新发行版（保留配置与数据）"
-      :disabled="upgrading" @click="reinstallOpen = true">
-      <Icon name="download" :size="15" />
-      <span>{{ upgrading ? '重装中…' : '重装' }}</span>
-    </button>
-
     <!-- 重启下拉（面板 / 系统） -->
     <div v-if="canRestart" class="restart-wrap">
       <button ref="restartBtn" type="button" class="m-btn" :aria-expanded="restartMenu"
@@ -320,6 +313,11 @@ usePolling({ fn: () => { if (canSys.value) void checkUpgrade() }, ms: 12 * 60 * 
             :disabled="upgrading" @click="upgradeOpen = true">
             <Icon name="download" :size="14" /> {{ upgrading ? '升级中…' : '执行升级' }}
           </button>
+          <!-- 重装与升级同源（保留配置与数据），放在同一面板里，不单独占顶栏位置 -->
+          <button v-if="canUpgrade" class="vp-reinstall" type="button"
+            :disabled="upgrading" @click="reinstallOpen = true">
+            <Icon name="download" :size="14" /> {{ upgrading ? '重装中…' : '重装最新版' }}
+          </button>
         </template>
       </div>
     </Teleport>
@@ -364,7 +362,7 @@ usePolling({ fn: () => { if (canSys.value) void checkUpgrade() }, ms: 12 * 60 * 
   background: var(--c-ok); box-shadow: 0 0 0 2px var(--c-bg);
 }
 
-/* 通用维护按钮（重装 / 重启）：图标 + 文字的 ghost 按钮，与顶栏其余控件等高 */
+/* 重启按钮：图标 + 文字的 ghost 按钮，与顶栏其余控件等高 */
 .m-btn {
   display: inline-flex; align-items: center; gap: 6px; flex: none; height: 34px; padding: 0 12px;
   border: 1px solid var(--c-border); border-radius: 999px;
@@ -422,6 +420,15 @@ usePolling({ fn: () => { if (canSys.value) void checkUpgrade() }, ms: 12 * 60 * 
 }
 .vp-upgrade:hover:not(:disabled) { filter: brightness(1.08); }
 .vp-upgrade:disabled { opacity: .6; cursor: default; }
+/* 重装是次级操作：同面板内用 ghost 按钮与主的「执行升级」区分 */
+.vp-reinstall {
+  display: inline-flex; align-items: center; gap: 6px; width: 100%; justify-content: center;
+  height: 34px; margin-top: 8px; border: 1px solid var(--c-border); border-radius: var(--radius-xs);
+  background: var(--c-bg); color: var(--c-text); font-size: var(--fs-13); font-weight: 600; cursor: pointer;
+  transition: background .15s ease, border-color .15s ease;
+}
+.vp-reinstall:hover:not(:disabled) { background: var(--c-hover); border-color: var(--c-border-strong); }
+.vp-reinstall:disabled { opacity: .6; cursor: default; }
 
 @media (max-width: 720px) {
   .m-btn span { display: none; }
