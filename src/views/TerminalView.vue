@@ -135,6 +135,10 @@ function ensureTerm(id: string): TermSession | null {
     fontFamily: XTERM_FONT_FAMILY,
     fontSize: 13,
     cursorBlink: true,
+    // 细竖条光标：默认 block 会在提示符处画一个方块，与真实输入光标叠成
+    // 「上面一行的小方块」。终端里已经有闪烁光标，不再额外显示块状指示。
+    cursorStyle: 'bar',
+    cursorWidth: 2,
     theme: termTheme(),
     // 严格 CSP 下 xterm 动态注入的 <style> 需带本次 nonce，否则光标/ANSI 颜色失效。
     documentOverride: xtermDocument(),

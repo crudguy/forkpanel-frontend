@@ -122,6 +122,13 @@ const term = vueCode('src/views/TerminalView.vue')
 if (ruleBody(term, '.tab.on .tdot.on')?.includes('--c-on-accent')) {
   errors.push('TerminalView 激活标签里的状态点仍是白点：浅底下会看不见')
 }
+// 终端已有闪烁输入光标：block 会在提示符处再画一个方块，视觉上就是
+// 「输入位置上面多一个方块提示」。这里钉住细竖条，防止默认值回潮。
+if ((term.match(/new Terminal\(/g) ?? []).length !== 1) {
+  errors.push('哨兵失效：TerminalView 的 new Terminal 定义不是恰好一处')
+} else if (!term.includes("cursorStyle: 'bar'")) {
+  errors.push('TerminalView 光标回退成 block 方块：输入位置会多出一个方块提示')
+}
 const detail = vueCode('src/views/ServiceDetailView.vue')
 if (!ruleBody(detail, '.tab.active')?.includes('var(--seg-on-fg)')) {
   errors.push('ServiceDetailView 下划线子页签的激活色没跟分段规范对齐')
