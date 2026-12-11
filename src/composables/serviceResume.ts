@@ -80,12 +80,38 @@ export interface RecoveryOptions {
 }
 
 /**
+ * 全局唯一的页面刷新入口：用户主动操作（serviceResume）与后台版本监听
+ * （usePanelVersionWatch）都可能判定"该刷新了"，必须共用一把去重锁。
+ *
+ * 去重窗口 30s 而不是"永久"：锁写在 sessionStorage（关闭标签即清），且带时间戳，
+ * 避免某次 reload 被浏览器拦下之后再也不刷新。窗口内重复调用直接返回。
+ */
+const RELOAD_GUARD_KEY = 'fp-reload-in-progress'
+const RELOAD_GUARD_MS = 30_000
+
+export function reloadOnce(): void {
+  try {
+    // 无 DOM 的运行环境（node 单测）没有 sessionStorage：跳过去重，直接刷新。
+    if (typeof sessionStorage !== 'undefined') {
+      const raw = sessionStorage.getItem(RELOAD_GUARD_KEY)
+      const at = raw === null ? 0 : Number(raw)
+      if (Number.isFinite(at) && Date.now() - at < RELOAD_GUARD_MS) return
+      sessionStorage.setItem(RELOAD_GUARD_KEY, String(Date.now()))
+    }
+  } catch {
+    // sessionStorage 被禁用（隐私模式/企业策略）时放弃去重：宁可多刷一次，
+    // 也不能让用户停在旧版本页面上以为升级没生效。
+  }
+  location.reload()
+}
+
+/**
  * 轮询等到服务恢复后刷新页面；超时则交回 `onTimeout`（不刷新、不抛错）。
  *
  * 刷新后立即返回——页面正在卸载，调用方后续语句不应再执行。
  */
 export async function waitForRecovery(opts: RecoveryOptions): Promise<void> {
-  const reload = opts.onReload ?? (() => { location.reload() })
+  const reload = opts.onReload ?? reloadOnce
   let sawDown = false
   const deadline = Date.now() + opts.timeoutMs
   while (Date.now() < deadline) {

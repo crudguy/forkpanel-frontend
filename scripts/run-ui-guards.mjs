@@ -42,6 +42,8 @@ export const UI_GUARDS = [
   'check-bulk-scope.mjs',
   // 2026-11-05 Q-09 新增：升级/重装/重启的等待逻辑必须走 serviceResume，判据形态不得降级
   'check-maintenance-wait.mjs',
+  // 2026-12-11 任意来源升级后自动刷新：去重刷新 + 版本轮询 + 全局布局接线缺一不可
+  'check-version-watch.mjs',
   // 2026-11-05 Q-09 新增：容器 6 个 Tab 的加载动作必须走 useRowLoad/useAsync
   'check-tab-load.mjs',
   // 2026-11-16 页签组织：.tab-pane 必须 display:contents（否则父级 gap 失效）、面板必须 v-show

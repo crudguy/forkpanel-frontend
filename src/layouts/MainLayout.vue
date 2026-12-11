@@ -12,6 +12,7 @@ import ErrorBoundary from '@/components/ErrorBoundary.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useNotificationsStore } from '@/stores/notifications'
 import { usePolling } from '@/composables/usePolling'
+import { usePanelVersionWatch } from '@/composables/usePanelVersionWatch'
 import { whyDisabledForPath } from '@/composables/navPolicy'
 import { sysBadgeTip } from '@/composables/sysBadge'
 import { distroLabel } from '@/composables/systemLabel'
@@ -31,6 +32,10 @@ const route = useRoute()
 const router = useRouter()
 // 命令面板候选直接来自路由表（唯一事实源），不在组件里维护会漂移的清单
 const commandRoutes = router.getRoutes()
+
+// 任意来源升级后自动刷新：SSH/终端升级没有"发起操作的那个页面"去轮询 /version，
+// 所以监听必须挂在全局布局上，而不是某个维护按钮里。
+usePanelVersionWatch()
 
 // 表格密度（B8）：全站共享偏好，放用户菜单里——它是"看的方式"，不是某一页的
 // 功能，塞进某个视图的工具条会让用户以为只影响那一页。主题与时区同处此菜单。
