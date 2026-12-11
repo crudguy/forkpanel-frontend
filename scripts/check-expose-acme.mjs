@@ -277,7 +277,7 @@ for (const [needle, who] of [
   ['email: Option<String>', '--email 参数'],
   ['no_tls: bool', '--no-tls 开关'],
   ['acme, email, no_tls } =>', 'Cmd::Expose 解构新字段'],
-  ['cmd::security::expose(cmd::security::ExposeOpts {', '委派入口收进具名结构体'],
+  ['cmd::security::expose(&cli, &os, cmd::security::ExposeOpts {', '委派入口收进具名结构体'],
   ['acme, email, no_tls,\n', 'Cmd::Expose 全字段下发'],
 ]) {
   must(cliMain, needle, `cli.rs（${who}）`)
@@ -287,7 +287,7 @@ exactly(cliMain, 'no_tls: bool', 1, 'cli.rs')
 
 for (const [needle, who] of [
   ['pub(crate) struct ExposeOpts', '十个入参收进具名结构体'],
-  ['pub(crate) fn expose(opts: ExposeOpts)', '结构体签名'],
+  ['pub(crate) fn expose(cli: &Cli, os: &Arc<dyn panel_os::OsAdapter>, opts: ExposeOpts)', '结构体签名'],
   ['expose_acme::choose_tls(expose_acme::TlsFlags {', '五档走共享判据'],
   ['rt.block_on(expose_acme::run(&plan, &CliReporter))', '真正执行共享编排'],
   ['impl expose_acme::Reporter for CliReporter', 'CLI 进度出口'],

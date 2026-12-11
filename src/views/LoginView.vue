@@ -127,6 +127,14 @@ async function copyPassword() {
 // 首启「从文件读取令牌」：浏览器经 localhost 端点取服务器磁盘上的明文令牌，
 // 免手抄终端输出。仅 localhost 可取（远程 / 反代在 non-loopback 终结 → 403）；
 // 面板已初始化（owner 已存在 / 令牌已用 / 过期）→ 404。
+//
+// 公网 IP 直连首启（安装默认形态）下，这个按钮必然 403：码只能从安装输出 /
+// 服务器终端拿。故非回环访问时干脆不显示按钮，直接告诉用户去哪儿抄码，
+// 免得点出一个红色错误让人以为安装坏了。
+const onLoopback = computed(() => {
+  const h = window.location.hostname
+  return h === '127.0.0.1' || h === 'localhost' || h === '::1' || h === '[::1]'
+})
 const readTokenError = ref('')
 async function readTokenFromFile() {
   if (bBusy.value) return
@@ -168,7 +176,13 @@ async function submitBootstrap() {
     mode.value = 'done'
   } catch (e) {
     const code = (e as { code?: number }).code
-    bError.value = code === 10005 ? '该面板已完成初始化，请直接登录' : errorText(e)
+    if (code === 10005) {
+      bError.value = '该面板已完成初始化，请直接登录'
+    } else if (code === 10011) {
+      bError.value = '初始化码不正确或已过期（30 分钟有效，用后即焚）。请在安装输出或服务器终端重新获取'
+    } else {
+      bError.value = errorText(e)
+    }
   } finally {
     bBusy.value = false
   }
@@ -190,15 +204,18 @@ async function submitBootstrap() {
       <h1>初始化面板</h1>
 
       <p v-if="!tokenActive" class="warn" role="alert">
-        引导令牌不存在或已过期：在服务器上重启 <code>panel serve</code> 可重新生成
+        初始化码不存在或已过期：在服务器上重启面板服务（<code>sudo systemctl restart panel</code>）可重新生成
       </p>
 
       <label>
-        <span>引导令牌</span>
+        <span>初始化码</span>
         <div class="pw-field">
           <input v-model="bToken" autocomplete="off" spellcheck="false" required :disabled="bBusy" placeholder="32 位十六进制" />
-          <button type="button" class="pw-toggle" :disabled="bBusy" @click="readTokenFromFile">从文件读取</button>
+          <button v-if="onLoopback" type="button" class="pw-toggle" :disabled="bBusy" @click="readTokenFromFile">从文件读取</button>
         </div>
+        <span v-if="!onLoopback" class="hint">
+          初始化码在安装输出或服务器终端显示（30 分钟有效，创建 owner 后立即失效）
+        </span>
       </label>
       <p v-if="readTokenError" class="error" role="alert">{{ readTokenError }}</p>
 
