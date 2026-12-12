@@ -38,29 +38,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/auth/bootstrap-token": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * 取引导令牌（仅 localhost，供首启页「从文件读取令牌」）
-         * @description 仅当数据库无 owner 且引导令牌有效时返回 data.token（一次性引导令牌明文）。
-         *     令牌由 serve 首启写入 <data_dir>/bootstrap.token（权限 0600、root 拥有）；本端点
-         *     **只接受回环地址的 peer**（非 loopback 一律 403），远程攻击者即使能访问端口也取不到。
-         *     bootstrap 成功后该文件立即删除，此后返回 404。
-         */
-        get: operations["get_auth_bootstrap_token"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/auth/bootstrap": {
         parameters: {
             query?: never;
@@ -4133,10 +4110,6 @@ export interface components {
             /** @description 引导令牌是否仍有效（false 需重启 serve 重新生成） */
             token_active?: boolean;
         };
-        BootstrapTokenResponse: {
-            /** @description 一次性引导令牌明文（仅 localhost 可取，bootstrap 后失效） */
-            token?: string;
-        };
         LoginRequest: {
             username: string;
             password: string;
@@ -6134,40 +6107,6 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Envelope"];
                 };
-            };
-        };
-    };
-    get_auth_bootstrap_token: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description ok（data.token 即一次性引导令牌） */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Envelope"];
-                };
-            };
-            /** @description 请求来自非回环地址（10003） */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description 无 owner 不成立 / 令牌已用或已过期（10004） */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
             };
         };
     };
