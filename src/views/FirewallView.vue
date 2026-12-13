@@ -27,7 +27,7 @@ import TablePager from '@/components/TablePager.vue'
 import { useTableControls, type SortColumn } from '@/composables/useTableControls'
 import { toast } from '@/composables/useToast'
 import { matchFields } from '@/composables/listSearch'
-import { parsePorts, hitsProtectedPort, applyConfirm, needsMigration, newPortError, applyToast, portExposure, portExposureLabel, type FirewallAction } from '@/composables/firewallRules'
+import { parsePorts, hitsEffectiveSshPort, applyConfirm, needsMigration, newPortError, applyToast, portExposure, portExposureLabel, type FirewallAction } from '@/composables/firewallRules'
 
 interface Rule {
   id: string; ports: string; protocol: string; action: string
@@ -82,16 +82,16 @@ function focusAllow() {
 }
 const ports = ref('80,443')
 const action = ref<FirewallAction>('allow')
-/** 后端现读 sshd 配置下发的受保护端口；前端不自行推断 SSH 端口 */
-const protectedPorts = ref<number[]>([])
+/** 后端现读下发的**当前生效** SSH 端口；只有封它才要求迁移，过渡期旧端口不算 */
+const effectiveSshPort = ref<number | null>(null)
 /** 只读观察值：面板链的默认策略 + 本机监听端口，解释「为什么列表里没有 22」 */
 const defaultPolicy = ref<string | null>(null)
 const listeningPorts = ref<number[]>([])
-/** 封禁 SSH 端口时必需的新端口：先迁移过去再封禁，避免失联 */
+/** 封禁当前生效 SSH 端口时必需的新端口：先迁移过去再封禁，避免失联 */
 const newSshPort = ref('')
-/** 实时判定：填中 SSH 端口就展开新端口输入行，不必先点「应用」才知道要迁移 */
+/** 实时判定：填中当前生效端口才展开新端口输入行；封已迁移走的旧端口直接放行 */
 const migrationRequired = computed(() =>
-  needsMigration(action.value, hitsProtectedPort(parsePorts(ports.value, action.value), protectedPorts.value))
+  needsMigration(action.value, hitsEffectiveSshPort(parsePorts(ports.value, action.value), effectiveSshPort.value))
 )
 const source = ref('')
 const comment = ref('')
@@ -102,12 +102,12 @@ async function load() {
   // 不挡请求——不 gate 的话用户先看到红色报错再看到"不支持"，体验割裂。
   if (!auth.supported(CAP.FIREWALL_MANAGE)) return
   try {
-    const r = await api.get<{ backend: string; active: boolean; rules: Rule[]; protected_ports?: number[]; default_policy?: string | null; listening_ports?: number[] }>(API.firewall.rules())
+    const r = await api.get<{ backend: string; active: boolean; rules: Rule[]; protected_ports?: number[]; effective_ssh_port?: number | null; default_policy?: string | null; listening_ports?: number[] }>(API.firewall.rules())
     backend.value = r.backend; active.value = r.active
     // 兜底：后端无规则时可能返 null（表格的 sorted/统计都假定是数组）
     rules.value = r.rules ?? []
-    // 旧后端/读失败时为空：后端 apply 仍会独立兜底拦截，前端只是提前提示
-    protectedPorts.value = r.protected_ports ?? []
+    // 旧后端没下发时保持 null：纯函数按 22 保守回退；后端 apply 也会独立兜底
+    effectiveSshPort.value = r.effective_ssh_port ?? null
     // 旧后端没有这两个字段时保持 null/[]，UI 如实显示「读不到」，不猜放行/封禁
     defaultPolicy.value = r.default_policy ?? null
     listeningPorts.value = r.listening_ports ?? []
@@ -132,12 +132,12 @@ async function apply() {
   const applied = ports.value
   const act = action.value
   const parsed = parsePorts(applied, act)
-  const migrate = needsMigration(act, hitsProtectedPort(parsed, protectedPorts.value))
+  const migrate = needsMigration(act, hitsEffectiveSshPort(parsed, effectiveSshPort.value))
   const newPort = newSshPort.value.trim()
   try {
     // 兜底：有人绕过 prepareApply 直接触发提交时，仍要拦住缺失/不安全的新端口。
     if (migrate) {
-      const reason = newPortError(newPort, parsed, protectedPorts.value)
+      const reason = newPortError(newPort, parsed)
       if (reason) { fieldErrs.value = { newPort: reason }; return }
     }
     const r = await api.post<{ added: number; removed: number; unchanged: number; warnings: string[]; ssh_migrated_to?: number }>(
@@ -194,7 +194,7 @@ function prepareApply() {
   const highRisk = migrationRequired.value
   if (highRisk) {
     // 命中 SSH 时新端口必填且必须安全：拦在弹窗之前，别让用户确认完才发现无效
-    const reason = newPortError(newSshPort.value, p, protectedPorts.value)
+    const reason = newPortError(newSshPort.value, p)
     if (reason) { fieldErrs.value = { newPort: reason }; return }
   }
   const c = applyConfirm(action.value, ports.value, source.value, highRisk)
@@ -239,17 +239,29 @@ async function setActive(on: boolean) {
 // 删掉用户手动加的防火墙规则，等于替用户拆掉他自己的安全措施。
 const delTarget = ref<Rule | null>(null)
 function askDelete(r: Rule) { if (r.panel_managed) delTarget.value = r }
+function ruleLabel(r: Rule): string {
+  return `${r.direction === 'in' ? '入站' : '出站'} ${r.ports}/${r.protocol}`
+}
+/** 删除 allow 不是"取消规则"而是"禁用端口"：链默认 ACCEPT，确认框必须说清会补 deny。 */
+function deleteDetail(r: Rule): string {
+  const label = ruleLabel(r)
+  if (r.action === 'allow') {
+    return `将删除放行规则 ${label}。默认策略是放行，仅删除规则端口仍可访问，因此后端会同步写入拒绝规则，等同禁用该端口。后端会先快照，失败时自动回滚。`
+  }
+  return `将删除 ${label}（${r.action}）。后端会先快照，失败时自动回滚。`
+}
 
 async function doDelete() {
   const r = delTarget.value
   if (!r) return
   // 关框后 delTarget 就清空了，提示文案必须先从规则上取下来（规则无 name，用方向+端口/协议）
-  const label = `${r.direction === 'in' ? '入站' : '出站'} ${r.ports}/${r.protocol}`
+  const label = ruleLabel(r)
+  const wasAllow = r.action === 'allow'
   busy.value = true
   try {
     await api.del(API.firewall.removeRule(r.id))
     delTarget.value = null
-    toast(`已删除规则 ${label}`)
+    toast(wasAllow ? `已禁用端口 ${r.ports}` : `已删除规则 ${label}`)
     await load()
   // 失败也关框：否则确认框继续盖着、错误在遮罩后，用户只看到「点了没反应」
   } catch (e) { delTarget.value = null; toast(`删除规则失败：${errorText(e)}`, 'err') }
@@ -411,15 +423,15 @@ onMounted(() => { load(); loadFail2ban() })
               :aria-invalid="!!fieldErrs.newPort" @input="clearFieldErr('newPort')" />
             <span v-if="fieldErrs.newPort" class="field-err" role="alert">{{ fieldErrs.newPort }}</span>
           </label>
-          <!-- 失联后果（封禁含当前 SSH 端口）：必须常驻可见，不能收进气泡。 -->
-          <p class="migrate-tip">本次封禁命中仍在监听的 SSH 端口（可能是刚迁移后保留的旧端口）。请填一个不在本次封禁范围内的端口：填当前已生效端口则无需迁移，填其它端口则先迁移并放行，再封禁旧端口；失败自动回滚。</p>
+          <!-- 失联后果（封禁含当前生效 SSH 端口）：必须常驻可见，不能收进气泡。 -->
+          <p class="migrate-tip">本次封禁命中当前生效的 SSH 端口。请填一个不在本次封禁范围内的其它端口：面板会先迁移并放行它，再封禁旧端口；失败自动回滚。封禁已迁移走的旧端口无需填写。</p>
         </div>
         <!-- 仅归属不到某个输入框的错误（无权限等）走整段条；字段校验就近挂在上方各输入框下。 -->
         <p v-if="allowErr" class="err">{{ allowErr }}</p>
         <!-- 说明条是本卡片最后一个元素：传 last 让间距翻到上方，否则会紧贴端口输入行、
              同时把 14px 下边距叠在卡片 padding 上（看上去黏在编辑区底下）。 -->
         <RiskBanner last level="warn" title="封禁端口需二次确认"
-          text="封禁仍在监听的 SSH 端口会导致失联；命中时必须指定一个未被封禁的 SSH 端口。若它不是当前生效端口，面板先迁移并放行、再封禁旧端口；变更前自动快照，任一步失败全程回滚。" />
+          text="封禁当前生效的 SSH 端口会导致失联；此时必须指定另一个未被封禁的端口，面板先迁移并放行、再封禁旧端口。封禁已迁移走的旧端口直接放行；变更前自动快照，失败全程回滚。" />
       </section>
 
       <!-- 入站生效状态：回答「为什么规则列表里没有 22」。这些是只读观察值，不是可删除的规则。 -->
@@ -432,7 +444,7 @@ onMounted(() => { load(); loadFail2ban() })
         </p>
         <!-- 「封禁优先于放行」是解释默认策略与规则列表优先级的要点，
              必须常驻可见：用户会按列表顺序误判（FirewallView.lockout 行为测试钉住这点）。 -->
-        <p class="exposure-hint">封禁优先于放行：要放行已封禁的端口，需先删除对应封禁规则。</p>
+        <p class="exposure-hint">封禁优先于放行：封禁会清掉同端口的放行记录；删除放行记录等同禁用该端口。要重新放行已封禁的端口，需先删除对应封禁规则。</p>
         <template v-if="listeningRows.length">
           <p class="exposure-hint">本机对外监听的端口（只读，不对应规则）：</p>
           <div class="exposure-chips">
@@ -577,8 +589,9 @@ onMounted(() => { load(); loadFail2ban() })
       detail="关闭后面板创建的所有放行规则将不再生效，正在放行的端口（含 SSH）会随后端策略变化，可能导致无法远程连接。请确认你了解此操作的后果。"
       @confirm="setActive(false)" @cancel="confirmOff = false" />
 
-    <ConfirmDialog :open="!!delTarget" danger title="删除防火墙规则"
-      :detail="delTarget ? `将删除 ${delTarget.direction === 'in' ? '入站' : '出站'} ${delTarget.ports}/${delTarget.protocol}（${delTarget.action}）${delTarget.comment ? ' · ' + delTarget.comment : ''}。后端会先快照，失败时自动回滚。` : ''"
+    <ConfirmDialog :open="!!delTarget" danger
+      :title="delTarget?.action === 'allow' ? '删除放行即禁用端口' : '删除防火墙规则'"
+      :detail="delTarget ? deleteDetail(delTarget) : ''"
       @confirm="doDelete" @cancel="delTarget = null" />
 
     <ConfirmDialog :open="confirmAllow" :danger="allowDanger" :title="allowTitle"

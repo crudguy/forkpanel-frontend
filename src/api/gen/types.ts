@@ -2884,9 +2884,9 @@ export interface paths {
         put?: never;
         /**
          * 新增/确保规则存在（追加语义）
-         * @description 只写入本次提交中尚不存在的规则，功能等价的既有规则计为 unchanged，
-         *     幂等且不重复新增。**不会删除任何既有规则**——删除请走 DELETE 端点。
-         *     F-20 之前按「期望最终状态」实现，放行第二个端口会把第一个删掉。
+         * @description 只写入本次提交中尚不存在的规则，功能等价的既有规则计为 unchanged，幂等且不重复新增。
+         *     provider 层不会删既有规则（F-20）；但 API 编排层在封禁前会显式删除被其完全覆盖的
+         *     面板 allow 记录，避免同端口 allow/deny 并存让用户困惑。用户手动规则绝不碰。
          */
         post: operations["post_firewall_rules"];
         delete?: never;
@@ -2905,7 +2905,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** 删除规则 */
+        /** 删除规则（删放行等同禁用该端口） */
         delete: operations["delete_firewall_rules_id"];
         options?: never;
         head?: never;
@@ -5606,8 +5606,10 @@ export interface components {
             /** @example nftables */
             backend?: string;
             rules?: components["schemas"]["FirewallRule"][];
-            /** @description 当前受保护的 SSH 端口（服务端现读 sshd 配置，非写死 22）；封禁规则命中这些端口必须提供 new_ssh_port 先迁移 */
+            /** @description 展示用：当前生效端口 + 过渡期旧端口；不再作为必填 new_ssh_port 的判据 */
             protected_ports?: number[];
+            /** @description 当前生效的 SSH 端口（服务端现读 sshd 配置）；封禁该端口必须提供 new_ssh_port 先迁移，封禁已迁移走的旧端口不需要 */
+            effective_ssh_port?: number;
             /** @description 面板链的入站默认策略（只读观察值）：accept 表示下方未列出的端口默认可访问；null=读不到 */
             default_policy?: string | null;
             /** @description 本机对外监听的 TCP 端口（只读观察值，非面板规则；不含仅本机可访问的 127.0.0.1/::1）；ss 不可用或读失败时为空 */
@@ -11633,7 +11635,7 @@ export interface operations {
                     "application/json": components["schemas"]["Envelope"];
                 };
             };
-            /** @description 规则命中当前受保护的 SSH 端口但未提供 new_ssh_port，或新端口不安全（与当前端口相同/在本次封禁范围内）：必须先迁移 SSH 到新端口再封禁 */
+            /** @description 新增放行被现有封禁完全覆盖，写入不会产生效果 */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -11661,8 +11663,15 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description 已删除，返回 { deleted: id } */
+            /** @description 已删除，返回 { deleted, disabled_instead }；删 allow 时后端补同范围 deny，disabled_instead=true */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 该 allow 命中当前生效 SSH 端口，删除会改为拒绝导致失联；须先用封禁表单迁移 SSH */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };

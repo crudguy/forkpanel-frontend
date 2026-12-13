@@ -42,18 +42,21 @@ export function parsePorts(raw: string, action: FirewallAction): PortParse {
   return { ok: true, singles, ranges, all }
 }
 
+/** 旧后端没下发生效端口时的保守回退，与后端 FALLBACK_SSH_PORT 同口径。 */
+export const EFFECTIVE_SSH_FALLBACK = 22
+
 /**
- * 是否命中受保护的 SSH 端口。受保护端口集由后端 GET /rules 现读下发，
- * 前端不猜端口——否则 SSH 改到 2222 后会继续盯 22，保护错位。
+ * 是否命中**当前生效** SSH 端口。后端 GET /rules 下发 `effective_ssh_port`，
+ * 前端不拿整个 protected_ports 集合猜——过渡期旧端口（如已迁到 22222 后的 22）
+ * 不再是 SSH 入口，封它属于正常收尾，不该展开"新 SSH 端口"输入。
  *
- * `all` 无条件命中：封全部端口必然封掉 SSH，即便端口集暂时读不到也要
- * 走二次确认（后端 `PortSpec::All` 同样无条件拦）。
+ * `all` 无条件命中：封全部端口必然封掉 SSH，即便端口读不到也要走二次确认。
  */
-export function hitsProtectedPort(p: PortParse, protectedPorts: number[]): boolean {
+export function hitsEffectiveSshPort(p: PortParse, effectivePort: number | null): boolean {
   if (!p.ok) return false
   if (p.all) return true
-  return p.singles.some(n => protectedPorts.includes(n))
-    || p.ranges.some(([a, b]) => protectedPorts.some(n => n >= a && n <= b))
+  const ssh = effectivePort ?? EFFECTIVE_SSH_FALLBACK
+  return p.singles.includes(ssh) || p.ranges.some(([a, b]) => ssh >= a && ssh <= b)
 }
 
 export interface ApplyConfirm {
@@ -76,14 +79,14 @@ export function applyConfirm(
   }
   return {
     title: '确认封禁 SSH 端口（须迁移）',
-    detail: `将封禁端口：${list}${src}。其中命中仍在监听的 SSH 端口，直接封禁会导致失联。表单中填写的端口若是当前生效端口则无需迁移，面板会放行它后直接封禁；若是其它端口，则先迁移并放行、再封禁旧端口。任一步失败自动回滚。`,
+    detail: `将封禁端口：${list}${src}。其中命中当前生效的 SSH 端口，直接封禁会导致失联。请填写另一个未被封禁的端口，面板会先迁移并放行它、再封禁旧端口；任一步失败自动回滚。封禁已迁移走的旧端口不需要迁移。`,
     danger: true,
   }
 }
 
 /**
- * 封禁 SSH 端口时是否必须迁移到新端口。
- * 只有 deny/reject 命中受保护端口才需要；放行不需要。
+ * 封禁当前生效 SSH 端口时是否必须迁移到新端口。
+ * 只有 deny/reject 命中生效端口才需要；放行与封过渡期旧端口都不需要。
  */
 export function needsMigration(action: FirewallAction, hitsSsh: boolean): boolean {
   return action !== 'allow' && hitsSsh
@@ -93,14 +96,12 @@ export function needsMigration(action: FirewallAction, hitsSsh: boolean): boolea
  * 校验用户填写的"新 SSH 端口"（与后端 new_port_is_safe 同口径）。
  * 两条判据：合法范围 / 不在本次封禁范围内。
  *
- * ⚠ 不再要求「不同于受保护端口」：SSH 过渡期会同时监听旧端口与新端口，
- * 用户想封掉旧 22、填当前已生效的 22222 是「无需迁移」的合法选择；后端按
- * `new_port != 生效端口` 决定是否真的迁移，前端不能用旧保护集把这条路堵死。
+ * ⚠ 不比较受保护端口集：过渡期旧端口与新端口同时监听，拿整集排除会把
+ * "封旧端口、填当前生效端口"这种无需迁移的合法路径堵死。真正是否迁移由
+ * 后端按 `new_port != 当前生效端口` 决定。
  * 返回 null 表示可用，否则是可直接展示给用户的错误原因。
  */
-export function newPortError(
-  raw: string, parsed: PortParse, _protectedPorts: number[],
-): string | null {
+export function newPortError(raw: string, parsed: PortParse): string | null {
   if (!/^\d+$/.test(raw.trim())) return '请填写新 SSH 端口（1-65535 的数字）'
   const n = Number(raw.trim())
   if (n < 1 || n > 65535) return '新 SSH 端口超出范围（1-65535）'

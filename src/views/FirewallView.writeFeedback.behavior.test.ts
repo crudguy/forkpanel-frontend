@@ -107,7 +107,7 @@ describe('F-18 后半 · 防火墙写操作的反馈', () => {
     m.fake.assertClean(); m.cleanup()
   })
 
-  it('删除规则：toast 说明删的是哪一条（规则没有 name，用方向+端口/协议）', async () => {
+  it('删除放行规则：toast 说明已禁用该端口（默认 ACCEPT，只删规则等于没禁）', async () => {
     let gets = 0
     const m = await mount({
       [API.firewall.rules()]: () => {
@@ -122,8 +122,28 @@ describe('F-18 后半 · 防火墙写操作的反馈', () => {
     await m.flush()
 
     expect(m.fake.count(API.firewall.removeRule('p1'), 'DELETE')).toBe(1)
-    expect(toastTexts()).toContain('已删除规则 入站 80/tcp')
+    expect(toastTexts()).toContain('已禁用端口 80')
     expect(m.host.textContent, '删完没有重载：空表没回到空态').toContain('暂无规则')
+    m.fake.assertClean(); m.cleanup()
+  })
+
+  it('删除拒绝规则仍是解除封禁：toast 不应谎称“禁用端口”', async () => {
+    let gets = 0
+    const m = await mount({
+      [API.firewall.rules()]: () => {
+        gets += 1
+        return { backend: 'ufw', active: true, rules: gets === 1 ? [rule({ action: 'deny' })] : [] }
+      },
+      [API.firewall.removeRule('p1')]: { ok: true },
+    })
+    buttonByText(m.host, /删除/).click()
+    await m.flush()
+    expect(document.body.textContent, '删除封禁规则不该提示“禁用端口”').not.toContain('删除放行即禁用端口')
+    buttonByText(document, '确认执行').click()
+    await m.flush()
+
+    expect(m.fake.count(API.firewall.removeRule('p1'), 'DELETE')).toBe(1)
+    expect(toastTexts()).toContain('已删除规则 入站 80/tcp')
     m.fake.assertClean(); m.cleanup()
   })
 

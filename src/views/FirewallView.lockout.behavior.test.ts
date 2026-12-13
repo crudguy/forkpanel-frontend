@@ -21,6 +21,7 @@ const OK_BODY = { added: 1, removed: 0, unchanged: 0, warnings: [] }
 async function setup(
   protectedPorts: number[] = [],
   postResponse: Record<string, unknown> = OK_BODY,
+  effectivePort: number | null = protectedPorts.length ? protectedPorts[protectedPorts.length - 1] : null,
 ): Promise<Mounted> {
   return mountView({
     component: withToastHost(FirewallView),
@@ -30,6 +31,7 @@ async function setup(
       [API.firewall.rules()]: (c) => c.method === 'POST'
         ? postResponse
         : { backend: 'ufw', active: true, rules: [], protected_ports: protectedPorts,
+            effective_ssh_port: effectivePort,
             default_policy: 'accept', listening_ports: [22, 80, 4443] },
       [API.firewall.fail2ban()]: { available: false, active: false, jails: [] },
     },
@@ -128,7 +130,7 @@ describe('防火墙禁用端口入口（真挂载）', () => {
   })
 
   it('SSH 改到 2222 后封 2222：未填新端口被拦；填了才弹须迁移确认，POST 带 new_ssh_port', async () => {
-    // 保护集由后端现读下发为 [22, 2222]，不再是写死的 [22]
+    // 当前生效端口由后端现读下发为 2222，不再是写死的 22
     const m = await setup([22, 2222], { ...OK_BODY, ssh_migrated_to: 2223 })
     setAction(m, 'deny')
     setInput(portsInput(m), '2222')
@@ -199,7 +201,7 @@ describe('防火墙禁用端口入口（真挂载）', () => {
     m.fake.assertClean(); m.cleanup()
   })
 
-  it('受保护端口若同时也在本次封禁集里仍被拦（不能只盯 22）', async () => {
+  it('填的新 SSH 端口若也在本次封禁集里仍被拦', async () => {
     const m = await setup([22, 2222])
     setAction(m, 'deny')
     setInput(portsInput(m), '2222')
@@ -212,18 +214,21 @@ describe('防火墙禁用端口入口（真挂载）', () => {
     m.fake.assertClean(); m.cleanup()
   })
 
-  it('过渡期封旧 22 时可填当前生效端口 22222：无需迁移死锁，POST 带该端口', async () => {
+  it('SSH 已迁到 22222：封旧 22 不再展开迁移行，POST 也不带 new_ssh_port', async () => {
+    // 用户诉求：已改过 SSH 端口时，禁用旧端口属于收尾，不该再提示"放开新 SSH 端口"。
     const m = await setup([22, 22222])
     setAction(m, 'deny')
     setInput(portsInput(m), '22')
     await m.flush()
-    setInput(newPortInput(m), '22222')
-    await prepare(m)
+    expect(m.host.querySelector('.migrate-row'), '封旧端口不该要求新端口').toBeNull()
 
-    expect(dlg().textContent).toContain('须迁移')
-    buttonByText(document, '确认执行').click()
+    await prepare(m)
+    expect(dlg().textContent).toContain('确认封禁端口')
+    expect(dlg().querySelector('.btn-danger')).toBeNull()
+    buttonByText(document, '确定').click()
     await m.flush()
-    expect(lastBody(m).new_ssh_port).toBe(22222)
+
+    expect(lastBody(m).new_ssh_port, '封旧端口不能误带迁移端口').toBeUndefined()
     m.fake.assertClean(); m.cleanup()
   })
 
@@ -243,7 +248,7 @@ describe('防火墙禁用端口入口（真挂载）', () => {
   })
 
   it('后端 SSH 失联拦截（409/10005）显示中文原因，而不是「已有同名资源」', async () => {
-    // 旧后端没下发 protected_ports 时前端无法提前提示，提交后仍靠后端兜底拦截；
+    // 旧后端没下发 effective_ssh_port 时前端按 22 保守提示；提交后仍靠后端兜底拦截。
     // 界面必须显示后端中文 message，而不是与场景无关的重名文案。
     const reason = '该规则会封禁当前 SSH 端口，必须同时提供一个新的 SSH 端口用于迁移，避免失联'
     const m = await mountView({
@@ -253,12 +258,13 @@ describe('防火墙禁用端口入口（真挂载）', () => {
       routes: {
         [API.firewall.rules()]: (c) => c.method === 'POST'
           ? fakeError(409, 10005, reason)
-          : { backend: 'ufw', active: true, rules: [], protected_ports: [] },
+          : { backend: 'ufw', active: true, rules: [], protected_ports: [], effective_ssh_port: 2222 },
         [API.firewall.fail2ban()]: { available: false, active: false, jails: [] },
       },
     })
+    // 前端按生效端口判定无需迁移，才会真的发 POST 让后端回 409；这里用普通端口触发
     setAction(m, 'deny')
-    setInput(portsInput(m), '22')
+    setInput(portsInput(m), '8080')
     await prepare(m)
     buttonByText(document, '确定').click()
     await m.flush()
