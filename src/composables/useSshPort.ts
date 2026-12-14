@@ -31,7 +31,9 @@ export function useSshPort(deps: SshPortDeps) {
   const editingPort = ref(false)
   const portInput = ref('')
   const portConfirm = ref('')
-  const keepOld = ref(true)
+  // 白名单模型默认不保留旧端口：改端口 = 放行新端口 + 删除旧端口放行。
+  // 需要临时回退通道时由用户显式勾选，不能默认多开一个可访问入口。
+  const keepOld = ref(false)
   /** 弹窗内的错误位：页面级 error 会被 .mask 挡住 */
   const portDialogErr = ref('')
   /** 确认词校验错误：显示在确认输入框下方，底部条只留给服务端错误 */
@@ -63,7 +65,7 @@ export function useSshPort(deps: SshPortDeps) {
     portInput.value = String(sshPort.value?.effective ?? 22)
     portConfirm.value = ''
     portDialogErr.value = ''; confirmErr.value = ''
-    keepOld.value = true
+    keepOld.value = false
     editingPort.value = true
   }
 

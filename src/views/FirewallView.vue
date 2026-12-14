@@ -1,15 +1,13 @@
 <script setup lang="ts">
 /**
- * 防火墙。
+ * 防火墙（白名单模型）。
  *
  * 三个刻意的安全设计：
- * 1. 表单支持 Allow/Deny/Reject。封禁端口是"把自己锁在门外"的主因，
- *    命中当前 SSH 端口时不再允许"确认后硬封"，而是必须先填写一个新端口：
- *    面板先把 SSH 迁过去并放行，再封禁旧端口，任一步失败全程回滚。
- *    受保护端口集由后端 GET /rules 现读下发，前端不猜端口——否则 SSH
- *    改到 2222 后会继续盯 22，保护错位。
- * 2. 提交前用确认弹窗展示"本次将封禁哪些端口 / 来源"，让用户看清再点（prepareApply 实现）。
- * 3. 后端在 apply 前会无条件做快照并在失败时回滚，UI 明确告知这一点。
+ * 1. 端口只有「显式放行」与「未放行（即禁用）」两态：表单只提交 allow，
+ *    禁用端口 = 删除对应的放行记录，不再堆 deny/reject 规则。
+ * 2. 当前生效 SSH 端口的放行不能在本页删除（会当场失联）：按钮直接置灰，
+ *    指引去【安全】页改端口——改端口会自动放行新端口并删除旧放行。
+ * 3. 后端在写规则前无条件快照并在失败时回滚，UI 明确告知这一点。
  */
 import { ref, onMounted, computed, nextTick, watch } from 'vue'
 import { api, errorText, isUnsupported } from '@/api/client'
@@ -27,7 +25,7 @@ import TablePager from '@/components/TablePager.vue'
 import { useTableControls, type SortColumn } from '@/composables/useTableControls'
 import { toast } from '@/composables/useToast'
 import { matchFields } from '@/composables/listSearch'
-import { parsePorts, hitsEffectiveSshPort, applyConfirm, needsMigration, newPortError, applyToast, portExposure, portExposureLabel, type FirewallAction } from '@/composables/firewallRules'
+import { parsePorts, applyConfirm, applyToast, portExposure, portExposureLabel, SSH_DISABLE_HINT } from '@/composables/firewallRules'
 
 interface Rule {
   id: string; ports: string; protocol: string; action: string
@@ -81,9 +79,6 @@ function focusAllow() {
   nextTick(() => allowCard.value?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
 }
 const ports = ref('80,443')
-const action = ref<FirewallAction>('allow')
-/** 后端现读下发的**当前生效** SSH 端口；只有封它才要求迁移，过渡期旧端口不算 */
-const effectiveSshPort = ref<number | null>(null)
 /** 只读观察值：面板链的默认策略 + 本机监听端口，解释「为什么列表里没有 22」 */
 const defaultPolicy = ref<string | null>(null)
 /** 归纳默认策略三态：放行 / 拒绝 / 读不到。nft 报 accept，ufw 报 deny（也可能 drop/reject），
@@ -95,12 +90,8 @@ function policyKind(p: string | null): PolicyKind {
   return 'unknown'
 }
 const listeningPorts = ref<number[]>([])
-/** 封禁当前生效 SSH 端口时必需的新端口：先迁移过去再封禁，避免失联 */
-const newSshPort = ref('')
-/** 实时判定：填中当前生效端口才展开新端口输入行；封已迁移走的旧端口直接放行 */
-const migrationRequired = computed(() =>
-  needsMigration(action.value, hitsEffectiveSshPort(parsePorts(ports.value, action.value), effectiveSshPort.value))
-)
+/** 后端现读下发的当前生效 SSH 端口：删它的 allow 会当场失联，前端必须提前拦住。 */
+const effectiveSshPort = ref(22)
 const source = ref('')
 const comment = ref('')
 
@@ -114,11 +105,10 @@ async function load() {
     backend.value = r.backend; active.value = r.active
     // 兜底：后端无规则时可能返 null（表格的 sorted/统计都假定是数组）
     rules.value = r.rules ?? []
-    // 旧后端没下发时保持 null：纯函数按 22 保守回退；后端 apply 也会独立兜底
-    effectiveSshPort.value = r.effective_ssh_port ?? null
     // 旧后端没有这两个字段时保持 null/[]，UI 如实显示「读不到」，不猜放行/封禁
     defaultPolicy.value = r.default_policy ?? null
     listeningPorts.value = r.listening_ports ?? []
+    effectiveSshPort.value = r.effective_ssh_port ?? 22
     loaded.value = true
   } catch (e) { loaded.value = false; error.value = errorText(e) }
 }
@@ -136,30 +126,17 @@ const loaded = ref(false)
 
 async function apply() {
   busy.value = true; error.value = ''; confirmAllow.value = false; fieldErrs.value = {}
-  // 清空前留一份：提示文案要说清处理了哪些端口，下面几行就把 ports 清掉了
+  // 白名单模型：表单只提交放行；禁用走删除放行记录。
   const applied = ports.value
-  const act = action.value
-  const parsed = parsePorts(applied, act)
-  const migrate = needsMigration(act, hitsEffectiveSshPort(parsed, effectiveSshPort.value))
-  const newPort = newSshPort.value.trim()
   try {
-    // 兜底：有人绕过 prepareApply 直接触发提交时，仍要拦住缺失/不安全的新端口。
-    if (migrate) {
-      const reason = newPortError(newPort, parsed)
-      if (reason) { fieldErrs.value = { newPort: reason }; return }
-    }
-    const r = await api.post<{ added: number; removed: number; unchanged: number; warnings: string[]; ssh_migrated_to?: number }>(
+    const r = await api.post<{ added: number; removed: number; unchanged: number; warnings: string[] }>(
       API.firewall.rules(),
-      { rules: [{ ports: applied, protocol: 'tcp', action: act,
-                  source: source.value || undefined, comment: comment.value || undefined }],
-        // 封禁 SSH 端口时后端要求新端口做迁移；放行/普通封禁绝不传
-        new_ssh_port: migrate ? Number(newPort) : undefined })
+      { rules: [{ ports: applied, protocol: 'tcp', action: 'allow',
+                  source: source.value || undefined, comment: comment.value || undefined }] })
     warn.value = r.warnings?.length ? r.warnings.join('；') : ''
-    ports.value = ''; source.value = ''; comment.value = ''; newSshPort.value = ''
+    ports.value = ''; source.value = ''; comment.value = ''
     // 后端幂等：同一规则重复提交计 unchanged、added 为 0。不区分的话用户会以为"又加了一条"。
-    toast(r.ssh_migrated_to
-      ? `已将 SSH 迁移到端口 ${r.ssh_migrated_to}，请用新端口重新连接`
-      : applyToast(act, applied, r.added))
+    toast(applyToast('allow', applied, r.added))
     // await：重载完成前 busy 保持 true，否则这段窗口里用户能再点一次
     await load()
   } catch (e) { error.value = errorText(e) }
@@ -174,8 +151,8 @@ const allowDanger = ref(false)
 const allowErr = ref('')
 /** 字段级校验错误：就近挂在出问题的那个输入框下方。
  *  校验规则与文案原样不动，只改落点；allowErr 只留归属不到具体输入框的错误。 */
-const fieldErrs = ref<Partial<Record<'ports' | 'source' | 'newPort', string>>>({})
-function clearFieldErr(k: 'ports' | 'source' | 'newPort') {
+const fieldErrs = ref<Partial<Record<'ports' | 'source', string>>>({})
+function clearFieldErr(k: 'ports' | 'source') {
   if (fieldErrs.value[k]) delete fieldErrs.value[k]
 }
 function validSource(s: string): boolean {
@@ -196,24 +173,21 @@ function prepareApply() {
   allowErr.value = ''
   fieldErrs.value = {}
   if (!canManage.value) return
-  const p = parsePorts(ports.value, action.value)
+  if (!active.value) { allowErr.value = '防火墙未启用：请先启用，再添加放行规则'; return }
+  const p = parsePorts(ports.value, 'allow')
   if (!p.ok) { fieldErrs.value = { ports: p.msg! }; return }
   if (!validSource(source.value)) { fieldErrs.value = { source: '来源格式无效（应为 IPv4 或 IPv4/CIDR，如 1.2.3.4 或 1.2.3.0/24）' }; return }
-  const highRisk = migrationRequired.value
-  if (highRisk) {
-    // 命中 SSH 时新端口必填且必须安全：拦在弹窗之前，别让用户确认完才发现无效
-    const reason = newPortError(newSshPort.value, p)
-    if (reason) { fieldErrs.value = { newPort: reason }; return }
-  }
-  const c = applyConfirm(action.value, ports.value, source.value, highRisk)
+  const c = applyConfirm('allow', ports.value, source.value, false)
   allowTitle.value = c.title
   allowSummary.value = c.detail
   allowDanger.value = c.danger
   confirmAllow.value = true
 }
 
-/** 待确认的关闭动作（审计 U5：window.confirm → ConfirmDialog）。开启无风险不需确认。 */
+/** 待确认的关闭动作（审计 U5：window.confirm → ConfirmDialog）。 */
 const confirmOff = ref(false)
+/** 待确认的启用动作：默认拒绝会把未放行的监听端口立即切断，必须先说清。 */
+const confirmOn = ref(false)
 
 // 原实现把「关闭」与「启用」压在一个 toggleActive 里：关闭分支置 confirmOff 后
 // 直接 return，而确认框回调又指回同一函数 → active 仍为 true，永远走不到发请求的
@@ -225,7 +199,7 @@ function toggleActive() {
   // 一次点击可能反向关掉正在运行的防火墙。按钮已禁用，这里再兜一道程序化触发。
   if (!loaded.value) return
   if (active.value) { confirmOff.value = true; return }
-  void setActive(true)
+  confirmOn.value = true
 }
 
 async function setActive(on: boolean) {
@@ -239,31 +213,34 @@ async function setActive(on: boolean) {
     await load()
   }
   catch (e) { error.value = errorText(e) }
-  finally { busy.value = false; confirmOff.value = false }
+  finally { busy.value = false; confirmOff.value = false; confirmOn.value = false }
 }
 
 // ── 删除规则 ──
 // 只允许删面板自己创建的（后端同样会拒绝用户自建规则，这里是双保险）：
 // 删掉用户手动加的防火墙规则，等于替用户拆掉他自己的安全措施。
 const delTarget = ref<Rule | null>(null)
-function askDelete(r: Rule) { if (r.panel_managed) delTarget.value = r }
+/** 这条 allow 是否覆盖当前生效 SSH 端口：是则不能从本页删，必须先去安全页迁移。 */
+function isCurrentSshAllow(r: Rule): boolean {
+  if (r.action !== 'allow' || r.direction !== 'in') return false
+  const p = parsePorts(r.ports, 'allow')
+  if (!p.ok) return false
+  return p.all || p.singles.includes(effectiveSshPort.value)
+    || p.ranges.some(([a, b]) => effectiveSshPort.value >= a && effectiveSshPort.value <= b)
+}
+function askDelete(r: Rule) {
+  if (r.panel_managed && !isCurrentSshAllow(r)) delTarget.value = r
+}
 function ruleLabel(r: Rule): string {
   return `${r.direction === 'in' ? '入站' : '出站'} ${r.ports}/${r.protocol}`
 }
-/** 删除 allow 的后果随入站默认策略而变，确认文案必须跟随真实策略，不能写死"默认放行"。 */
+/** 白名单模型：删除放行即禁用；确认文案不再随默认策略分叉写"会补拒绝规则"。 */
 function deleteDetail(r: Rule): string {
   const label = ruleLabel(r)
   if (r.action === 'allow') {
-    if (policyKind(defaultPolicy.value) === 'accept') {
-      return `将删除放行规则 ${label}。入站默认策略是放行，仅删除规则端口仍可访问，因此后端会同步写入拒绝规则，等同禁用该端口。后端会先快照，失败时自动回滚。`
-    }
-    if (policyKind(defaultPolicy.value) === 'deny') {
-      return `将删除放行规则 ${label}。入站默认策略是拒绝（${defaultPolicy.value}），删除该放行后端口即不可访问，本操作等同禁用该端口。后端会先快照，失败时自动回滚。`
-    }
-    // 读不到策略时不猜：如实说明，让用户以服务器实际配置为准。
-    return `将删除放行规则 ${label}。当前读不到入站默认策略，无法判断删除后端口是否仍可访问；后端会先快照、失败自动回滚，如需确保禁用请另加封禁规则。`
+    return `将删除放行规则 ${label}。入站默认拒绝，删除后该端口立即不可访问，等同禁用；后端会先快照，失败时自动回滚。`
   }
-  return `将删除 ${label}（${r.action}）。后端会先快照，失败时自动回滚。`
+  return `将删除存量规则 ${label}（${r.action}）。后端会先快照，失败时自动回滚。`
 }
 
 async function doDelete() {
@@ -408,13 +385,6 @@ onMounted(() => { load(); loadFail2ban() })
       <section class="card" ref="allowCard">
         <div class="sec-head"><Icon name="firewall" :size="16" /> 端口规则</div>
         <div class="row">
-          <label class="fw-form-act">动作
-            <select v-model="action" class="fw-action" aria-label="规则动作">
-              <option value="allow">放行（allow）</option>
-              <option value="deny">拒绝（deny）</option>
-              <option value="reject">拒绝并回复（reject）</option>
-            </select>
-          </label>
           <label class="fw-form-port" :class="{ 'has-err': !!fieldErrs.ports }">端口
             <input v-model="ports" placeholder="80,443 或 8000-8100" :aria-invalid="!!fieldErrs.ports"
               @input="clearFieldErr('ports')" />
@@ -428,25 +398,17 @@ onMounted(() => { load(); loadFail2ban() })
           <label class="fw-form-cmt">备注
             <input v-model="comment" placeholder="web" />
           </label>
-          <button class="btn-primary" :disabled="busy || !canManage || !ports"
-            :title="!canManage ? '无 firewall.manage 权限' : (ports ? '' : '先填写端口')" @click="prepareApply">应用</button>
-        </div>
-        <!-- 命中 SSH 端口才展开：新端口是迁移目标。面板先迁移并放行它，再封禁旧端口。 -->
-        <div v-if="migrationRequired" class="row migrate-row">
-          <label :class="{ 'has-err': !!fieldErrs.newPort }"><span>新 SSH 端口（迁移目标）</span>
-            <input v-model="newSshPort" class="fw-newport" placeholder="如 2222" inputmode="numeric"
-              :aria-invalid="!!fieldErrs.newPort" @input="clearFieldErr('newPort')" />
-            <span v-if="fieldErrs.newPort" class="field-err" role="alert">{{ fieldErrs.newPort }}</span>
-          </label>
-          <!-- 失联后果（封禁含当前生效 SSH 端口）：必须常驻可见，不能收进气泡。 -->
-          <p class="migrate-tip">本次封禁命中当前生效的 SSH 端口。请填一个不在本次封禁范围内的其它端口：面板会先迁移并放行它，再封禁旧端口；失败自动回滚。封禁已迁移走的旧端口无需填写。</p>
+          <button class="btn-primary" :disabled="busy || !canManage || !active || !ports"
+            :title="!canManage ? '无 firewall.manage 权限'
+              : !active ? '防火墙未启用：请先启用，再添加放行规则'
+              : (ports ? '' : '先填写端口')" @click="prepareApply">应用</button>
         </div>
         <!-- 仅归属不到某个输入框的错误（无权限等）走整段条；字段校验就近挂在上方各输入框下。 -->
         <p v-if="allowErr" class="err">{{ allowErr }}</p>
         <!-- 说明条是本卡片最后一个元素：传 last 让间距翻到上方，否则会紧贴端口输入行、
              同时把 14px 下边距叠在卡片 padding 上（看上去黏在编辑区底下）。 -->
-        <RiskBanner last level="warn" title="封禁端口需二次确认"
-          text="封禁当前生效的 SSH 端口会导致失联；此时必须指定另一个未被封禁的端口，面板先迁移并放行、再封禁旧端口。封禁已迁移走的旧端口直接放行；变更前自动快照，失败全程回滚。" />
+        <RiskBanner last level="warn" title="端口只有放行与未放行"
+          text="入站默认拒绝：只有这里显式放行的端口可访问，删除放行记录即禁用该端口。改 SSH 端口会放行新端口并删除旧端口放行；变更前自动快照，失败全程回滚。" />
       </section>
 
       <!-- 入站生效状态：回答「为什么规则列表里没有 22」。这些是只读观察值，不是可删除的规则。 -->
@@ -459,7 +421,7 @@ onMounted(() => { load(); loadFail2ban() })
         </p>
         <!-- 「封禁优先于放行」是解释默认策略与规则列表优先级的要点，
              必须常驻可见：用户会按列表顺序误判（FirewallView.lockout 行为测试钉住这点）。 -->
-        <p class="exposure-hint">封禁优先于放行：封禁会清掉同端口的放行记录；删除放行记录等同禁用该端口。要重新放行已封禁的端口，需先删除对应封禁规则。</p>
+        <p class="exposure-hint">白名单模型：端口只有「已放行」与「未放行（即禁用）」两种状态；删除放行记录后该端口立即不可访问，要恢复只需重新放行。</p>
         <template v-if="listeningRows.length">
           <p class="exposure-hint">本机对外监听的端口（只读，不对应规则）：</p>
           <div class="exposure-chips">
@@ -513,8 +475,10 @@ onMounted(() => { load(); loadFail2ban() })
                 <span v-else class="badge" title="面板不会删除用户自建规则">用户自建</span>
               </td>
               <td class="nowrap">
-                <button class="btn-ghost btn-sm danger" :disabled="busy || !canManage || !r.panel_managed"
-                  :title="r.panel_managed ? '删除此规则' : '用户自建规则不可删除'"
+                <button class="btn-ghost btn-sm danger"
+                  :disabled="busy || !canManage || !r.panel_managed || isCurrentSshAllow(r)"
+                  :title="!r.panel_managed ? '用户自建规则不可删除'
+                    : isCurrentSshAllow(r) ? SSH_DISABLE_HINT : '删除此规则（删除放行即禁用该端口）'"
                   @click="askDelete(r)">
                   <Icon name="trash" :size="14" /> 删除
                 </button>
@@ -600,6 +564,10 @@ onMounted(() => { load(); loadFail2ban() })
       <p v-else-if="f2bBusy" class="tip">加载中…</p>
     </section>
 
+    <ConfirmDialog :open="confirmOn" danger title="启用防火墙（默认拒绝）"
+      detail="启用后只有下方显式放行的端口可访问；当前正在监听但未放行的端口会立即断开，包括站点/数据库端口。面板会自动放行自身与 SSH 端口，请确认已放行业务端口。"
+      @confirm="setActive(true)" @cancel="confirmOn = false" />
+
     <ConfirmDialog :open="confirmOff" danger title="关闭防火墙"
       detail="关闭后面板创建的所有放行规则将不再生效，正在放行的端口（含 SSH）会随后端策略变化，可能导致无法远程连接。请确认你了解此操作的后果。"
       @confirm="setActive(false)" @cancel="confirmOff = false" />
@@ -655,22 +623,13 @@ col.w-fwacts { width: 100px; }
 /* 表单行四列按内容需求分配，不再 flex:1 均分（1440 下四列各 254px）：
    动作最长选项实测只需 147px，端口 placeholder 需 147px、实际输入常更长，
    备注实际输入典型 143px。用相对权重让窄屏自动收敛——实测三档：
-     1440 → 181 / 305 / 226 / 305
-     1280 → 152 / 257 / 190 / 257
-     1024 → 140 / 160 / 140 / 160（动作/来源触到全局 min-width:140px 下限）
-   ⚠ 别把动作列写死 px：1024 下 168px 会比端口/备注的 146px 还宽，本末倒置。 */
-.row > label.fw-form-act  { flex: 0.8 1 0%; }
+     1440 → 305 / 226 / 305
+     1280 → 257 / 190 / 257
+     1024 → 160 / 140 / 160（来源触到全局 min-width:140px 下限）
+   白名单模型下不再有动作列：表单只放行，禁用走删除放行记录。 */
 .row > label.fw-form-port { flex: 1.35 1 0%; }
 .row > label.fw-form-src  { flex: 1 1 0%; }
 .row > label.fw-form-cmt  { flex: 1.35 1 0%; }
-
-/* 动作下拉必须撑满所在列（width:100%），和端口/来源/备注的输入框左右对齐。
-   ⚠ 曾写死 width:128px：label 列宽 254px，下拉右边空出 126px，
-   到端口框的视觉间距 136px，而其它列间只有 10px（老板截图圈出的空白）。
-   ⚠ 不能写 `flex: 0 0 Npx`：.row > label 是 column flex，主轴=垂直，
-   该缩写的 flex-basis 会落在高度上，把 select 撑成 N px 高（实测 45px 错位）。
-   flex:none 只锁高度按内容、不碰横向宽度。 */
-select.fw-action { width: 100%; flex: none; }
 
 /* 入站生效状态：只读观察值，与下方「可编辑规则表」视觉上明确分开 */
 .exposure-card .sec-head { margin-bottom: 8px; }
@@ -680,14 +639,6 @@ select.fw-action { width: 100%; flex: none; }
 .exposure-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .exposure-chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 9px; border: 1px solid var(--c-border); border-radius: var(--radius-sm); font-size: var(--fs-12); }
 .exposure-chip .mono { font-weight: 600; }
-
-/* 迁移新端口行：label 是 column flex，锁宽只能 width + flex:none（用 flex 缩写会把
-   basis 落到高度上，把输入框撑成 200px）。说明已收进字段名旁的 ⓘ，不再常驻占一行。 */
-.migrate-row { margin-top: 12px; }
-.migrate-row > label { width: 200px; flex: none; }
-/* 迁移提示与输入框同排（.row 是 flex）。用 flex-basis 而不是固定宽度：
-   窄屏下它会自动折行，且不会被拉成 200px 高（那是 column flex 下 basis 落高度上的坑）。 */
-.migrate-tip { flex: 1; min-width: 220px; margin: 0; font-size: var(--fs-13); color: var(--c-text-dim); line-height: 1.5; }
 
 /* ── fail2ban 入侵防御 ── */
 .f2b-list { display: flex; flex-direction: column; gap: 10px; }

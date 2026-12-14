@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
-  parsePorts, hitsEffectiveSshPort, applyConfirm,
-  needsMigration, newPortError, applyToast, portExposure, portExposureLabel,
+  parsePorts, applyConfirm, applyToast, portExposure, portExposureLabel,
 } from './firewallRules'
 
 describe('parsePorts', () => {
@@ -24,60 +23,6 @@ describe('parsePorts', () => {
     expect(parsePorts('99999', 'deny').ok).toBe(false)
     expect(parsePorts('100-50', 'deny').ok).toBe(false)
     expect(parsePorts('80; rm -rf /', 'deny').ok).toBe(false)
-  })
-})
-
-describe('hitsEffectiveSshPort', () => {
-  it('只看当前生效端口：封已迁走的 22 不再命中，封 22222 才命中', () => {
-    expect(hitsEffectiveSshPort(parsePorts('22', 'deny'), 22222)).toBe(false)
-    expect(hitsEffectiveSshPort(parsePorts('22222', 'deny'), 22222)).toBe(true)
-    expect(hitsEffectiveSshPort(parsePorts('2222', 'deny'), 2222)).toBe(true)
-    expect(hitsEffectiveSshPort(parsePorts('2222', 'deny'), 22)).toBe(false)
-  })
-
-  it('范围命中；旧后端没下发端口时保守按 22 回退', () => {
-    expect(hitsEffectiveSshPort(parsePorts('2200-2300', 'deny'), 2222)).toBe(true)
-    expect(hitsEffectiveSshPort(parsePorts('8000-8100', 'deny'), 2222)).toBe(false)
-    expect(hitsEffectiveSshPort(parsePorts('22', 'deny'), null)).toBe(true)
-  })
-
-  it('all 无条件命中', () => {
-    expect(hitsEffectiveSshPort(parsePorts('all', 'deny'), null)).toBe(true)
-  })
-})
-
-describe('needsMigration', () => {
-  it('只有 deny/reject 命中受保护端口才要求迁移；放行与否都不要', () => {
-    expect(needsMigration('allow', true)).toBe(false)
-    expect(needsMigration('deny', true)).toBe(true)
-    expect(needsMigration('reject', true)).toBe(true)
-    expect(needsMigration('deny', false)).toBe(false)
-  })
-})
-
-describe('newPortError', () => {
-  const blocked = parsePorts('2200-2300', 'deny')
-
-  it('合法新端口放行（不再比较保护集）', () => {
-    expect(newPortError('2323', blocked)).toBeNull()
-    expect(newPortError('2222', parsePorts('22', 'deny'))).toBeNull()
-  })
-
-  it('空 / 非数字 / 超范围都拦住', () => {
-    expect(newPortError('', blocked)).toContain('请填写')
-    expect(newPortError('22a', blocked)).toContain('请填写')
-    expect(newPortError('0', blocked)).toContain('超出范围')
-    expect(newPortError('65536', blocked)).toContain('超出范围')
-  })
-
-  it('新端口落在本次封禁的单端口 / 范围 / all 内都要拦', () => {
-    expect(newPortError('8080', parsePorts('80,8080', 'deny'))).toContain('封禁的端口中')
-    expect(newPortError('2222', blocked)).toContain('封禁的端口范围内')
-    expect(newPortError('2222', parsePorts('all', 'deny'))).toContain('不能封禁全部端口')
-  })
-
-  it('源端口解析失败时不误判封禁范围，只校验新端口本身', () => {
-    expect(newPortError('2222', parsePorts('', 'deny'))).toBeNull()
   })
 })
 
@@ -132,8 +77,9 @@ describe('portExposure', () => {
       .toBe('by-source')
   })
 
-  it('默认策略 drop 时未列端口是默认拒绝；读不到策略就是 unknown', () => {
+  it('默认策略 drop / ufw deny 时未列端口都是默认拒绝；读不到策略才是 unknown', () => {
     expect(portExposure(9999, [], 'drop')).toBe('default-deny')
+    expect(portExposure(9999, [], 'deny')).toBe('default-deny')
     expect(portExposure(9999, [], null)).toBe('unknown')
   })
 

@@ -64,17 +64,17 @@ describe('loadSshPort：独立失败', () => {
 })
 
 describe('askEditPort / submitPort：二次确认', () => {
-  it('打开弹窗预填生效端口，确认词与错误清空、默认保留旧端口', async () => {
+  it('打开弹窗预填生效端口，确认词与错误清空、默认不保留旧端口', async () => {
     const m = make()
     await m.loadSshPort()
     m.portConfirm.value = '上次残留'
     m.portDialogErr.value = '旧错误'
-    m.keepOld.value = false
+    m.keepOld.value = true
     m.askEditPort()
     expect(m.portInput.value).toBe('22')
     expect(m.portConfirm.value).toBe('')
     expect(m.portDialogErr.value).toBe('')
-    expect(m.keepOld.value).toBe(true)
+    expect(m.keepOld.value, '白名单模型默认删旧端口，保留必须显式勾选').toBe(false)
     expect(m.editingPort.value).toBe(true)
   })
 

@@ -547,7 +547,7 @@ const {
         </label>
         <label class="chk-row">
           <input v-model="keepOld" type="checkbox" />
-          <span>过渡期同时保留旧端口 {{ sshPort?.effective }}（推荐：新端口连不上时可从这里回退）</span>
+          <span>同时保留旧端口 {{ sshPort?.effective }} 作为临时回退（默认不保留；勾选后旧端口仍可访问，确认新端口可用后请再改一次收敛）</span>
         </label>
         <label class="blk" :class="{ 'has-err': !!confirmErr }">输入「{{ SSH_PORT_CONFIRM_WORD }}」以确认
           <input v-model="portConfirm" autocomplete="off" @keyup.enter="submitPort" />

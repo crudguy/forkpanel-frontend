@@ -42,23 +42,6 @@ export function parsePorts(raw: string, action: FirewallAction): PortParse {
   return { ok: true, singles, ranges, all }
 }
 
-/** 旧后端没下发生效端口时的保守回退，与后端 FALLBACK_SSH_PORT 同口径。 */
-export const EFFECTIVE_SSH_FALLBACK = 22
-
-/**
- * 是否命中**当前生效** SSH 端口。后端 GET /rules 下发 `effective_ssh_port`，
- * 前端不拿整个 protected_ports 集合猜——过渡期旧端口（如已迁到 22222 后的 22）
- * 不再是 SSH 入口，封它属于正常收尾，不该展开"新 SSH 端口"输入。
- *
- * `all` 无条件命中：封全部端口必然封掉 SSH，即便端口读不到也要走二次确认。
- */
-export function hitsEffectiveSshPort(p: PortParse, effectivePort: number | null): boolean {
-  if (!p.ok) return false
-  if (p.all) return true
-  const ssh = effectivePort ?? EFFECTIVE_SSH_FALLBACK
-  return p.singles.includes(ssh) || p.ranges.some(([a, b]) => ssh >= a && ssh <= b)
-}
-
 export interface ApplyConfirm {
   title: string
   detail: string
@@ -84,36 +67,10 @@ export function applyConfirm(
   }
 }
 
-/**
- * 封禁当前生效 SSH 端口时是否必须迁移到新端口。
- * 只有 deny/reject 命中生效端口才需要；放行与封过渡期旧端口都不需要。
- */
-export function needsMigration(action: FirewallAction, hitsSsh: boolean): boolean {
-  return action !== 'allow' && hitsSsh
-}
-
-/**
- * 校验用户填写的"新 SSH 端口"（与后端 new_port_is_safe 同口径）。
- * 两条判据：合法范围 / 不在本次封禁范围内。
- *
- * ⚠ 不比较受保护端口集：过渡期旧端口与新端口同时监听，拿整集排除会把
- * "封旧端口、填当前生效端口"这种无需迁移的合法路径堵死。真正是否迁移由
- * 后端按 `new_port != 当前生效端口` 决定。
- * 返回 null 表示可用，否则是可直接展示给用户的错误原因。
- */
-export function newPortError(raw: string, parsed: PortParse): string | null {
-  if (!/^\d+$/.test(raw.trim())) return '请填写新 SSH 端口（1-65535 的数字）'
-  const n = Number(raw.trim())
-  if (n < 1 || n > 65535) return '新 SSH 端口超出范围（1-65535）'
-  if (parsed.ok) {
-    if (parsed.all) return '不能封禁全部端口：没有任何端口可用于 SSH 迁移，请先缩小封禁范围'
-    if (parsed.singles.includes(n)) return `新 SSH 端口 ${n} 也在本次封禁的端口中，迁过去仍会被封`
-    if (parsed.ranges.some(([a, b]) => n >= a && n <= b)) {
-      return `新 SSH 端口 ${n} 在本次封禁的端口范围内，迁过去仍会被封`
-    }
-  }
-  return null
-}
+/** 禁用当前 SSH 端口必须去安全页迁移，防火墙页不再提供封禁表单。 */
+export const SSH_DISABLE_HINT =
+  '当前生效的 SSH 端口不能在这里删除：请到【安全】页修改 SSH 端口，' +
+  '面板会自动放行新端口并删除旧端口放行。'
 
 /** toast 文案：区分放行 / 封禁，不能封禁成功也报「已放行」。 */
 export function applyToast(action: FirewallAction, ports: string, added: number): string {
@@ -155,7 +112,9 @@ export function portExposure(
   if (bySource) return 'by-source'
   if (allow) return 'explicit-allow'
   if (defaultPolicy === 'accept') return 'default-allow'
-  if (defaultPolicy === 'drop' || defaultPolicy === 'reject') return 'default-deny'
+  // ufw 上报的是 deny，nft 是 drop；两者都是「未显式放行即禁用」。
+  // 只认 drop/reject 会把 ufw 机器上的端口错报成「状态未知」。
+  if (defaultPolicy === 'drop' || defaultPolicy === 'deny' || defaultPolicy === 'reject') return 'default-deny'
   return 'unknown'
 }
 

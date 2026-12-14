@@ -211,8 +211,8 @@ describe('SecurityView · SSH 端口分区', () => {
     const body = captured as Record<string, unknown>
     expect(body.port).toBe(2222)
     expect(body.confirm_token).toBe(SSH_PORT_CONFIRM_WORD)
-    // keep_old 默认必须保留旧端口（关掉唯一回退通道是最危险的选择）
-    expect(body.keep_old).toBe(true)
+    // 白名单模型默认不保留旧端口：改端口 = 放行新端口 + 删除旧端口放行
+    expect(body.keep_old).toBe(false)
   })
 
   it('提交失败时弹窗不关闭，错误留在弹窗里', async () => {

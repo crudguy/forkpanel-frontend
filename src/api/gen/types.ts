@@ -3056,7 +3056,8 @@ export interface paths {
          *     （主配置第 12 行就 Include 了 drop-in，往主配置写会被旧值抢先=假控制）；
          *     ③ `sshd -t` 校验，失败立刻回滚；校验器不可用则拒绝修改。
          *
-         *     `keep_old` 缺省为 **true**（过渡期双端口监听，保留回退通道）。
+         *     `keep_old` 缺省为 **false**：白名单模型下改端口 = 放行新端口 + 删除旧端口放行，
+         *     旧端口默认不再监听。只有显式传 `true` 才同时保留旧端口作为临时回退通道。
          */
         put: operations["put_security_ssh_port"];
         post?: never;
@@ -5592,7 +5593,10 @@ export interface components {
             protocol?: "tcp" | "udp" | "icmp" | "any";
             /** @enum {string} */
             direction?: "in" | "out";
-            /** @enum {string} */
+            /**
+             * @description allow=白名单放行；deny/reject 仅为存量/手写规则展示，面板不再写入
+             * @enum {string}
+             */
             action?: "allow" | "deny" | "reject";
             /** @description CIDR 或 null=任意 */
             source?: string | null;
@@ -5610,7 +5614,7 @@ export interface components {
             protected_ports?: number[];
             /** @description 当前生效的 SSH 端口（服务端现读 sshd 配置）；封禁该端口必须提供 new_ssh_port 先迁移，封禁已迁移走的旧端口不需要 */
             effective_ssh_port?: number;
-            /** @description 入站默认策略（只读观察值）：accept=未列端口可访问（nft 后端）；deny/reject=未列端口拒绝（ufw 后端默认 deny incoming），此时不显式放行即禁用；null=读不到，前端据此分支文案、绝不写死默认放行 */
+            /** @description 入站默认策略（只读观察值）：drop/deny/reject=未列端口拒绝（面板白名单模型下 nft 为 drop、ufw 为 deny incoming），未显式放行即禁用；accept=旧后端未迁移，未列端口仍可访问；null=读不到 */
             default_policy?: string | null;
             /** @description 本机对外监听的 TCP 端口（只读观察值，非面板规则；不含仅本机可访问的 127.0.0.1/::1）；ss 不可用或读失败时为空 */
             listening_ports?: number[];
@@ -5627,10 +5631,11 @@ export interface components {
              */
             protocol: "tcp" | "udp" | "icmp" | "any";
             /**
+             * @description allow=放行；deny/block/reject=禁用语义（删除被覆盖的 allow），不生成新封禁规则
              * @default allow
              * @enum {string}
              */
-            action: "allow" | "deny" | "reject";
+            action: "allow" | "deny" | "block" | "reject";
             /** @description CIDR 或 null=任意 */
             source?: string | null;
             /** @description 用户备注（面板标记由服务端统一加） */
@@ -5640,7 +5645,7 @@ export interface components {
             rules: components["schemas"]["FirewallRuleInput"][];
             /** @description 兼容旧客户端的保留字段；不再作为封禁 SSH 的逃生阀，封禁 SSH 端口必须提供 new_ssh_port */
             allow_lockout_risk?: boolean;
-            /** @description 新 SSH 端口：deny/reject 命中当前 SSH 端口时必填。服务端会先迁移 SSH 到该端口、reload 生效并自动放行，再应用封禁规则；任一步失败全程回滚 */
+            /** @description 新 SSH 端口：禁用规则命中当前 SSH 端口时必填。服务端先迁移 SSH 到该端口并放行，再删除旧端口放行；任一步失败全程回滚 */
             new_ssh_port?: number;
         };
         SecurityBaselineItem: {
@@ -11663,14 +11668,14 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description 已删除，返回 { deleted, disabled_instead }；删 allow 时后端补同范围 deny，disabled_instead=true */
+            /** @description 已删除，返回 { deleted, disabled_instead }；白名单模型下删 allow 即禁用，不再补写 deny，disabled_instead=true 仅表示删的是放行规则 */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description 该 allow 命中当前生效 SSH 端口，删除会改为拒绝导致失联；须先用封禁表单迁移 SSH */
+            /** @description 该 allow 命中当前生效 SSH 端口，删除会导致失联；须先到【安全】页修改 SSH 端口（自动放行新端口并删除旧放行） */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -12006,8 +12011,8 @@ export interface operations {
                 "application/json": {
                     port: number;
                     /**
-                     * @description 过渡期是否同时保留旧端口
-                     * @default true
+                     * @description 是否同时保留旧端口作为临时回退通道；默认 false（旧端口不再监听、不再放行）
+                     * @default false
                      */
                     keep_old?: boolean;
                     /** @description 二次确认词，须等于「确认改端口」 */

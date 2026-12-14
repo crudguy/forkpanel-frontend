@@ -86,6 +86,29 @@ describe('F-18 后半 · 防火墙写操作的反馈', () => {
     m.fake.assertClean(); m.cleanup()
   })
 
+  it('启用防火墙：先确认默认拒绝会切断未放行端口，再下发 enabled=true', async () => {
+    let gets = 0
+    const m = await mount({
+      [API.firewall.rules()]: () => {
+        gets += 1
+        return { backend: 'ufw', active: false, rules: [] }
+      },
+      [API.firewall.setEnabled()]: { ok: true },
+    })
+    buttonByText(m.host, '启用').click()
+    await m.flush()
+    const dlg = document.querySelector<HTMLElement>('.mask')
+    expect(dlg, '启用默认拒绝必须先确认').not.toBeNull()
+    expect(dlg!.textContent).toContain('默认拒绝')
+    expect(dlg!.textContent).toContain('未放行的端口会立即断开')
+    buttonByText(document, '确认执行').click()
+    await m.flush()
+
+    expect(m.fake.count(API.firewall.setEnabled(), 'PUT')).toBe(1)
+    expect(m.fake.lastBody(API.firewall.setEnabled(), 'PUT')).toEqual({ enabled: true })
+    m.fake.assertClean(); m.cleanup()
+  })
+
   it('关闭防火墙：确认后给 toast，并把新状态重载回来', async () => {
     let gets = 0
     const m = await mount({
@@ -107,7 +130,7 @@ describe('F-18 后半 · 防火墙写操作的反馈', () => {
     m.fake.assertClean(); m.cleanup()
   })
 
-  it('删除放行规则：toast 说明已禁用该端口（默认 ACCEPT，只删规则等于没禁）', async () => {
+  it('删除放行规则：toast 说明已禁用该端口（白名单模型删 allow 即禁用）', async () => {
     let gets = 0
     const m = await mount({
       [API.firewall.rules()]: () => {
@@ -147,7 +170,7 @@ describe('F-18 后半 · 防火墙写操作的反馈', () => {
     m.fake.assertClean(); m.cleanup()
   })
 
-  it('删除放行确认文案跟随真实默认策略：ufw 默认拒绝时不说“默认放行”', async () => {
+  it('删除放行即禁用：确认文案说清默认拒绝，不再承诺补写封禁规则', async () => {
     const m = await mount({
       [API.firewall.rules()]: () => ({
         backend: 'ufw', active: true, rules: [rule({ ports: '80' })],
@@ -158,8 +181,9 @@ describe('F-18 后半 · 防火墙写操作的反馈', () => {
     await m.flush()
 
     const dialog = document.body.textContent ?? ''
-    expect(dialog).toContain('入站默认策略是拒绝')
-    expect(dialog, 'ufw 默认 deny 时不能再写死“默认放行”').not.toContain('默认策略是放行')
+    expect(dialog).toContain('入站默认拒绝')
+    expect(dialog).toContain('等同禁用')
+    expect(dialog, '白名单模型不再补写封禁规则').not.toContain('同步写入拒绝规则')
     m.fake.assertClean(); m.cleanup()
   })
 

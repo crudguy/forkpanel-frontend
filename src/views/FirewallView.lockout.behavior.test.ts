@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-// SSH 失联保护的真实挂载行为测试。
-// 判据全部来自 DOM 与 POST body —— 源码文本断言抓不到「确认框没弹 / 迁移行没展开 /
-// 新端口没带」这类静默失败。
+// 防火墙白名单模型的真实挂载行为测试。
+// 判据全部来自 DOM 与 POST body —— 只允许放行、没有动作下拉/迁移行、
+// 删除放行即禁用，这些都要在真 DOM 上验证，不能只查源码字符串。
 import { describe, it, expect, beforeEach } from 'vitest'
 import FirewallView from './FirewallView.vue'
 import { mountView, capsAllOk, type Mounted } from '@/test/mount'
@@ -16,12 +16,18 @@ interface ApplyBody {
   new_ssh_port?: number
 }
 
+interface RuleDto {
+  id: string; ports: string; protocol: string; action: string
+  direction: string; source: string | null; comment: string | null; panel_managed: boolean
+}
+
 const OK_BODY = { added: 1, removed: 0, unchanged: 0, warnings: [] }
 
 async function setup(
   protectedPorts: number[] = [],
   postResponse: Record<string, unknown> = OK_BODY,
   effectivePort: number | null = protectedPorts.length ? protectedPorts[protectedPorts.length - 1] : null,
+  rules: RuleDto[] = [],
 ): Promise<Mounted> {
   return mountView({
     component: withToastHost(FirewallView),
@@ -30,38 +36,25 @@ async function setup(
     routes: {
       [API.firewall.rules()]: (c) => c.method === 'POST'
         ? postResponse
-        : { backend: 'ufw', active: true, rules: [], protected_ports: protectedPorts,
+        : { backend: 'nftables', active: true, rules, protected_ports: protectedPorts,
             effective_ssh_port: effectivePort,
-            default_policy: 'accept', listening_ports: [22, 80, 4443] },
+            default_policy: 'drop', listening_ports: [22, 80, 4443] },
       [API.firewall.fail2ban()]: { available: false, active: false, jails: [] },
     },
   })
 }
 
-function actionSelect(m: Mounted): HTMLSelectElement {
-  const el = m.host.querySelector<HTMLSelectElement>('select.fw-action')
-  if (!el) throw new Error('找不到动作下拉框（select.fw-action）')
-  return el
+function rule(over: Partial<RuleDto> = {}): RuleDto {
+  return {
+    id: 'p1', ports: '80', protocol: 'tcp', action: 'allow',
+    direction: 'in', source: null, comment: null, panel_managed: true, ...over,
+  }
 }
 
 function portsInput(m: Mounted): HTMLInputElement {
   const el = m.host.querySelector<HTMLInputElement>('input[placeholder^="80,443"]')
   if (!el) throw new Error('找不到端口输入框')
   return el
-}
-
-function newPortInput(m: Mounted): HTMLInputElement {
-  const el = m.host.querySelector<HTMLInputElement>('input[placeholder="如 2222"]')
-  if (!el) throw new Error('找不到新 SSH 端口输入框（命中 SSH 时应展开）')
-  return el
-}
-
-/** Vue 受控 select 只能用原生 setter + change 事件（见项目 E2E 约定）。 */
-function setAction(m: Mounted, value: string): void {
-  const el = actionSelect(m)
-  const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!
-  setter.call(el, value)
-  el.dispatchEvent(new Event('change', { bubbles: true }))
 }
 
 async function prepare(m: Mounted): Promise<void> {
@@ -75,94 +68,49 @@ function dlg(): HTMLElement {
   return el
 }
 
-function inlineError(m: Mounted): string {
-  // 校验提示已改为就近挂在出问题的输入框下方（.field-err）；
-  // 兼容仍走整段条（.err）的归属不明错误。
-  return m.host.querySelector('.field-err')?.textContent ?? m.host.querySelector('.err')?.textContent ?? ''
-}
-
 function lastBody(m: Mounted): ApplyBody {
   return m.fake.lastBody(API.firewall.rules(), 'POST') as ApplyBody
 }
 
 beforeEach(clearToasts)
 
-describe('防火墙禁用端口入口（真挂载）', () => {
-  it('入站生效状态：22 作为监听端口以「默认放行」展示，并说清 accept 的含义', async () => {
-    // 老板问「22 默认开启吗、为什么列表没有」：规则表只列显式规则，
-    // 默认策略与监听端口是另一层只读观察值，必须单独可见。
+describe('防火墙白名单模型（真挂载）', () => {
+  it('入站生效状态：默认拒绝下只有显式放行的端口可达，监听端口为只读观察值', async () => {
     const m = await setup([22])
     const card = m.host.querySelector('.exposure-card')
     expect(card, '必须展示入站生效状态区').not.toBeNull()
-    expect(card!.textContent).toContain('放行（accept）')
-    expect(card!.textContent).toContain('未列出的端口默认可访问')
-    // 文案 2026-11-27 精简：只说「只读、不对应规则」，不再解释 127.0.0.1/::1 的排除细节；
-    // 封禁语义由「封禁优先于放行」承担（原「新封禁插到规则链首」是实现细节，已删）。
+    expect(card!.textContent).toContain('拒绝（drop）')
+    expect(card!.textContent).toContain('不显式允许即禁用')
     expect(card!.textContent, '必须声明这些不是可删规则').toContain('只读')
     expect(card!.textContent, '必须声明这些不是可删规则').toContain('不对应规则')
-    expect(card!.textContent, '必须说明封禁优先，否则用户会按列表顺序误判').toContain('封禁优先于放行')
+    expect(card!.textContent, '必须说清端口只有放行/未放行两态').toContain('白名单模型')
     const chips = [...card!.querySelectorAll('.exposure-chip')].map(x => x.textContent?.trim() ?? '')
-    expect(chips.some(t => t.startsWith('22') && t.includes('默认放行')), '22 应显示为默认放行').toBe(true)
+    expect(chips.some(t => t.startsWith('22')), '22 应作为只读监听端口展示').toBe(true)
     m.fake.assertClean(); m.cleanup()
   })
 
-  it('动作下拉含 allow/deny/reject；普通封禁不展开迁移行，POST 不带 new_ssh_port', async () => {
+  it('表单只有放行：没有动作下拉、没有迁移行，POST 只带 allow 且不带 new_ssh_port', async () => {
     const m = await setup()
-    expect([...actionSelect(m).options].map(o => o.value)).toEqual(['allow', 'deny', 'reject'])
+    expect(m.host.querySelector('select.fw-action'), '不应再有 deny/reject 下拉').toBeNull()
+    expect(m.host.querySelector('.migrate-row'), '表单不应再有迁移输入行').toBeNull()
 
-    setAction(m, 'deny')
     setInput(portsInput(m), '8080')
     await m.flush()
-    expect(m.host.querySelector('.migrate-row'), '未命中 SSH 不该展开新端口输入').toBeNull()
-
     await prepare(m)
-    expect(dlg().textContent, '普通封禁不该弹高危确认').toContain('确认封禁端口')
-    expect(dlg().querySelector('.btn-danger')).toBeNull()
+    expect(dlg().textContent).toContain('确认放行端口')
     buttonByText(document, '确定').click()
     await m.flush()
 
     const body = lastBody(m)
-    expect(body.rules[0].action).toBe('deny')
+    expect(body.rules[0].action).toBe('allow')
     expect(body.rules[0].ports).toBe('8080')
-    expect(body.new_ssh_port, '未命中 SSH 不能带迁移端口').toBeUndefined()
-    expect(toastTexts()).toContain('已封禁端口 8080')
+    expect(body.new_ssh_port, '白名单表单不带迁移端口').toBeUndefined()
+    expect(toastTexts().some(t => t.includes('8080'))).toBe(true)
     m.fake.assertClean(); m.cleanup()
   })
 
-  it('SSH 改到 2222 后封 2222：未填新端口被拦；填了才弹须迁移确认，POST 带 new_ssh_port', async () => {
-    // 当前生效端口由后端现读下发为 2222，不再是写死的 22
-    const m = await setup([22, 2222], { ...OK_BODY, ssh_migrated_to: 2223 })
-    setAction(m, 'deny')
-    setInput(portsInput(m), '2222')
-    await m.flush()
-
-    // 输入阶段就展开，不必先点「应用」才知道要迁移
-    expect(newPortInput(m)).toBeTruthy()
-
-    // 没填新端口：不弹框、行内给出原因、不发 POST
-    await prepare(m)
-    expect(document.querySelector('.mask')).toBeNull()
-    expect(inlineError(m)).toContain('请填写新 SSH 端口')
-
-    setInput(newPortInput(m), '2223')
-    await prepare(m)
-
-    const d = dlg()
-    expect(d.textContent).toContain('确认封禁 SSH 端口（须迁移）')
-    expect(d.textContent, '确认框必须说明失联后果').toContain('失联')
-    expect(d.textContent, '确认框必须说明失败回滚').toContain('回滚')
-    expect(d.querySelector('.btn-danger'), '迁移确认必须是 danger 样式').not.toBeNull()
-    buttonByText(document, '确认执行').click()
-    await m.flush()
-
-    expect(lastBody(m).new_ssh_port).toBe(2223)
-    expect(toastTexts()).toContain('已将 SSH 迁移到端口 2223，请用新端口重新连接')
-    m.fake.assertClean(); m.cleanup()
-  })
-
-  it('放行 SSH 端口不展开迁移行、不带 new_ssh_port', async () => {
+  it('放行当前 SSH 端口也只是普通放行，不弹高危迁移确认', async () => {
     const m = await setup([22, 2222])
-    // 默认动作就是 allow
     setInput(portsInput(m), '2222')
     await m.flush()
     expect(m.host.querySelector('.migrate-row')).toBeNull()
@@ -173,84 +121,12 @@ describe('防火墙禁用端口入口（真挂载）', () => {
     buttonByText(document, '确定').click()
     await m.flush()
 
-    const body = lastBody(m)
-    expect(body.rules[0].action).toBe('allow')
-    expect(body.new_ssh_port, '放行绝不能带上迁移端口').toBeUndefined()
+    expect(lastBody(m).new_ssh_port).toBeUndefined()
     m.fake.assertClean(); m.cleanup()
   })
 
-  it('端口范围命中 SSH：新端口落在封禁范围内被拦，换范围外的端口才放行', async () => {
-    const m = await setup([2222])
-    setAction(m, 'reject')
-    setInput(portsInput(m), '2200-2300')
-    await m.flush()
-    expect(newPortInput(m)).toBeTruthy()
-
-    setInput(newPortInput(m), '2233')
-    await prepare(m)
-    expect(document.querySelector('.mask')).toBeNull()
-    expect(inlineError(m)).toContain('封禁的端口范围内')
-
-    setInput(newPortInput(m), '2323')
-    await prepare(m)
-    expect(dlg().textContent).toContain('须迁移')
-    buttonByText(document, '确认执行').click()
-    await m.flush()
-
-    expect(lastBody(m).new_ssh_port).toBe(2323)
-    m.fake.assertClean(); m.cleanup()
-  })
-
-  it('填的新 SSH 端口若也在本次封禁集里仍被拦', async () => {
-    const m = await setup([22, 2222])
-    setAction(m, 'deny')
-    setInput(portsInput(m), '2222')
-    await m.flush() // 等 migrationRequired 计算并重渲染，否则新端口行还没出现
-    setInput(newPortInput(m), '2222')
-    await prepare(m)
-
-    expect(document.querySelector('.mask')).toBeNull()
-    expect(inlineError(m)).toContain('也在本次封禁的端口中')
-    m.fake.assertClean(); m.cleanup()
-  })
-
-  it('SSH 已迁到 22222：封旧 22 不再展开迁移行，POST 也不带 new_ssh_port', async () => {
-    // 用户诉求：已改过 SSH 端口时，禁用旧端口属于收尾，不该再提示"放开新 SSH 端口"。
-    const m = await setup([22, 22222])
-    setAction(m, 'deny')
-    setInput(portsInput(m), '22')
-    await m.flush()
-    expect(m.host.querySelector('.migrate-row'), '封旧端口不该要求新端口').toBeNull()
-
-    await prepare(m)
-    expect(dlg().textContent).toContain('确认封禁端口')
-    expect(dlg().querySelector('.btn-danger')).toBeNull()
-    buttonByText(document, '确定').click()
-    await m.flush()
-
-    expect(lastBody(m).new_ssh_port, '封旧端口不能误带迁移端口').toBeUndefined()
-    m.fake.assertClean(); m.cleanup()
-  })
-
-  it('封 all：展开迁移行，但任何新端口都无处可迁，行内提示缩小范围', async () => {
-    // all 无条件命中，即使前端没拿到保护端口集
-    const m = await setup([])
-    setAction(m, 'deny')
-    setInput(portsInput(m), 'all')
-    await m.flush()
-    expect(newPortInput(m)).toBeTruthy()
-
-    setInput(newPortInput(m), '2222')
-    await prepare(m)
-    expect(document.querySelector('.mask')).toBeNull()
-    expect(inlineError(m)).toContain('不能封禁全部端口')
-    m.fake.assertClean(); m.cleanup()
-  })
-
-  it('后端 SSH 失联拦截（409/10005）显示中文原因，而不是「已有同名资源」', async () => {
-    // 旧后端没下发 effective_ssh_port 时前端按 22 保守提示；提交后仍靠后端兜底拦截。
-    // 界面必须显示后端中文 message，而不是与场景无关的重名文案。
-    const reason = '该规则会封禁当前 SSH 端口，必须同时提供一个新的 SSH 端口用于迁移，避免失联'
+  it('后端拒绝时显示中文原因，而不是「已有同名资源」', async () => {
+    const reason = '端口 8080 被你手动添加的封禁规则挡住，面板不会删除用户手写规则'
     const m = await mountView({
       component: withToastHost(FirewallView),
       caps: capsAllOk(),
@@ -258,20 +134,28 @@ describe('防火墙禁用端口入口（真挂载）', () => {
       routes: {
         [API.firewall.rules()]: (c) => c.method === 'POST'
           ? fakeError(409, 10005, reason)
-          : { backend: 'ufw', active: true, rules: [], protected_ports: [], effective_ssh_port: 2222 },
+          : { backend: 'nftables', active: true, rules: [], default_policy: 'drop', listening_ports: [] },
         [API.firewall.fail2ban()]: { available: false, active: false, jails: [] },
       },
     })
-    // 前端按生效端口判定无需迁移，才会真的发 POST 让后端回 409；这里用普通端口触发
-    setAction(m, 'deny')
     setInput(portsInput(m), '8080')
     await prepare(m)
     buttonByText(document, '确定').click()
     await m.flush()
 
     const errBar = m.host.querySelector('.err-bar, .err')
-    expect(errBar?.textContent, '必须显示后端给的 SSH 失联原因').toContain('SSH 端口')
+    expect(errBar?.textContent, '必须显示后端给的中文原因').toContain('手动添加')
     expect(errBar?.textContent, '不能显示与场景无关的重名文案').not.toContain('已有同名资源')
+    m.fake.assertClean(); m.cleanup()
+  })
+
+  it('当前生效 SSH 端口的放行不能直接删：按钮置灰并指引去安全页迁移', async () => {
+    const m = await setup([22], OK_BODY, 22, [rule({ id: 'sshallow22', ports: '22' })])
+    const del = m.host.querySelector<HTMLButtonElement>('button.danger')
+    expect(del, '必须有删除按钮（其余面板规则仍可删）').not.toBeNull()
+    expect(del!.disabled, '删 SSH 的 allow 会当场失联，必须禁用').toBe(true)
+    expect(del!.title).toContain('安全')
+    expect(del!.title).toContain('修改 SSH 端口')
     m.fake.assertClean(); m.cleanup()
   })
 })
