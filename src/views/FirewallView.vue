@@ -86,6 +86,14 @@ const action = ref<FirewallAction>('allow')
 const effectiveSshPort = ref<number | null>(null)
 /** 只读观察值：面板链的默认策略 + 本机监听端口，解释「为什么列表里没有 22」 */
 const defaultPolicy = ref<string | null>(null)
+/** 归纳默认策略三态：放行 / 拒绝 / 读不到。nft 报 accept，ufw 报 deny（也可能 drop/reject），
+ *  两处展示与文案必须共用此判据，否则 ufw 的 deny 会落进「读不到」分支、文案说反。 */
+type PolicyKind = 'accept' | 'deny' | 'unknown'
+function policyKind(p: string | null): PolicyKind {
+  if (p === 'accept') return 'accept'
+  if (p === 'deny' || p === 'drop' || p === 'reject') return 'deny'
+  return 'unknown'
+}
 const listeningPorts = ref<number[]>([])
 /** 封禁当前生效 SSH 端口时必需的新端口：先迁移过去再封禁，避免失联 */
 const newSshPort = ref('')
@@ -242,11 +250,18 @@ function askDelete(r: Rule) { if (r.panel_managed) delTarget.value = r }
 function ruleLabel(r: Rule): string {
   return `${r.direction === 'in' ? '入站' : '出站'} ${r.ports}/${r.protocol}`
 }
-/** 删除 allow 不是"取消规则"而是"禁用端口"：链默认 ACCEPT，确认框必须说清会补 deny。 */
+/** 删除 allow 的后果随入站默认策略而变，确认文案必须跟随真实策略，不能写死"默认放行"。 */
 function deleteDetail(r: Rule): string {
   const label = ruleLabel(r)
   if (r.action === 'allow') {
-    return `将删除放行规则 ${label}。默认策略是放行，仅删除规则端口仍可访问，因此后端会同步写入拒绝规则，等同禁用该端口。后端会先快照，失败时自动回滚。`
+    if (policyKind(defaultPolicy.value) === 'accept') {
+      return `将删除放行规则 ${label}。入站默认策略是放行，仅删除规则端口仍可访问，因此后端会同步写入拒绝规则，等同禁用该端口。后端会先快照，失败时自动回滚。`
+    }
+    if (policyKind(defaultPolicy.value) === 'deny') {
+      return `将删除放行规则 ${label}。入站默认策略是拒绝（${defaultPolicy.value}），删除该放行后端口即不可访问，本操作等同禁用该端口。后端会先快照，失败时自动回滚。`
+    }
+    // 读不到策略时不猜：如实说明，让用户以服务器实际配置为准。
+    return `将删除放行规则 ${label}。当前读不到入站默认策略，无法判断删除后端口是否仍可访问；后端会先快照、失败自动回滚，如需确保禁用请另加封禁规则。`
   }
   return `将删除 ${label}（${r.action}）。后端会先快照，失败时自动回滚。`
 }
@@ -437,9 +452,9 @@ onMounted(() => { load(); loadFail2ban() })
       <!-- 入站生效状态：回答「为什么规则列表里没有 22」。这些是只读观察值，不是可删除的规则。 -->
       <section class="card exposure-card">
         <div class="sec-head"><Icon name="shield" :size="16" /> 入站生效状态</div>
-        <p class="exposure-policy" :class="defaultPolicy === 'accept' ? 'is-open' : ''">
-          <template v-if="defaultPolicy === 'accept'">⚠ 入站默认策略：<b>放行（accept）</b>——下方规则表未列出的端口默认可访问，包括当前 SSH 端口。</template>
-          <template v-else-if="defaultPolicy === 'drop' || defaultPolicy === 'reject'">入站默认策略：<b>拒绝（{{ defaultPolicy }}）</b>——只有下方显式放行的端口可访问。</template>
+        <p class="exposure-policy" :class="policyKind(defaultPolicy) === 'accept' ? 'is-open' : ''">
+          <template v-if="policyKind(defaultPolicy) === 'accept'">⚠ 入站默认策略：<b>放行（accept）</b>——下方规则表未列出的端口默认可访问，包括当前 SSH 端口。</template>
+          <template v-else-if="policyKind(defaultPolicy) === 'deny'">入站默认策略：<b>拒绝（{{ defaultPolicy }}）</b>——只有下方显式放行的端口可访问，不显式允许即禁用。</template>
           <template v-else>入站默认策略：<b>读不到</b>——无法判断未列端口状态，请以服务器实际配置为准。</template>
         </p>
         <!-- 「封禁优先于放行」是解释默认策略与规则列表优先级的要点，

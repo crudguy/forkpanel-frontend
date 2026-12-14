@@ -5610,7 +5610,7 @@ export interface components {
             protected_ports?: number[];
             /** @description 当前生效的 SSH 端口（服务端现读 sshd 配置）；封禁该端口必须提供 new_ssh_port 先迁移，封禁已迁移走的旧端口不需要 */
             effective_ssh_port?: number;
-            /** @description 面板链的入站默认策略（只读观察值）：accept 表示下方未列出的端口默认可访问；null=读不到 */
+            /** @description 入站默认策略（只读观察值）：accept=未列端口可访问（nft 后端）；deny/reject=未列端口拒绝（ufw 后端默认 deny incoming），此时不显式放行即禁用；null=读不到，前端据此分支文案、绝不写死默认放行 */
             default_policy?: string | null;
             /** @description 本机对外监听的 TCP 端口（只读观察值，非面板规则；不含仅本机可访问的 127.0.0.1/::1）；ss 不可用或读失败时为空 */
             listening_ports?: number[];

@@ -147,6 +147,22 @@ describe('F-18 后半 · 防火墙写操作的反馈', () => {
     m.fake.assertClean(); m.cleanup()
   })
 
+  it('删除放行确认文案跟随真实默认策略：ufw 默认拒绝时不说“默认放行”', async () => {
+    const m = await mount({
+      [API.firewall.rules()]: () => ({
+        backend: 'ufw', active: true, rules: [rule({ ports: '80' })],
+        default_policy: 'deny',
+      }),
+    })
+    buttonByText(m.host, /删除/).click()
+    await m.flush()
+
+    const dialog = document.body.textContent ?? ''
+    expect(dialog).toContain('入站默认策略是拒绝')
+    expect(dialog, 'ufw 默认 deny 时不能再写死“默认放行”').not.toContain('默认策略是放行')
+    m.fake.assertClean(); m.cleanup()
+  })
+
   it('重载还没回来之前不许解除 busy（await 的真实作用：不给重复提交留窗口）', async () => {
     const m = await mount({
       [API.firewall.rules()]: (c) => (c.method === 'POST'
