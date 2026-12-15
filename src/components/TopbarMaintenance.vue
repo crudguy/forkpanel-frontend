@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * 顶栏维护簇：版本号（点击弹出版本面板：检查更新 + 升级 + 重装）、重启（面板 / 系统）。
+ * 顶栏维护簇：版本号（点击弹出版本面板：检查更新 + 有新版本时升级、已是最新时重装）、重启（面板 / 系统）。
  *
  * 门控：整体只对 `system.manage` 可见；owner 判定由后端最终裁决（非 owner 点击后
  * 返回 10003，前端 toast 提示）。
@@ -313,8 +313,8 @@ usePolling({ fn: () => { if (canSys.value) void checkUpgrade() }, ms: 12 * 60 * 
             :disabled="upgrading" @click="upgradeOpen = true">
             <Icon name="download" :size="14" /> {{ upgrading ? '升级中…' : '执行升级' }}
           </button>
-          <!-- 重装与升级同源（保留配置与数据），放在同一面板里，不单独占顶栏位置 -->
-          <button v-if="canUpgrade" class="vp-reinstall" type="button"
+          <!-- 重装与升级同源（保留配置与数据）；有更新时升级本身就指向最新版，两者同时出现只会让人犹豫点哪个 -->
+          <button v-if="!upgrade.available && canUpgrade" class="vp-reinstall" type="button"
             :disabled="upgrading" @click="reinstallOpen = true">
             <Icon name="download" :size="14" /> {{ upgrading ? '重装中…' : '重装最新版' }}
           </button>
