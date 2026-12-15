@@ -174,7 +174,7 @@ const visibleBaseline = computed(() => baseline.value.filter(
   c => blFilter.value === 'all' || baselineStatus(c) === blFilter.value,
 ))
 const blEmptyText = computed(() => blFilter.value === 'all'
-  ? '安全基线模块尚未接入'
+  ? '当前没有安全基线检查项'
   : `没有「${BASELINE_STATUS_LABEL[blFilter.value]}」状态的检查项`)
 
 // ─────────────── 基线一键修复 ───────────────

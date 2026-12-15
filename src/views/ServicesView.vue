@@ -273,7 +273,7 @@ async function loadPackages(force = false) {
     pkgLoadedAt = Date.now()
   } catch (e) {
     pkgs.value = []
-    if (isUnsupported(e)) pkgNote.value = '软件包枚举功能即将推出（可先使用下方安装）'
+    if (isUnsupported(e)) pkgNote.value = '当前系统未检测到支持的包管理器，无法列出软件；下方安装入口仍可用'
     else pkgNote.value = errorText(e)
   }
 }

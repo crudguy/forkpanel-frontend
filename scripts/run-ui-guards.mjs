@@ -34,6 +34,8 @@ export const UI_GUARDS = [
   // 2026-12-04 说明收起：常驻说明段落不得回潮；HintTip 门控必须认 slot（纯 slot 写法会整块不渲染）
   'check-hint-collapse.mjs',
   'check-load-binding.mjs',
+  // 2026-12-15 复盘 P1②：能力已实装却谎称「即将推出 / 尚未接入」的过期文案守卫
+  'check-no-stale-coming-soon.mjs',
   // 2026-11-05 复盘新增：样式层此前完全无断言
   'check-css-vars.mjs',
   'check-raw-colors.mjs',

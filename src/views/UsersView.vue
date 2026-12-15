@@ -1,11 +1,10 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, watch } from 'vue'
-import { api, errorText, isUnsupported } from '@/api/client'
+import { api, errorText } from '@/api/client'
 import { API } from '@/api/endpoints'
 import { useAuthStore } from '@/stores/auth'
 import { CAP, fmtDateTime, roleLabel } from '@/api/types'
 import EmptyState from '@/components/EmptyState.vue'
-import HintTip from '@/components/HintTip.vue'
 import Icon from '@/components/Icon.vue'
 import RefreshBtn from '@/components/RefreshBtn.vue'
 import { useModal } from '@/composables/useModal'
@@ -44,7 +43,6 @@ interface UserPatchBody {
 const auth = useAuthStore()
 const users = ref<UserOut[]>([])
 const { loading, error, run } = useAsync(true)
-const notReady = ref(false)
 
 // 全站表格约定：分页 + 排序走 useTableControls，页脚用 <TablePager>。
 // 用户表按字段排序：文本列 localeCompare 升序、布尔/时间列按语义；默认按用户名升序。
@@ -124,16 +122,10 @@ const delTarget = ref<UserOut | null>(null)
 async function load() {
   await run(
     async () => {
-      notReady.value = false
       // 后端 GET /users 返回**裸数组** UserOut[]（不是包装对象）
       users.value = (await api.get<UserOut[]>(API.users.list())) ?? []
     },
-    (e) => {
-      // 判结构化错误码，不判中文文案：errorText 的措辞一改（10009 已统一成
-      // 「当前环境未接入该能力…」），字符串匹配就会静默失效。
-      if (isUnsupported(e)) notReady.value = true
-      else error.value = errorText(e)
-    },
+    (e) => { error.value = errorText(e) },
   )
 }
 
@@ -225,22 +217,11 @@ onMounted(() => { if (canManage.value) load() })
     <EmptyState v-if="!canManage" title="无用户管理权限" reason="需要 user.manage 权限" />
 
     <template v-else>
-      <div v-if="notReady" class="card tip">
-        <div class="sec-head">
-          <Icon name="users" :size="16" /><span>用户管理即将推出</span>
-          <HintTip wide label="用户管理说明">
-            <p>用户管理模块尚在接入中（M5）。当前面板仅一个管理员账号，口令管理请在服务器终端执行：</p>
-          </HintTip>
-        </div>
-        <pre class="cmd">panel passwd &lt;用户名&gt;</pre>
-      </div>
-
-      <p v-else-if="error" class="err">{{ error }}<button class="btn-ghost btn-sm err-retry" type="button" @click="load">重试</button></p>
+      <p v-if="error" class="err" role="alert">{{ error }}<button class="btn-ghost btn-sm err-retry" type="button" @click="load">重试</button></p>
       <div v-else-if="loading" class="skeleton box" />
       <!-- 动作收进卡片顶栏（同 ProcessesView 范式）：去掉只放两个按钮的页面级
            page-head 横条，主操作紧贴它操作的表；横滚交给内部 .t-scroll。
-           notReady / 无权限态下这张表本就不渲染，按钮随之不出现（它们在这些态下
-           原本也是 disabled，隐藏比摆一排灰钮更干净）。 -->
+           无权限态下这张表本就不渲染，按钮随之不出现。 -->
       <div v-else class="card flush toolbar-card">
         <div class="card-toolbar">
           <Icon name="users" :size="16" />
@@ -252,11 +233,11 @@ onMounted(() => { if (canManage.value) load() })
           <input v-model="q" class="filter" type="search" autocomplete="off" placeholder="搜索用户名 / 角色…"
             aria-label="搜索用户" />
           <button v-if="q" class="btn-ghost btn-sm" type="button" title="清空搜索" @click="q = ''">清空</button>
-          <button class="btn-primary" :disabled="loading || notReady || !canManage"
+          <button class="btn-primary" :disabled="loading || !canManage"
         :title="canManage ? '' : '无 user.manage 权限'" @click="openCreate">
             <Icon name="user-plus" :size="14" /> 新建用户
           </button>
-          <RefreshBtn :disabled="loading || notReady" sm @click="load" />
+          <RefreshBtn :disabled="loading" sm @click="load" />
         </div>
         <div class="t-scroll">
         <table class="fixed" v-table-nav>

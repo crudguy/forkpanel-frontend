@@ -40,7 +40,7 @@ async function load(silent = false) {
     // 但也不能把错误静默吞掉——下一轮成功即自愈。
     if (!silent) { error.value = ''; pending.value = '' }
   } catch (e) {
-    if (isUnsupported(e)) pending.value = '进程管理功能即将推出（进程快照尚未接入）'
+    if (isUnsupported(e)) pending.value = '当前环境不支持读取进程列表（缺少 procfs 或能力位未开放）'
     else if (!silent) error.value = errorText(e)
   }
   finally { if (!silent) loading.value = false }
