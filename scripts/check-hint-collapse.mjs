@@ -52,10 +52,6 @@ const ALLOW = new Map([
     // 「系统 crontab 自动执行不经过面板」是解释「为什么这里没有记录」的唯一线索。
     '系统 crontab 自动执行不经过面板',
   ]],
-  ['views/FirewallView.vue', [
-    // 「封禁优先于放行」是解释默认策略与规则列表优先级的要点（会按列表顺序误判）。
-    '封禁优先于放行',
-  ]],
   ['components/ConfirmDialog.vue', [
     // 二次确认框里的「会发生什么」必须常驻：藏进气泡等于削弱确认本身。
     'class="modal-lead"',
@@ -88,6 +84,9 @@ const ALLOW = new Map([
 const DESC_CLASSES = new Set([
   'sec-note', 'sec-sub', 'evt-note', 'modal-lead',
   'intro', 'lead', 'dr-lead', 'dr-folded', 'bl-desc', 'qc-tip', 'qb-desc',
+  // 防火墙页自造的说明段类名：2026-12-14 白名单改造后新增的「白名单模型」段落
+  // 曾用这个类名躲过守卫（不在清单里 ⇒ 常驻也无人拦），故一并纳入。
+  'exposure-hint',
 ])
 
 const files = []
@@ -207,15 +206,19 @@ if (used === 0) {
 // 未登记的说明段落，判据必须报出来。恒绿守卫比没守卫更危险。
 {
   const probeRel = 'views/ProbeFile.vue'
-  const probeLine = '      <p class="sec-note">探针：这段说明不该出现在常驻版面里。</p>'
-  const probeClasses = classesOf(probeLine)
-  const probeMatched = probeClasses.filter((c) => DESC_CLASSES.has(c))
-  const probeFlagged = probeMatched.length > 0
-    && !ALLOW.has(probeRel)
-  if (!probeFlagged) {
-    fail('E', '负向对照失败：往非例外文件塞一段未登记的说明段落，判据竟没报出来 —— [1] 是恒绿')
+  const probes = [
+    '      <p class="sec-note">探针：这段说明不该出现在常驻版面里。</p>',
+    '        <p class="exposure-hint">探针：换了个自定义类名的常驻说明同样要被拦住。</p>',
+  ]
+  const flagged = probes.filter((line) => {
+    const probeClasses = classesOf(line)
+    const probeMatched = probeClasses.filter((c) => DESC_CLASSES.has(c))
+    return probeMatched.length > 0 && !ALLOW.has(probeRel)
+  }).length
+  if (flagged !== probes.length) {
+    fail('E', `负向对照失败：${probes.length} 个未登记的说明段落探针只拦下 ${flagged} 个 —— [1] 有恒绿分支`)
   } else {
-    pass('E', '负向对照：未登记的说明段落会被判红（[1] 非恒绿）')
+    pass('E', '负向对照：未登记的说明段落（含自造类名）会被判红（[1] 非恒绿）')
   }
 }
 

@@ -16,7 +16,6 @@ import { useAuthStore } from '@/stores/auth'
 import { CAP, fwActionLabel, fwBackendLabel, fwProtocolLabel } from '@/api/types'
 import EmptyState from '@/components/EmptyState.vue'
 import HintTip from '@/components/HintTip.vue'
-import RiskBanner from '@/components/RiskBanner.vue'
 import Icon from '@/components/Icon.vue'
 import RefreshBtn from '@/components/RefreshBtn.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
@@ -383,7 +382,12 @@ onMounted(() => { load(); loadFail2ban() })
       <p v-if="warn" class="warn" role="status">⚠ {{ warn }}</p>
 
       <section class="card" ref="allowCard">
-        <div class="sec-head"><Icon name="firewall" :size="16" /> 端口规则</div>
+        <div class="sec-head"><Icon name="firewall" :size="16" /> 端口规则
+          <HintTip wide label="端口规则说明">
+            <p><b>端口只有放行与未放行</b>：入站默认拒绝，只有这里显式放行的端口可访问，删除放行记录即禁用该端口。</p>
+            <p>改 SSH 端口会放行新端口并删除旧端口放行；变更前自动快照，失败全程回滚。</p>
+          </HintTip>
+        </div>
         <div class="row">
           <label class="fw-form-port" :class="{ 'has-err': !!fieldErrs.ports }">端口
             <input v-model="ports" placeholder="80,443 或 8000-8100" :aria-invalid="!!fieldErrs.ports"
@@ -405,25 +409,24 @@ onMounted(() => { load(); loadFail2ban() })
         </div>
         <!-- 仅归属不到某个输入框的错误（无权限等）走整段条；字段校验就近挂在上方各输入框下。 -->
         <p v-if="allowErr" class="err">{{ allowErr }}</p>
-        <!-- 说明条是本卡片最后一个元素：传 last 让间距翻到上方，否则会紧贴端口输入行、
-             同时把 14px 下边距叠在卡片 padding 上（看上去黏在编辑区底下）。 -->
-        <RiskBanner last level="warn" title="端口只有放行与未放行"
-          text="入站默认拒绝：只有这里显式放行的端口可访问，删除放行记录即禁用该端口。改 SSH 端口会放行新端口并删除旧端口放行；变更前自动快照，失败全程回滚。" />
       </section>
 
       <!-- 入站生效状态：回答「为什么规则列表里没有 22」。这些是只读观察值，不是可删除的规则。 -->
       <section class="card exposure-card">
-        <div class="sec-head"><Icon name="shield" :size="16" /> 入站生效状态</div>
+        <div class="sec-head"><Icon name="shield" :size="16" /> 入站生效状态
+          <HintTip wide label="入站生效状态说明">
+            <p><b>白名单模型</b>：端口只有「已放行」与「未放行（即禁用）」两种状态；删除放行记录后该端口立即不可访问，要恢复只需重新放行。</p>
+          </HintTip>
+        </div>
         <p class="exposure-policy" :class="policyKind(defaultPolicy) === 'accept' ? 'is-open' : ''">
           <template v-if="policyKind(defaultPolicy) === 'accept'">⚠ 入站默认策略：<b>放行（accept）</b>——下方规则表未列出的端口默认可访问，包括当前 SSH 端口。</template>
           <template v-else-if="policyKind(defaultPolicy) === 'deny'">入站默认策略：<b>拒绝（{{ defaultPolicy }}）</b>——只有下方显式放行的端口可访问，不显式允许即禁用。</template>
           <template v-else>入站默认策略：<b>读不到</b>——无法判断未列端口状态，请以服务器实际配置为准。</template>
         </p>
-        <!-- 「封禁优先于放行」是解释默认策略与规则列表优先级的要点，
-             必须常驻可见：用户会按列表顺序误判（FirewallView.lockout 行为测试钉住这点）。 -->
-        <p class="exposure-hint">白名单模型：端口只有「已放行」与「未放行（即禁用）」两种状态；删除放行记录后该端口立即不可访问，要恢复只需重新放行。</p>
+        <!-- 白名单模型说明已收进标题旁的气泡（HintTip wide），不再常驻占版面；
+             下方这行是本机监听端口 chips 的标题，含行为测试钉住的「只读 / 不对应规则」，保留可见。 -->
         <template v-if="listeningRows.length">
-          <p class="exposure-hint">本机对外监听的端口（只读，不对应规则）：</p>
+          <p class="exposure-label">本机对外监听的端口（只读，不对应规则）：</p>
           <div class="exposure-chips">
             <span v-for="row in listeningRows" :key="row.port" class="exposure-chip">
               <b class="mono">{{ row.port }}</b>
@@ -635,7 +638,7 @@ col.w-fwacts { width: 100px; }
 .exposure-card .sec-head { margin-bottom: 8px; }
 .exposure-policy { margin: 0 0 8px; padding: 8px 10px; border-radius: var(--radius-sm); background: var(--c-surface-2); font-size: var(--fs-13); color: var(--c-text-dim); line-height: 1.5; }
 .exposure-policy.is-open { background: var(--c-primary-soft); color: var(--c-primary); }
-.exposure-hint { margin: 0 0 8px; font-size: var(--fs-13); color: var(--c-text-dim); }
+.exposure-label { margin: 0 0 8px; font-size: var(--fs-13); color: var(--c-text-dim); }
 .exposure-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .exposure-chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 9px; border: 1px solid var(--c-border); border-radius: var(--radius-sm); font-size: var(--fs-12); }
 .exposure-chip .mono { font-weight: 600; }

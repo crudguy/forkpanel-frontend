@@ -83,9 +83,41 @@ describe('防火墙白名单模型（真挂载）', () => {
     expect(card!.textContent).toContain('不显式允许即禁用')
     expect(card!.textContent, '必须声明这些不是可删规则').toContain('只读')
     expect(card!.textContent, '必须声明这些不是可删规则').toContain('不对应规则')
-    expect(card!.textContent, '必须说清端口只有放行/未放行两态').toContain('白名单模型')
+    expect(card!.querySelector('.sec-head .hint-tip'), '端口两态说明应放在标题旁气泡里').not.toBeNull()
     const chips = [...card!.querySelectorAll('.exposure-chip')].map(x => x.textContent?.trim() ?? '')
     expect(chips.some(t => t.startsWith('22')), '22 应作为只读监听端口展示').toBe(true)
+    m.fake.assertClean(); m.cleanup()
+  })
+
+  it('模型说明收进标题旁气泡：常驻说明不再占版面，点开气泡仍能读到两态与快照回滚', async () => {
+    const m = await setup([22])
+    // 常驻说明段落与风险横幅已收走
+    expect(m.host.querySelector('.exposure-hint')).toBeNull()
+    expect(m.host.querySelector('.risk')).toBeNull()
+    expect(m.host.textContent).not.toContain('白名单模型')
+
+    const tips = [...m.host.querySelectorAll<HTMLButtonElement>('.card .sec-head .hint-tip')]
+    const rulesTip = tips.find(b => (b.getAttribute('aria-label') ?? '').includes('端口规则说明'))
+    const exposureTip = tips.find(b => (b.getAttribute('aria-label') ?? '').includes('入站生效状态说明'))
+    expect(rulesTip, '端口规则标题旁必须有说明气泡').not.toBeUndefined()
+    expect(exposureTip, '入站生效状态标题旁必须有说明气泡').not.toBeUndefined()
+
+    rulesTip!.click()
+    await m.flush()
+    const rulesBubble = document.body.querySelector('.hint-tip-bubble')
+    expect(rulesBubble?.textContent).toContain('端口只有放行与未放行')
+    expect(rulesBubble?.textContent).toContain('失败全程回滚')
+    rulesTip!.click()
+    await m.flush()
+
+    exposureTip!.click()
+    await m.flush()
+    const bubble = document.body.querySelector('.hint-tip-bubble')
+    expect(bubble?.textContent, '必须说清端口只有放行/未放行两态').toContain('白名单模型')
+    expect(bubble?.textContent).toContain('删除放行记录后该端口立即不可访问')
+    exposureTip!.click()
+    await m.flush()
+    expect(document.body.querySelector('.hint-tip-bubble')).toBeNull()
     m.fake.assertClean(); m.cleanup()
   })
 
