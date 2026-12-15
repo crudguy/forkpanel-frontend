@@ -447,9 +447,6 @@ const {
           @update:page="gotoDrillPage" @update:size="changeDrillSize" />
       </div>
     </div>
-    <EmptyState v-else-if="!loading" title="暂无 Compose 项目"
-      hint="daemon 未返回任何 Compose 项目。项目由 docker compose up 创建（默认取 compose 文件所在目录名）；该清单含已停止项目（--all）。">
-    </EmptyState>
 
     <!-- Compose「停止并清理（down）」：危险度最高的 compose 动作。
          确认词是**项目名本身**（不是固定的"删除"）——要求用户真的看清在停哪个项目。
