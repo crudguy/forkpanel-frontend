@@ -4899,9 +4899,9 @@ export interface components {
             rate_per_sec?: number;
             /** @description 突发桶容量；缺省 = rate * 2 */
             burst?: number;
-            /** @description 每 IP 并发连接数上限；0 / 缺省 = 不限。与 rate_per_sec 正交：不限速也可限制连接数（渲染 nginx limit_conn，超限 429）。防慢连接 / 长轮询挤占 */
+            /** @description 每 IP 并发连接数上限；0 / 缺省 = 不限。与 rate_per_sec 正交：不限速也可限制连接数（渲染 nginx limit_conn，超限 429）。防慢连接 / 长轮询挤占。⚠ 仅 nginx 支持：当前 Web 服务器为 Caddy 时传入非 0 会被拒绝（10001），因标准 Caddy 无并发连接限制指令 */
             conn_max?: number;
-            /** @description 观察模式（P1-6a）：规则命中**只写日志、不返回 403**，用于上线前先看误杀情况再决定是否开启拦截。**省略 = 保留库中现值**（与 rate/burst/conn_max 同语义），只在 waf_enabled 为真时有意义。⚠ 作用范围仅限 WAF 关键词/UA/方法类规则：敏感文件与备份/版本库路径拦截、IP 白名单、限速与并发限制**不受影响**——它们要么是硬性硬化底线，要么与 WAF 规则无关 */
+            /** @description 观察模式（P1-6a）：规则命中**只写日志、不返回 403**，用于上线前先看误杀情况再决定是否开启拦截。**省略 = 保留库中现值**（与 rate/burst/conn_max 同语义），只在 waf_enabled 为真时有意义。⚠ 作用范围仅限 WAF 关键词/UA/方法类规则：敏感文件与备份/版本库路径拦截、IP 白名单、限速与并发限制**不受影响**——它们要么是硬性硬化底线，要么与 WAF 规则无关。⚠ 仅 nginx 支持：Caddy 下观察语义不成立（会变成直接 403），传入 true 会被拒绝（10001） */
             observe?: boolean;
         };
         SiteCreate: {
