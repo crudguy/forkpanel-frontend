@@ -349,7 +349,7 @@ const {
         </table>
       </div>
       <EmptyState v-else title="还没有编排定义"
-        hint="面板可以在这里定义服务并生成 compose.yaml（不支持特权模式与宿主敏感挂载）。已有项目请用 docker compose CLI 管理。">
+        hint="面板可以在这里定义服务并生成 compose.yaml（不支持特权模式与宿主敏感挂载）。">
         <template v-if="canManage" #cta>
           <button class="btn-primary" type="button" @click="openStackEditor()">新建编排</button>
         </template>
