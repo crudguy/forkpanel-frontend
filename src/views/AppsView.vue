@@ -332,17 +332,17 @@ onMounted(() => { void load(); void loadCatalog(); void loadSystemUsers() })
             </td>
             <td class="col-actions">
               <button class="btn-ghost btn-sm" :disabled="actionDisabled(a, 'start')"
-                :title="actionTitle(a, 'start')" @click="act(a, 'start')"><Icon name="play" :size="13" /></button>
+                :aria-label="`${ACTION_LABEL.start} ${a.name}`" :title="actionTitle(a, 'start')" @click="act(a, 'start')"><Icon name="play" :size="13" /></button>
               <button class="btn-ghost btn-sm" :disabled="actionDisabled(a, 'stop')"
-                :title="actionTitle(a, 'stop')" @click="act(a, 'stop')"><Icon name="stop" :size="13" /></button>
+                :aria-label="`${ACTION_LABEL.stop} ${a.name}`" :title="actionTitle(a, 'stop')" @click="act(a, 'stop')"><Icon name="stop" :size="13" /></button>
               <button class="btn-ghost btn-sm" :disabled="actionDisabled(a, 'restart')"
-                :title="actionTitle(a, 'restart')" @click="act(a, 'restart')"><Icon name="refresh" :size="13" /></button>
+                :aria-label="`${ACTION_LABEL.restart} ${a.name}`" :title="actionTitle(a, 'restart')" @click="act(a, 'restart')"><Icon name="refresh" :size="13" /></button>
               <button class="btn-ghost btn-sm" :disabled="!canManage || rowBusy(a.id)"
-                :title="canManage ? '编辑' : '无 service.manage 权限'" @click="openEdit(a)">
+                :aria-label="`编辑 ${a.name}`" :title="canManage ? '编辑' : '无 service.manage 权限'" @click="openEdit(a)">
                 <Icon name="edit" :size="13" />
               </button>
               <button class="btn-ghost btn-sm" :disabled="!canManage || rowBusy(a.id)"
-                :title="canManage ? '删除' : '无 service.manage 权限'" @click="askRemove(a)">
+                :aria-label="`删除 ${a.name}`" :title="canManage ? '删除' : '无 service.manage 权限'" @click="askRemove(a)">
                 <Icon name="trash" :size="13" />
               </button>
             </td>

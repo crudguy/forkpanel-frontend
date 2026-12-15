@@ -291,7 +291,7 @@ watch(() => route.query.tab, (v) => {
         <button class="btn-ghost" :disabled="fixBusy || !canService" @click="restartOpen = true">
           <Icon name="restart" :size="15" /> 重启面板
         </button>
-        <p v-if="fixError" class="err">{{ fixError }}</p>
+        <p v-if="fixError" class="err" role="alert">{{ fixError }}</p>
       </div>
 
       <!-- 安装就地进度卡（2026-10-30）：提交后下载/安装全程反馈，不再"界面长时间无动静像掉线"。
@@ -334,7 +334,7 @@ watch(() => route.query.tab, (v) => {
         </div>
       </div>
 
-      <p v-if="installError" class="err">{{ installError }}</p>
+      <p v-if="installError" class="err" role="alert">{{ installError }}</p>
     </div>
 
     <template v-else>

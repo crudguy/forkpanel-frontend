@@ -659,7 +659,7 @@ function goUnit(s: ServiceRef) { router.push({ name: 'service-detail', params: {
                       </button>
                       <!-- 有对应服务才给管理入口；该软件无从管理时整块不渲染，
                            不给"点了必失败"的按钮（certbot/ufw 之类就没有） -->
-                      <button v-if="p.unit" class="btn-ghost btn-sm icon-btn" title="服务管理：状态 / 启停 / 日志 / 配置"
+                      <button v-if="p.unit" class="btn-ghost btn-sm icon-btn" :aria-label="`管理 ${labelOf(p.name)} 服务`" title="服务管理：状态 / 启停 / 日志 / 配置"
                               @click="goUnit(p.unit)">
                         <Icon name="gear" :size="13" />
                       </button>
@@ -672,6 +672,7 @@ function goUnit(s: ServiceRef) { router.push({ name: 'service-detail', params: {
                            后提交的会停在「排队中」而不是被按钮挡在外面。 -->
                       <button v-if="upgradableMap.get(p.name)" class="btn-ghost btn-sm icon-btn"
                               :disabled="!canUpgrade || pkgBusy(p.name)"
+                              :aria-label="`更新 ${labelOf(p.name)}`"
                               :title="`更新 ${labelOf(p.name)}：从 v${upgradableMap.get(p.name)!.current} 升到 v${upgradableMap.get(p.name)!.candidate}。升级会重启该软件对应的服务${upgradableMap.get(p.name)!.major ? '（跨主版本升级，可能不兼容，确认前请先备份数据）' : ''}`"
                               @click="doUpgrade(p.name, undefined)">
                         <Icon name="refresh" :size="13" />
@@ -684,6 +685,7 @@ function goUnit(s: ServiceRef) { router.push({ name: 'service-detail', params: {
                       <button class="btn-ghost btn-sm icon-btn"
                               :class="{ 'is-held': p.held }"
                               :disabled="!canPkg || pkgBusy(p.name) || holdingPkg === p.name"
+                              :aria-label="p.held ? `取消钉住 ${labelOf(p.name)}` : `钉住 ${labelOf(p.name)}`"
                               :title="p.held
                                 ? `取消钉住 ${labelOf(p.name)}：恢复被自动升级选中`
                                 : `钉住 ${labelOf(p.name)}：阻止自动升级（手动指定版本仍可安装）`"
@@ -694,11 +696,13 @@ function goUnit(s: ServiceRef) { router.push({ name: 'service-detail', params: {
                            此前只有「未安装」的包才有安装入口，已装的无法操作。
                            复用同一个安装弹窗，其中会标出「（已安装）」的当前版本。 -->
                       <button class="btn-ghost btn-sm icon-btn" :disabled="!canPkg || pkgBusy(p.name)"
+                              :aria-label="`切换 ${labelOf(p.name)} 版本`"
                               :title="`切换版本：为 ${labelOf(p.name)} 选择其他可安装版本`" @click="askInstall(p.name)">
                         <Icon name="download" :size="13" />
                       </button>
                       <!-- 卸载用图标按钮不占横向空间，语义与后果写进 title -->
                       <button class="btn-ghost btn-sm icon-btn danger" :disabled="!canPkg || pkgBusy(p.name)"
+                              :aria-label="`卸载 ${labelOf(p.name)}`"
                               :title="`卸载 ${labelOf(p.name)}：从系统移除该软件包`" @click="askRemove(p.name)">
                         <Icon name="trash" :size="13" />
                       </button>

@@ -408,7 +408,7 @@ onMounted(() => { load(); loadFail2ban() })
               : (ports ? '' : '先填写端口')" @click="prepareApply">应用</button>
         </div>
         <!-- 仅归属不到某个输入框的错误（无权限等）走整段条；字段校验就近挂在上方各输入框下。 -->
-        <p v-if="allowErr" class="err">{{ allowErr }}</p>
+        <p v-if="allowErr" class="err" role="alert">{{ allowErr }}</p>
       </section>
 
       <!-- 入站生效状态：回答「为什么规则列表里没有 22」。这些是只读观察值，不是可删除的规则。 -->

@@ -206,7 +206,7 @@ async function doKill() {
 
     <template v-else>
       <p v-if="pending" class="note">{{ pending }}</p>
-      <p v-if="error" class="err">{{ error }}<button class="btn-ghost btn-sm err-retry" type="button" @click="load()">重试</button></p>
+      <p v-if="error" class="err" role="alert">{{ error }}<button class="btn-ghost btn-sm err-retry" type="button" @click="load()">重试</button></p>
       <!-- 能看不能杀：进程列表来自 /proc（人人可读），发信号才要特权，故这里
            不是整页置灰，而是只收掉三个操作按钮并说明原因。
            这条说明必须常驻：它是用户看到三个按钮变灰时**唯一**的「为什么不能点」

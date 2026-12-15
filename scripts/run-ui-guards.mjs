@@ -36,6 +36,8 @@ export const UI_GUARDS = [
   'check-load-binding.mjs',
   // 2026-12-15 复盘 P1②：能力已实装却谎称「即将推出 / 尚未接入」的过期文案守卫
   'check-no-stale-coming-soon.mjs',
+  // 2026-12-15 复盘 P1④⑤：纯图标按钮 aria-label + 错误条 role=alert 可访问性基线
+  'check-a11y-basics.mjs',
   // 2026-11-05 复盘新增：样式层此前完全无断言
   'check-css-vars.mjs',
   'check-raw-colors.mjs',

@@ -212,7 +212,7 @@ const {
 
 <template>
   <div>
-    <p v-if="error" class="err">{{ error }}<button class="btn-ghost btn-sm err-retry" type="button" @click="load">重试</button></p>
+    <p v-if="error" class="err" role="alert">{{ error }}<button class="btn-ghost btn-sm err-retry" type="button" @click="load">重试</button></p>
     <div v-if="loading && !baseline.length" class="skeleton box" />
     <template v-else-if="!loadFailed">
       <!-- ① 汇总卡：三张卡都可点击直达对应状态的清单（状态项不再「有数字却看不到」） -->

@@ -309,7 +309,7 @@ onUnmounted(() => { es?.close() })
               <span class="note-time" :title="fmtDateTime(n.updated_at)">
                 {{ noteTime(n.updated_at) }}
               </span>
-              <button class="note-del" title="删除这条便签" @click="delNote = n">
+              <button class="note-del" aria-label="删除这条便签" title="删除这条便签" @click="delNote = n">
                 <Icon name="trash" :size="13" />
               </button>
             </template>
@@ -471,7 +471,7 @@ onUnmounted(() => { es?.close() })
                 <span class="note-time" :title="fmtDateTime(n.updated_at)">
                   {{ noteTime(n.updated_at) }}
                 </span>
-                <button class="note-del" title="删除这条便签" @click="delNote = n">
+                <button class="note-del" aria-label="删除这条便签" title="删除这条便签" @click="delNote = n">
                   <Icon name="trash" :size="13" />
                 </button>
               </template>

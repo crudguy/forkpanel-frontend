@@ -480,7 +480,7 @@ function onSslNotice(msg: string) { toast(msg, 'info') }
             placeholder="/public/index.php" :disabled="!webSupported"
             :title="isCaddy ? 'Caddy 下会把整个前缀 rewrite 到该入口脚本（front controller）' : ''"
             :aria-label="`第 ${i + 1} 条路由的入口脚本`" />
-          <button type="button" class="btn-ghost btn-sm rt-del" title="删除该路由"
+          <button type="button" class="btn-ghost btn-sm rt-del" aria-label="删除该路由" title="删除该路由"
             :disabled="form.routes.length <= 1" @click="removeRoute(i)">
             <Icon name="trash" :size="13" />
           </button>

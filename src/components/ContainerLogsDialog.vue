@@ -125,7 +125,7 @@ usePolling({ fn: refresh, ms: 3000, enabled: () => auto.value && props.open })
       </div>
 
       <div class="logs-wrap">
-        <p v-if="error" class="err">{{ error }}</p>
+        <p v-if="error" class="err" role="alert">{{ error }}</p>
         <p v-else-if="empty" class="empty-inline pad">该容器暂无日志输出。</p>
         <pre v-else class="logs" :class="{ busy: loading }">{{ text || ' ' }}</pre>
       </div>

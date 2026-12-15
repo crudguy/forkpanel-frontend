@@ -367,7 +367,7 @@ onUnmounted(teardownLogs)
             </dl>
           </div>
 
-          <p v-if="actError" class="err">{{ actError }}</p>
+          <p v-if="actError" class="err" role="alert">{{ actError }}</p>
 
           <div class="m-acts">
             <button class="btn-ghost" :disabled="actionDisabled.start"
@@ -423,7 +423,7 @@ onUnmounted(teardownLogs)
               </button>
               <RefreshBtn :disabled="jLoading || follow" sm @click="loadJournal" />
             </div>
-            <p v-if="jError" class="err">{{ jError }}</p>
+            <p v-if="jError" class="err" role="alert">{{ jError }}</p>
             <pre v-if="jLoading" class="skeleton" style="height:220px" />
             <pre v-else-if="journal.length" ref="logEl" class="out">{{ journal.join('\n') }}</pre>
             <!-- 空列表有两种原因：服务真没输出 / 读取被砍断，措辞必须分开 -->
@@ -452,13 +452,13 @@ onUnmounted(teardownLogs)
             </div>
 
             <p v-if="cfgLoading" class="skeleton" style="height:260px" />
-            <p v-else-if="cfgError && !cfg" class="err">{{ cfgError }}</p>
+            <p v-else-if="cfgError && !cfg" class="err" role="alert">{{ cfgError }}</p>
             <template v-else-if="cfg">
               <p class="tip dim cfg-path">{{ cfg.path }}</p>
               <p v-if="cfgTarget === 'unit' && !cfg.writable" class="tip warn-tip">
                 ⚠ 该文件位于发行版目录，修改可能在软件包升级时被覆盖。建议改用上方的「drop-in」。
               </p>
-              <p v-if="cfgError" class="err">{{ cfgError }}</p>
+              <p v-if="cfgError" class="err" role="alert">{{ cfgError }}</p>
               <LinedTextarea
                 v-model="cfgDraft"
                 :min-height="'320px'"

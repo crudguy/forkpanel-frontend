@@ -115,7 +115,7 @@ const llmStatusText: Record<LlmStatus, string> = {
       <section v-for="(t, i) in turns" :key="i" class="turn">
         <p class="q"><Icon name="chevron" :size="13" /> {{ t.q }}</p>
 
-        <p v-if="t.err" class="err">{{ t.err }}</p>
+        <p v-if="t.err" class="err" role="alert">{{ t.err }}</p>
 
         <template v-else-if="t.report">
           <div class="report" :class="worst(t.report)">

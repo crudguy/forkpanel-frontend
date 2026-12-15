@@ -276,7 +276,7 @@ onMounted(load)
         <button class="btn-primary btn-sm filter-submit" :disabled="loading" @click="applyFilters">筛选</button>
       </div>
 
-      <p v-if="error" class="err">{{ error }}</p>
+      <p v-if="error" class="err" role="alert">{{ error }}</p>
       <div v-if="loading && !rows.length" class="skeleton box" />
 
       <template v-else>

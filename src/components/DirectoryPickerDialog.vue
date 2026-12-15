@@ -238,7 +238,7 @@ watch(() => props.open, (v) => { if (v) ensureRoot() })
             <span v-else-if="row.node.kind === 'file'" class="dim tiny link">文件</span>
             <Icon v-if="selected === row.node.path" class="check" name="check" :size="14" />
           </div>
-          <p v-if="row.node.error" class="err" :style="{ paddingLeft: 8 + (row.depth + 1) * 16 + 'px' }">
+          <p v-if="row.node.error" class="err" role="alert" :style="{ paddingLeft: 8 + (row.depth + 1) * 16 + 'px' }">
             {{ row.node.error }}
           </p>
         </template>

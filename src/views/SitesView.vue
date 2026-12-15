@@ -97,7 +97,7 @@ const sweep = ref<RenewSweep>({ last_at: 0, last_queued: 0, next_at: 0 })
  * **页面级**错误（列表加载 / 删除站点 / 重载等操作）。
  *
  * ⚠️ 弹窗内的错误一律由 SiteFormDialog 自持（formError / fieldErrs）：此前二者共用一个
- * ref，于是"编辑站点保存失败"会同时点亮页面顶部这条 `<p class="err">`（实机确认），
+ * ref，于是"编辑站点保存失败"会同时点亮页面顶部这条 `<p class="err" role="alert">`（实机确认），
  * 用户看到消息像是"跑回上级页面的顶部"去了，还得自己把它和弹窗里的红条对上。
  * 唯一的例外：列表行「证书」按钮在弹窗之外直接触发证书操作，那种情况下子组件把
  * 错误通过 `page-error` 交回这里——否则用户点列表的按钮、报错却永远看不见。
@@ -508,7 +508,7 @@ async function batchDelete() {
             <!-- 名称列挂展开开关（A3）：被收起的次要列在这行里给出**完整不截断**的取值 -->
             <td v-if="shown('name')" class="name-cell">
               <button class="exp" type="button" :class="{ on: isExpanded(s.id) }"
-                :aria-expanded="isExpanded(s.id)"
+                :aria-expanded="isExpanded(s.id)" :aria-label="isExpanded(s.id) ? '收起详情' : '展开站点详情'"
                 :title="isExpanded(s.id) ? '收起详情' : '展开完整信息（根目录 / 全部域名 / 类型 / 特性 / 上次下发）'"
                 @click="toggleExpand(s.id)"><Icon name="chevron" :size="12" /></button>
               <span class="nm" :title="s.name">{{ s.name }}</span>

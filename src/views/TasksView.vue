@@ -254,7 +254,7 @@ function isFailed(t: Task) { return t.state === 'failed' }
 
 <template>
   <div>
-    <p v-if="error" class="err">{{ error }}<button class="btn-ghost btn-sm err-retry" type="button" @click="load">重试</button></p>
+    <p v-if="error" class="err" role="alert">{{ error }}<button class="btn-ghost btn-sm err-retry" type="button" @click="load">重试</button></p>
     <EmptyState v-if="!canView" title="无任务查看权限" reason="需要 task.view" />
     <div v-else-if="loading" class="skeleton box" />
     <template v-else>

@@ -199,7 +199,7 @@ onMounted(async () => {
               <div class="key-row">
                 <input v-model="llmKey" class="inp" :type="showKey ? 'text' : 'password'"
                   :placeholder="report.runtime.api_key_set ? '••••••••（留空保持不变）' : 'sk-…'" autocomplete="off" />
-                <button class="btn-ghost" type="button" :title="showKey ? '隐藏' : '显示'" @click="showKey = !showKey">
+                <button class="btn-ghost" type="button" :aria-label="showKey ? '隐藏密钥' : '显示密钥'" :title="showKey ? '隐藏' : '显示'" @click="showKey = !showKey">
                   <Icon :name="showKey ? 'lock' : 'key'" :size="14" />
                 </button>
                 <button v-if="report.runtime.api_key_set" class="btn-ghost danger" type="button" :disabled="saving" @click="clearKeyOpen = true">
@@ -244,7 +244,7 @@ onMounted(async () => {
             </button>
           </div>
         </template>
-        <p v-else-if="formError" class="err">{{ formError }}</p>
+        <p v-else-if="formError" class="err" role="alert">{{ formError }}</p>
       </section>
 
       <section v-if="report" v-show="activeTab === 'maint'" class="card">

@@ -322,24 +322,24 @@ usePolling({ fn: () => { if (canSys.value) void checkUpgrade() }, ms: 12 * 60 * 
       </div>
     </Teleport>
 
-    <!-- 确认框：升级（输入 UPGRADE） -->
-    <ConfirmDialog :open="upgradeOpen" danger title="执行升级" confirm-word="UPGRADE"
-      :detail="`将从 ${appVersion} 升级到 ${upgrade?.latest ?? '最新版'}：下载签名包并验签后替换二进制并重启；失败会自动回滚旧版本。输入 UPGRADE 确认。`"
+    <!-- 确认框：升级（中文确认词，与全站一致） -->
+    <ConfirmDialog :open="upgradeOpen" danger title="执行升级" confirm-word="升级面板"
+      :detail="`将从 ${appVersion} 升级到 ${upgrade?.latest ?? '最新版'}：下载签名包并验签后替换二进制并重启；失败会自动回滚旧版本。输入 升级面板 确认。`"
       @confirm="doUpgrade" @cancel="upgradeOpen = false" />
 
-    <!-- 确认框：重装（输入 REINSTALL） -->
-    <ConfirmDialog :open="reinstallOpen" danger title="重新安装面板" confirm-word="REINSTALL"
-      detail="将从发行包重新部署最新版（保留配置与数据）：下载 → 验签 → 替换二进制 → 重启；失败自动回滚。输入 REINSTALL 确认。"
+    <!-- 确认框：重装（中文确认词，与全站一致） -->
+    <ConfirmDialog :open="reinstallOpen" danger title="重新安装面板" confirm-word="重新安装面板"
+      detail="将从发行包重新部署最新版（保留配置与数据）：下载 → 验签 → 替换二进制 → 重启；失败自动回滚。输入 重新安装面板 确认。"
       @confirm="doReinstall" @cancel="reinstallOpen = false" />
 
-    <!-- 确认框：重启面板（危险，一次确认） -->
-    <ConfirmDialog :open="restartOpen" danger title="重启面板" confirm-word="RESTART"
-      detail="仅重启面板服务（不影响系统与其他服务）：当前连接会短暂中断，服务恢复后页面自动刷新。输入 RESTART 确认。"
+    <!-- 确认框：重启面板（危险，一次确认；确认词与容器页同操作一致） -->
+    <ConfirmDialog :open="restartOpen" danger title="重启面板" confirm-word="重启面板"
+      detail="仅重启面板服务（不影响系统与其他服务）：当前连接会短暂中断，服务恢复后页面自动刷新。输入 重启面板 确认。"
       @confirm="doRestart" @cancel="restartOpen = false" />
 
-    <!-- 确认框：重启系统（危险，输入 REBOOT） -->
-    <ConfirmDialog :open="rebootOpen" danger title="重启整台服务器" confirm-word="REBOOT"
-      detail="将重启整台机器，所有服务与连接都会中断，预计 1-3 分钟。此操作无法撤销。输入 REBOOT 确认。"
+    <!-- 确认框：重启系统（危险，中文确认词） -->
+    <ConfirmDialog :open="rebootOpen" danger title="重启整台服务器" confirm-word="重启服务器"
+      detail="将重启整台机器，所有服务与连接都会中断，预计 1-3 分钟。此操作无法撤销。输入 重启服务器 确认。"
       @confirm="doReboot" @cancel="rebootOpen = false" />
   </div>
 </template>
