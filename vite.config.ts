@@ -26,10 +26,9 @@ function stripHtmlComments(): Plugin {
 export default defineConfig({
   plugins: [vue(), stripHtmlComments()],
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
-  // 构建产物只保留代码：连 esbuild 默认保留的 `/*! */` / `@license` 法务注释也去掉。
+  // 构建产物只保留代码：去掉法务注释、注解和 JSDoc 注释。
   // 面板的 dist 会被 rust-embed 内嵌进二进制，产物里的注释纯属无谓体积；
   // 由 scripts/check-no-comments.mjs 在 build 末尾复核，防配置被改回。
-  esbuild: { legalComments: 'none' },
   build: {
     target: 'es2020',
     outDir: 'dist',
@@ -38,8 +37,9 @@ export default defineConfig({
     cssCodeSplit: true,
     // 体积预算：首屏 JS+CSS ≤150KB gzip（CI 门禁）
     chunkSizeWarningLimit: 300,
-    rollupOptions: {
+    rolldownOptions: {
       output: {
+        comments: false,
         manualChunks(id) {
           if (id.includes('node_modules')) {
             // xterm 只被懒加载的 TerminalView 引用：返回 undefined 走默认分包，
