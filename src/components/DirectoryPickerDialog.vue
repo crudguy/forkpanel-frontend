@@ -219,7 +219,7 @@ watch(() => props.open, (v) => { if (v) ensureRoot() })
       </div>
 
       <div class="tree" ref="treeEl" role="tree">
-        <div v-if="!visibleRows.length" class="dim empty">读取中…</div>
+        <div v-if="!visibleRows.length" class="dim empty">加载中…</div>
         <template v-for="row in visibleRows" :key="row.node.path">
           <div class="row" :class="{ sel: selected === row.node.path }" role="treeitem" tabindex="0"
             :aria-expanded="row.node.kind === 'dir' ? row.node.expanded : undefined"

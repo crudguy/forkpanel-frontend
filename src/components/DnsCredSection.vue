@@ -158,7 +158,7 @@ defineExpose({ reload: load })
         <Icon name="alert" :size="15" class="ic" /><span>{{ err }}</span>
       </p>
 
-      <div v-if="loading" class="dim dc-empty">读取中…</div>
+      <div v-if="loading" class="dim dc-empty">加载中…</div>
       <!-- 空态：说清"为什么需要它"而不是只写"暂无数据" -->
       <div v-else-if="!creds.length && !editing" class="dc-empty empty-inline">
         <span>

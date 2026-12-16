@@ -378,7 +378,7 @@ function startBrowseFromPicker() {
               || (!!engineOpt(form.engine)?.user_required && !form.user.trim())"
             :title="testTitle(createTest, '用当前表单里的参数连一次，不保存')"
             @click="testCreateFormFromView">{{ testLabel(createTest) }}</button>
-          <button class="btn-primary" :disabled="!canManage || busy || !form.name || (!!engineOpt(form.engine)?.user_required && !form.user.trim())" @click="create">添加</button>
+          <button class="btn-primary" :disabled="!canManage || busy || !form.name || (!!engineOpt(form.engine)?.user_required && !form.user.trim())" @click="create">新增连接</button>
         </div>
       </section>
 

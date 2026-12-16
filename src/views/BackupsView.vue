@@ -376,7 +376,7 @@ const {
               ? '列出远端副本——本地盘出事后，只有它能告诉你异地还存着哪几份'
               : '该计划未配置远端副本'"
             @click="loadRemote(curArtifacts.plan)">
-            <Icon name="globe" :size="13" /> {{ remoteLoading ? '读取中…' : '远端副本' }}
+            <Icon name="globe" :size="13" /> {{ remoteLoading ? '加载中…' : '远端副本' }}
           </button>
           <button class="btn-ghost btn-sm" @click="closeArtifacts">关闭</button>
         </div>
