@@ -11,6 +11,7 @@ import { applyTheme } from '@/composables/theme'
 import { tableNav } from '@/composables/tableNav'
 import { loginRedirect } from '@/composables/sessionRedirect'
 import { createGlobalErrorHandlers } from '@/composables/globalErrors'
+import { toast } from '@/composables/useToast'
 
 applyTheme()
 
@@ -21,6 +22,22 @@ app.use(router)
 app.directive('table-nav', tableNav)
 
 /**
+ * 全局错误提示收口。toast 模块在入口 chunk 里已经被路由与大量视图静态引用，
+ * 这里再写 `import('@/composables/useToast')` 只会得到 Rollup 的
+ * INEFFECTIVE_DYNAMIC_IMPORT 警告（拆不出独立 chunk），改成静态导入即可。
+ *
+ * ⚠ 兜底自己不能再抛：toast 内部若出问题，仍需留下 console 痕迹，不能让用户
+ * 只看到页面无反应。因此保留 try/catch，而不是裸调 toast。
+ */
+function notifyGlobalError(text: string): void {
+  try {
+    toast(text, 'err')
+  } catch (e) {
+    console.error('[panel] 错误提示弹不出来：', e)
+  }
+}
+
+/**
  * 最后一道兜底：错误边界（ErrorBoundary）拦不住的那些——watcher / 生命周期钩子 /
  * 异步 setup 里抛出的异常。只进 console 用户永远看不到，所以必须给可见反馈。
  *
@@ -29,24 +46,12 @@ app.directive('table-nav', tableNav)
 app.config.errorHandler = (err, _instance, info) => {
   const msg = err instanceof Error ? err.message : String(err)
   console.error(`[panel] 未捕获异常（${info}）：`, err)
-  // 动态 import 避免 main.ts 顶层依赖 toast 模块的初始化顺序。
-  // ⚠ 必须带 .catch：chunk 加载失败（发版后旧页面引用已删除的 chunk / 断网）时这个
-  //   动态 import 会 reject——而本函数正是「最后一道兜底」，兜底自己抛 unhandled
-  //   rejection 就彻底没有痕迹了，用户只看到页面无反应。
-  void import('@/composables/useToast')
-    .then(({ toast }) => { toast(`页面出现异常：${msg}`, 'err') })
-    .catch((e) => { console.error('[panel] 错误提示弹不出来（toast 模块加载失败）：', e) })
+  notifyGlobalError(`页面出现异常：${msg}`)
 }
 
 // Vue 组件树之外的异常（动态 import 失败、async 事件处理器抛出的 rejection 等）
 // 不会走 app.config.errorHandler。只进 console 的话用户看到的是「点了没反应」。
-const globalErrors = createGlobalErrorHandlers({
-  notify: (text) => {
-    void import('@/composables/useToast')
-      .then(({ toast }) => { toast(text, 'err') })
-      .catch((e) => { console.error('[panel] 错误提示弹不出来（toast 模块加载失败）：', e) })
-  },
-})
+const globalErrors = createGlobalErrorHandlers({ notify: notifyGlobalError })
 window.addEventListener('unhandledrejection', globalErrors.onUnhandledRejection)
 window.addEventListener('error', globalErrors.onError)
 
