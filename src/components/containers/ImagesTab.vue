@@ -296,7 +296,7 @@ const IMAGES_NOTE = '删除镜像已接入面板（docker rmi，不带 -f）：�
       <TablePager :total="total" :page="page" :size="size" :page-count="pageCount"
         @update:page="gotoPage" @update:size="changeSize" />
     </div>
-    <EmptyState v-else-if="!loading" title="没有镜像" hint="该 Docker 守护进程上没有任何镜像。">
+    <EmptyState v-else-if="!loading" title="暂无镜像" hint="该 Docker 守护进程上没有任何镜像。">
     </EmptyState>
 
     <PullImageDialog :open="pullOpen" :busy="pullBusy" :preset="pullPreset"

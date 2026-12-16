@@ -349,12 +349,12 @@ const EXEC_NOTE = '进入容器执行命令（docker exec）需要 system.manage
           </tbody>
         </table>
       </div>
-      <EmptyState v-else title="无匹配容器"
-        hint="当前搜索 / 筛选条件下没有容器，试试调整关键词或状态筛选。" />
+      <EmptyState v-else :title="`没有匹配「${q.trim()}」的容器`"
+        hint="试试调整关键词或状态筛选。" />
       <TablePager :total="total" :page="page" :size="size" :page-count="pageCount"
         @update:page="gotoPage" @update:size="changeSize" />
     </div>
-    <EmptyState v-else-if="!loading" title="没有容器"
+    <EmptyState v-else-if="!loading" title="暂无容器"
       hint="该 Docker 守护进程上没有任何容器（含已停止）。" />
 
     <ConfirmDialog :open="!!delTarget" danger boxed-detail title="删除容器"
