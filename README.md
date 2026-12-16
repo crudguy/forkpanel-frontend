@@ -44,7 +44,7 @@
 | 路径 | 用途 |
 |---|---|
 | `index.html` · `vite.config.ts` · `vitest.config.ts` · `tsconfig.json` | Vite 入口 / 构建配置 / 测试配置 / TS 配置 |
-| `package.json` · `pnpm-lock.yaml` · `pnpm-workspace.yaml` | 依赖声明 / 锁文件（lockfileVersion 9.0）/ pnpm 10 workspace 与依赖 overrides（安全修补用） |
+| `package.json` · `pnpm-lock.yaml` · `pnpm-workspace.yaml` | 依赖声明 / 锁文件 / pnpm 12.29.0 workspace 与依赖 overrides（安全修补用） |
 | `Makefile` | 门禁单一事实源：`check: test contract build ui size`；CI 复用同一目标 |
 | `src/` | 全部源码（下表） |
 | `scripts/` | 49 个 `.mjs` 检查器：45 个 UI 守卫（`run-ui-guards.mjs` 统一调度）、`size-report.mjs`、`check-no-comments.mjs`、`backend-root.mjs`（跨仓路径公共模块）；数量随守卫增加，以目录为准 |
@@ -84,10 +84,11 @@
 ## 开发
 
 ```bash
-corepack pnpm@10 install --frozen-lockfile   # 本机 pnpm 可能不在 PATH；CI 用 pnpm/action-setup@v6 的 version: 10 钉
-corepack pnpm@10 dev      # Vite dev server，/api 代理到后端 127.0.0.1:2083
-corepack pnpm@10 build    # vue-tsc + vite build + 产物无注释守卫 → dist/
-corepack pnpm@10 size     # 体积预算：首屏 gzip ≤110 KB / 单 chunk raw ≤350 KB / 全量 gzip 硬线 505 KB
+npm install --global pnpm@12.29.0
+pnpm install --frozen-lockfile
+pnpm dev      # Vite dev server，/api 代理到后端 127.0.0.1:2083
+pnpm build    # vue-tsc + vite build + 产物无注释守卫 → dist/
+pnpm size     # 体积预算：首屏 gzip ≤110 KB / 单 chunk raw ≤350 KB / 全量 gzip 硬线 505 KB
 make check                # CI 同款：test contract build ui size
 make audit                # 独立 job：pnpm audit 扫 pnpm-lock.yaml（不加 --ignore / --audit-level）
 ```
@@ -140,7 +141,7 @@ make audit                # 独立 job：pnpm audit 扫 pnpm-lock.yaml（不加 
 
 ## 已知约束
 
-- 构建需 Node ≥ 22（本机 22.22.2 实测可跑；CI 基线是 Node 26）；pnpm 10 由 corepack 提供（本机 `pnpm` 可能不在 PATH，CI 用 `pnpm/action-setup@v6` 的 `version: 10` 钉版本）。提交前跑 `make check`（test + contract + build + ui + size），`make audit` 是独立 job。
+- 构建基线为 Node.js 26.15.0 LTS 与 pnpm 12.29.0；CI 通过 `pnpm/action-setup@v6` 固定 pnpm 版本。提交前跑 `make check`（test + contract + build + ui + size），`make audit` 是独立 job。
 - **构建产物只保留代码**：`vite.config.ts` 设 `esbuild.legalComments:'none'`，`scripts/check-no-comments.mjs` 在 build 末尾复核——dist 的 js/css 里出现任何**法务注释**即失败（含 `/*! */` / `@license` 法务注释）。面板的 dist 会被内嵌进后端二进制，注释是纯体积。
 - **F12 看到 `<!---->` 属已知现象，不是缺陷**：那是 Vue 3 运行时在 `v-if` / `v-show` / `v-for` 处插入的 DOM 占位符（锚点），字面量字符串打进 `vendor.*.js`，JS 执行后插进 DOM，不在发行产物里、构建期剥不掉。`check-no-comments.mjs` 已放行空注释标签 `<!---->`，只拦**带内容的注释** `<!-- foo -->`（开发说明若被写进 HTML 注释会在此处判红）。想彻底消除 `<!---->` 需把所有 `v-if` 改条件渲染，收益低（纯视觉）且牺牲可读性，不做。
 - **CSP 口径（后端 middleware.rs 下发）**：`script-src 'self'` 严格（无 nonce、无 `unsafe-inline`——CSP 真正的 XSS 防线）；`style-src 'self' 'unsafe-inline' 'nonce-...'` 加 `'unsafe-inline'` 是为模板里 17 处 `style="width: 130px"` 这类**属性式内联样式**（CSP 默认拒，`'self'` 只放行外部文件、`nonce` 只对 `<style>`/`<link rel=style>` 有效，属性 style 两者都管不到）+ 4 处 JS `el.style.X = Y`（改 `setAttribute('style', ...)` 挂 nonce）。CSS 注入面远小于脚本注入（攻击者只能改外观、改不了行为），放宽风格灵活度是合理取舍。xterm 动态 `<style>` 仍走 nonce 通道（`terminalTheme.xtermDocument` 拦截 `createElement('style')` 挂 nonce）。守卫 `scripts/check-terminal-nonce.mjs` 钉死：style-src 必含 `unsafe-inline` + nonce、script-src 绝不含 `unsafe-inline`。
