@@ -365,7 +365,7 @@ watch(() => props.site?.id ?? null, (id) => {
                   : '已手动接管：表单「保存并应用」不会覆盖磁盘上的这份配置；点「按表单重新生成」交还控制权'">
                 {{ confStale ? '未同步' : '手动维护' }}</span>
             </span>
-            <span v-if="confLoading" class="dim tiny">读取中…</span>
+            <span v-if="confLoading" class="dim tiny">加载中…</span>
             <span v-else class="mono dim tiny conf-path"
               :title="confPath || '尚未下发：保存「并应用」后生成'">{{ confPath || '尚未下发' }}</span>
             <!-- 字节数：超长配置此前完全没有量级感知（后端 64 KiB 上限只在提交后才报错） -->
@@ -401,7 +401,7 @@ watch(() => props.site?.id ?? null, (id) => {
           </p>
           <NginxEditor v-model="confText" class="conf-editor" :rows="10" :spellcheck="false" language="nginx"
             :readonly="!canManage || !isOwner || !webSupported"
-            :placeholder="confLoading ? '读取中…' : (confErr ? '（读取失败：请点上方「重试」）' : '（配置文件为空或尚未下发——先保存「并应用」生成）')"
+            :placeholder="confLoading ? '加载中…' : (confErr ? '（读取失败：请点上方「重试」）' : '（配置文件为空或尚未下发——先保存「并应用」生成）')"
             aria-label="站点 Nginx 配置原文" />
           <div class="conf-ops">
             <!-- 说明性提示（info 级，非后果预警）收进气泡：两个按钮各自带完整 title，
@@ -412,17 +412,17 @@ watch(() => props.site?.id ?? null, (id) => {
             </HintTip>
             <div class="conf-btns">
               <button class="btn-ghost btn-sm"
-                :disabled="confBusy || !canManage || !isOwner || !webSupported || !editing?.enabled"
+                :disabled="busy || confBusy || !canManage || !isOwner || !webSupported || !editing?.enabled"
                 :title="confHint" @click="openFull">
                 <Icon name="edit" :size="13" /> 全屏编辑
               </button>
               <button v-if="confManual" class="btn-ghost btn-sm"
-                :disabled="confBusy || !isOwner || !webSupported"
+                :disabled="busy || confBusy || !isOwner || !webSupported"
                 :title="regenHint" @click="confAsk = true">
                 <Icon name="refresh" :size="13" /> 按表单重新生成
               </button>
               <button class="btn-ghost btn-sm"
-                :disabled="confBusy || !canManage || !isOwner || !webSupported || !editing?.enabled"
+                :disabled="busy || confBusy || !canManage || !isOwner || !webSupported || !editing?.enabled"
                 :title="confHint" @click="saveConf">
                 <Icon name="check" :size="13" /> {{ confBusy ? '保存中…' : '保存配置' }}
               </button>
@@ -451,7 +451,7 @@ watch(() => props.site?.id ?? null, (id) => {
                       {{ versOpenId === v.id ? '收起' : '查看' }}
                     </button>
                     <button class="btn-ghost btn-sm"
-                      :disabled="confBusy || !isOwner || !webSupported || !editing?.enabled || v.current"
+                      :disabled="busy || confBusy || !isOwner || !webSupported || !editing?.enabled || v.current"
                       :title="rollbackHint(v)" @click="rollbackTarget = v">
                       <Icon name="restart" :size="13" /> 回滚
                     </button>
@@ -499,7 +499,7 @@ watch(() => props.site?.id ?? null, (id) => {
           <span v-if="confTooBig" class="is-warn-text tiny">已超 64 KiB，保存会被后端拒绝</span>
           <button class="btn-ghost btn-sm" @click="cancelFull">取消</button>
           <button class="btn-primary"
-            :disabled="confBusy || !canManage || !isOwner || !webSupported || !editing?.enabled"
+            :disabled="busy || confBusy || !canManage || !isOwner || !webSupported || !editing?.enabled"
             :title="confHint" @click="saveFull">
             <Icon name="check" :size="13" /> {{ confBusy ? '保存中…' : '保存配置' }}
           </button>
