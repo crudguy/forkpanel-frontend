@@ -310,7 +310,7 @@ const {
     <RiskBanner level="info" :text="COMPOSE_NOTE" />
     <!-- ── 面板编排（stack 定义）：不依赖 composeProjects.length ──
          空环境里恰恰最需要这个入口（一个项目都没跑起来时仍要能建第一个）。 -->
-    <div class="card flush stack-card">
+    <div class="card flush stack-card" :class="{ 'stack-fill': !composeProjects.length }">
       <div class="card-toolbar">
         <span class="count">面板编排 · 已定义 {{ stacks.length }} 个</span>
         <span class="spacer" />
@@ -532,15 +532,24 @@ col.w-dstate { width: 96px; }
 }
 
 /* ── 面板编排（stack 定义）── */
-/* 整页定高（.list-fill）：面板编排卡最多占 38vh、超出部分卡内自滚；
-   下方 Compose 项目列表卡（.list-card）吃满剩余高度，分页条贴底。 */
+/* 整页定高（.list-fill）：有 Compose 项目时，编排卡最多占 38vh、超出部分卡内自滚，
+   下方 .list-card 吃满剩余高度、分页条贴底；空环境下没有 .list-card，则编排卡
+   （.stack-fill）解除限高吃满剩余，避免下方空出一整块，空态内容在卡内垂直居中。 */
 .list-grow > .stack-card {
   flex: 0 1 auto; min-height: 0; max-height: 38vh;
   display: flex; flex-direction: column; overflow: hidden;
 }
+.list-grow > .stack-card.stack-fill {
+  flex: 1 1 auto; max-height: none; margin-bottom: 0;
+}
 .stack-card { margin-bottom: 14px; }
 .stack-card > .card-toolbar, .stack-card > .pager { flex: 0 0 auto; }
 .stack-card > .t-scroll { flex: 1 1 auto; min-height: 0; max-height: none; overflow: auto; }
+/* 撑满时让空态在卡内垂直居中，而不是贴着工具栏堆在顶部（下方又是一片空白）。 */
+.stack-card.stack-fill > :deep(.empty) {
+  flex: 1 1 auto; display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+}
 /* 下钻面板展开时限制自身高度并内部滚动，避免把项目表挤没 */
 .drill-panel { max-height: 44vh; overflow: auto; }
 /* 外部修改标记：这不是错误（用户有权改），但必须显眼到能解释"为什么保存不了" */
