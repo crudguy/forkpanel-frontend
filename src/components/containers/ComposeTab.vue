@@ -296,7 +296,7 @@ const {
 </script>
 
 <template>
-  <div>
+  <div class="list-grow">
     <p v-if="error" class="err" role="alert">
       {{ error }}<button class="btn-ghost btn-sm err-retry" type="button" @click="load">重试</button>
     </p>
@@ -360,7 +360,7 @@ const {
 
     <!-- ── Compose 项目（docker compose ls --all --format json） ── -->
     <div v-if="loading && !composeProjects.length" class="skeleton shimmer box" />
-    <div v-else-if="composeProjects.length" class="card flush toolbar-card">
+    <div v-else-if="composeProjects.length" class="card flush toolbar-card list-card">
       <div class="card-toolbar">
         <span class="count">共 {{ composeProjects.length }} 个项目</span>
         <span class="spacer" />
@@ -531,7 +531,17 @@ col.w-dstate { width: 96px; }
 }
 
 /* ── 面板编排（stack 定义）── */
+/* 整页定高（.list-fill）：面板编排卡最多占 38vh、超出部分卡内自滚；
+   下方 Compose 项目列表卡（.list-card）吃满剩余高度，分页条贴底。 */
+.list-grow > .stack-card {
+  flex: 0 1 auto; min-height: 0; max-height: 38vh;
+  display: flex; flex-direction: column; overflow: hidden;
+}
 .stack-card { margin-bottom: 14px; }
+.stack-card > .card-toolbar, .stack-card > .pager { flex: 0 0 auto; }
+.stack-card > .t-scroll { flex: 1 1 auto; min-height: 0; max-height: none; overflow: auto; }
+/* 下钻面板展开时限制自身高度并内部滚动，避免把项目表挤没 */
+.drill-panel { max-height: 44vh; overflow: auto; }
 /* 外部修改标记：这不是错误（用户有权改），但必须显眼到能解释"为什么保存不了" */
 .ext-mark {
   margin-left: 6px;

@@ -9,6 +9,8 @@ import Icon from '@/components/Icon.vue'
 import RefreshBtn from '@/components/RefreshBtn.vue'
 import TablePager from '@/components/TablePager.vue'
 import { useAsync } from '@/composables/useAsync'
+import { PAGE_SIZE_ALL } from '@/composables/useTableControls'
+import { ALL_PAGES_MAX_ROWS, fetchAllPages } from '@/composables/fetchAllPages'
 
 /**
  * 审计日志（操作日志）。
@@ -36,7 +38,14 @@ interface AuditEntry {
   detail_json: string | null
 }
 
+interface AuditPage { items: AuditEntry[]; page: number; page_size: number; total: number }
+
+/** 后端单页上限 100（routes/audit.rs MAX_PAGE_SIZE）：逐页取「全部」时的请求条数 */
+const AUDIT_ALL_CHUNK = 100
+
 const rows = ref<AuditEntry[]>([])
+/** 选「全部」但筛选结果超过逐页拉取硬顶时置真（页面显示可见提示，不静默截断） */
+const allTruncated = ref(false)
 const { loading, error, run } = useAsync(true)
 const onError = (e: unknown) => { error.value = errorText(e) }
 
@@ -125,18 +134,37 @@ async function load() {
     // 客户端先拦一次（服务端也会校验，这里是即时反馈，省一次往返）
     const twErr = timeWindowError()
     if (twErr) { error.value = twErr; return }
-    const params: Record<string, any> = { page: page.value, page_size: pageSize.value, ...filterParams() }
-
-    const r = await api.get<{ items: AuditEntry[]; page: number; page_size: number; total: number }>(API.audit(), { params })
-    if (seq !== loadSeq) return   // 已有更新的筛选/翻页在途，丢弃本次结果
-    rows.value = r?.items ?? []
-    total.value = r?.total ?? 0
+    const fp = filterParams()
+    if (pageSize.value === PAGE_SIZE_ALL) {
+      // 服务端单页上限 100：逐页取到「全部」，触到硬顶即停并如实提示
+      const res = await fetchAllPages<AuditEntry>({
+        chunk: AUDIT_ALL_CHUNK,
+        fetchPage: async (p) => {
+          const r = await api.get<AuditPage>(API.audit(), {
+            params: { page: p, page_size: AUDIT_ALL_CHUNK, ...fp },
+          })
+          return { items: r?.items ?? [], total: r?.total }
+        },
+      })
+      if (seq !== loadSeq) return
+      rows.value = res.rows
+      total.value = res.total ?? res.rows.length
+      allTruncated.value = res.truncated
+      page.value = 1
+    } else {
+      const params: Record<string, any> = { page: page.value, page_size: pageSize.value, ...fp }
+      const r = await api.get<AuditPage>(API.audit(), { params })
+      if (seq !== loadSeq) return   // 已有更新的筛选/翻页在途，丢弃本次结果
+      rows.value = r?.items ?? []
+      total.value = r?.total ?? 0
+      allTruncated.value = false
+      // 筛选后总页数可能变小：越界则回退到最后一页
+      if (page.value > totalPages.value) { page.value = totalPages.value; await load(); return }
+    }
     // 动作候选：从真实记录累积（datalist 建议）
     if (rows.value.length) {
       knownActions.value = [...new Set([...knownActions.value, ...rows.value.map((x) => x.action)])].sort()
     }
-    // 筛选后总页数可能变小：越界则回退到最后一页
-    if (page.value > totalPages.value) { page.value = totalPages.value; await load(); return }
   }, onError)
 }
 
@@ -240,7 +268,7 @@ onMounted(load)
 </script>
 
 <template>
-  <div>
+  <div class="list-fill">
     <EmptyState v-if="!canView" title="无审计查看权限" reason="需要 audit.view" />
 
     <template v-else>
@@ -277,12 +305,17 @@ onMounted(load)
       </div>
 
       <p v-if="error" class="err" role="alert">{{ error }}</p>
+      <!-- 「全部」触顶提示：截断必须可见，不能显示得像已加载全量 -->
+      <p v-if="allTruncated" class="hint-note is-warn" role="status">
+        <Icon name="info" :size="14" class="ic" />
+        <span>共 {{ total }} 条记录，「全部」单次最多加载 {{ ALL_PAGES_MAX_ROWS }} 条（当前 {{ rows.length }} 条）；可缩小筛选范围，或用「导出 CSV」获取完整记录。</span>
+      </p>
       <div v-if="loading && !rows.length" class="skeleton box" />
 
       <template v-else>
         <!-- 动作收进卡片顶栏（同 ProcessesView 范式）：去掉只放「重置 / 刷新」的
              页面级 page-head 横条，工具条紧贴它操作的表；横滚交给内部 .t-scroll。 -->
-        <div class="card flush toolbar-card">
+        <div class="card flush toolbar-card list-card">
           <div class="card-toolbar">
             <!-- 校验结论贴在这里而非弹窗：它是"历史有没有被动过"的常驻结论，
                  弹窗关掉就没了，而这张表本身就是要被反复核对的材料 -->
@@ -339,11 +372,11 @@ onMounted(load)
             </tbody>
           </table>
           </div>
+          <!-- 分页脚：放在 .t-scroll 之外、同一张卡片内底部（整页定高布局，分页条贴底）。
+               「全部」档位由 load() 分块拉取（fetchAllPages），触顶时上方有可见提示。 -->
+          <TablePager :total="total" :page="page" :size="pageSize" :page-count="totalPages"
+            @update:page="goto" @update:size="changeSize" />
         </div>
-
-        <!-- 分页（共享 TablePager：每页条数 10/20/50/100 回传后端 page_size；服务端分页故无「全部」） -->
-        <TablePager :total="total" :page="page" :size="pageSize" :page-count="totalPages" :allow-all="false"
-          @update:page="goto" @update:size="changeSize" />
       </template>
     </template>
   </div>
@@ -389,10 +422,8 @@ onMounted(load)
 .filters .quick { display: flex; align-items: center; gap: 6px; }
 /* 「筛选」主操作单独靠右，与前面的筛选控件分开；margin-left:auto 吃掉左侧余量。 */
 .filters .filter-submit { margin-left: auto; }
-/* 审计页比通用表格页多一整行筛选条（约 124px）：沿用全局 `100vh - 300px`
-   仍会让页面滚 100+ px，表头跟着页面走。这里再收 70px，让「顶栏 + 筛选 +
-   表格 + 分页」正好落在一屏内，`.t-scroll` 自己滚、表头才真正吸顶。 */
-.card.flush > .t-scroll { max-height: max(240px, calc(100vh - 430px)); }
+/* 表格高度由 .list-fill / .list-card 的 flex 分配（main.css），不再按筛选栏
+   高度猜 `100vh - 430px`：外层的整页定高已经让表格自滚、分页条贴底。 */
 
 /* 表格。⚠️ 行类名不得用 .row：main.css 的 .row 是表单行布局（display:flex），
    会把 tr 变成 flex 容器——整行内容叠挤、不按列对齐（实测 trDisp=flex）。 */

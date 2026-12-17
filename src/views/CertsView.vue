@@ -239,7 +239,7 @@ const { close: closeDelCert } = useModal(() => !!delCert.value, delBox, () => (d
 </script>
 
 <template>
-  <div class="view">
+  <div class="view list-fill">
     <p v-if="error" class="err-bar" role="alert">
       <Icon name="alert" :size="15" class="ic" /><span>{{ error }}</span>
       <button class="btn-ghost btn-sm err-retry" type="button" @click="load()">重试</button>
@@ -253,6 +253,14 @@ const { close: closeDelCert } = useModal(() => !!delCert.value, delBox, () => (d
       <span v-if="sweep.last_queued > 0"> · 上次入队 {{ sweep.last_queued }} 张</span>
     </p>
 
+    <!-- DNS 凭据（dns-01 的前提）。固定条带一律放在主列表卡之前：本页整页定高、
+         分页条要贴页面底边，列表卡之后不能再踩一块常驻内容（否则分页条被顶高）。 -->
+    <p v-if="dnsCredsErr" class="err-bar" role="alert">
+      <Icon name="alert" :size="15" class="ic" /><span>DNS 凭据读取失败：{{ dnsCredsErr }}</span>
+      <button class="btn-ghost btn-sm err-retry" type="button" @click="loadDnsCreds">重试</button>
+    </p>
+    <DnsCredSection ref="dnsCredSection" :can-manage="canSsl" @changed="loadDnsCreds" />
+
     <div v-if="loading && !certs.length" class="skeleton box" />
     <EmptyState v-else-if="!certs.length && !error" title="暂无证书"
       hint="先在「网站」建站并申请证书，或用下方按钮直接申请">
@@ -262,7 +270,7 @@ const { close: closeDelCert } = useModal(() => !!delCert.value, delBox, () => (d
       </template>
     </EmptyState>
 
-    <div v-else-if="certs.length" class="card flush toolbar-card">
+    <div v-else-if="certs.length" class="card flush toolbar-card list-card">
       <div class="card-toolbar">
         <span class="count">
           <template v-if="q.trim()">找到 {{ filteredCerts.length }} / 共 {{ certs.length }} 张证书</template>
@@ -344,14 +352,6 @@ const { close: closeDelCert } = useModal(() => !!delCert.value, delBox, () => (d
       <TablePager :total="total" :page="page" :size="size" :page-count="pageCount"
         @update:page="gotoPage" @update:size="changeSize" />
     </div>
-
-    <!-- DNS 凭据（dns-01 的前提）。放在列表之下：它是低频配置项，
-         不该抢在证书列表前面；但必须与本页同屏，用户配完能立刻去申请。 -->
-    <p v-if="dnsCredsErr" class="err-bar" role="alert">
-      <Icon name="alert" :size="15" class="ic" /><span>DNS 凭据读取失败：{{ dnsCredsErr }}</span>
-      <button class="btn-ghost btn-sm err-retry" type="button" @click="loadDnsCreds">重试</button>
-    </p>
-    <DnsCredSection ref="dnsCredSection" :can-manage="canSsl" @changed="loadDnsCreds" />
 
     <!-- 完整说明收进帮助抽屉（A6）：页面流里不再铺长文；「?」在列表卡顶栏 -->
     <HelpDrawer :open="helpOpen" title="证书说明" @close="helpOpen = false">

@@ -193,7 +193,7 @@ const IMAGES_NOTE = '删除镜像已接入面板（docker rmi，不带 -f）：�
 </script>
 
 <template>
-  <div>
+  <div class="list-grow">
     <p v-if="error" class="err" role="alert">
       {{ error }}<button class="btn-ghost btn-sm err-retry" type="button" @click="load()">重试</button>
     </p>
@@ -240,7 +240,7 @@ const IMAGES_NOTE = '删除镜像已接入面板（docker rmi，不带 -f）：�
 
     <!-- ── 已拉取的镜像 ── -->
     <div v-if="loading && !images.length" class="skeleton shimmer box" />
-    <div v-else-if="images.length" class="card flush toolbar-card">
+    <div v-else-if="images.length" class="card flush toolbar-card list-card">
       <div class="card-toolbar">
         <span class="count">共 {{ images.length }} 个镜像</span>
         <span class="spacer" />
@@ -321,8 +321,15 @@ col.w-itime { width: 226px; }
 col.w-iacts { width: 250px; }
 
 /* ── 常用镜像 ── */
-.popular-card { margin-bottom: 14px; }
-.popular-body { padding: 4px 14px 12px; }
+/* 整页定高（.list-fill）：常用镜像卡最多占 38vh、超出部分内部自滚，
+   下方「已拉取镜像」列表卡吃满剩余高度（卡内 .t-scroll 自滚、分页条贴底）。 */
+.popular-card {
+  margin-bottom: 14px;
+  flex: 0 1 auto; min-height: 0; max-height: 38vh;
+  display: flex; flex-direction: column; overflow: hidden;
+}
+.popular-card > .card-toolbar { flex: 0 0 auto; }
+.popular-body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 4px 14px 12px; }
 .pop-cat {
   margin: 12px 0 8px;
   font-size: var(--fs-12);

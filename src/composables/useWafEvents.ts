@@ -12,8 +12,12 @@ import { computed, ref, watch, type Ref } from 'vue'
 import { api, errorText } from '@/api/client'
 import { API } from '@/api/endpoints'
 import type { BlockEvent, Site } from '@/api/types'
+import { PAGE_SIZE_ALL } from '@/composables/useTableControls'
+import { fetchAllPages } from '@/composables/fetchAllPages'
 
 export const EVT_DEFAULT_SIZE = 100
+/** 后端单页上限 500（routes/waf_events.rs limit.clamp(1, 500)）：逐页取「全部」时的请求条数 */
+const EVT_ALL_CHUNK = 500
 
 /** 状态码 → 中文动作。未知码原样返回数字（与后端只给 403/405/429 的现状一致）。 */
 export function evtStatusLabel(st: number): string {
@@ -56,6 +60,8 @@ export function useWafEvents(sites: Ref<Site[]>) {
   const hasMore = ref(false)
   const size = ref(EVT_DEFAULT_SIZE)
   const page = ref(1)
+  /** 选「全部」但事件数超过逐页拉取硬顶时置真（页面据此显示可见提示） */
+  const allTruncated = ref(false)
 
   /** 未开独立 access log 的站点数——采集不到，如实提示 */
   const sitesWithoutLog = computed(() => sites.value.filter(s => !s.log_access).length)
@@ -71,28 +77,50 @@ export function useWafEvents(sites: Ref<Site[]>) {
   async function loadEvents() {
     loading.value = true; error.value = ''
     try {
-      const p = new URLSearchParams()
-      if (filters.value.site) p.set('site', filters.value.site)
-      if (filters.value.status) p.set('status', filters.value.status)
-      p.set('limit', String(size.value))
-      p.set('offset', String((page.value - 1) * size.value))
-      const list = await api.get<BlockEvent[]>(`${API.waf.events.list()}?${p.toString()}`)
-      events.value = list
-      // 「本页取满」= 可能还有下一页；取不满就是末页（无总数时唯一可靠的判据）
-      hasMore.value = list.length >= size.value
+      const base = new URLSearchParams()
+      if (filters.value.site) base.set('site', filters.value.site)
+      if (filters.value.status) base.set('status', filters.value.status)
+      if (size.value === PAGE_SIZE_ALL) {
+        // 接口无总数且 limit 封顶 500：按批拉取直到取不满或触到硬顶
+        const res = await fetchAllPages<BlockEvent>({
+          chunk: EVT_ALL_CHUNK,
+          fetchPage: async (n) => {
+            const q = new URLSearchParams(base)
+            q.set('limit', String(EVT_ALL_CHUNK))
+            q.set('offset', String((n - 1) * EVT_ALL_CHUNK))
+            const items = await api.get<BlockEvent[]>(`${API.waf.events.list()}?${q.toString()}`)
+            return { items: items ?? [] }
+          },
+        })
+        events.value = res.rows
+        allTruncated.value = res.truncated
+        hasMore.value = false
+      } else {
+        const p = new URLSearchParams(base)
+        p.set('limit', String(size.value))
+        p.set('offset', String((page.value - 1) * size.value))
+        const list = await api.get<BlockEvent[]>(`${API.waf.events.list()}?${p.toString()}`)
+        events.value = list
+        // 「本页取满」= 可能还有下一页；取不满就是末页（无总数时唯一可靠的判据）
+        hasMore.value = list.length >= size.value
+        allTruncated.value = false
+      }
     } catch (e) {
       error.value = errorText(e)
     } finally { loading.value = false }
   }
 
   function changeSize(n: number) { size.value = n; page.value = 1; void loadEvents() }
-  function gotoPage(p: number) { page.value = Math.max(1, p); void loadEvents() }
+  function gotoPage(p: number) {
+    if (size.value === PAGE_SIZE_ALL) return
+    page.value = Math.max(1, p); void loadEvents()
+  }
 
   /** 改筛选条件必须回第 1 页：否则「换了个站点，停在第 3 页」看到的是空屏或错位数据 */
   watch(filters, () => { page.value = 1 }, { deep: true })
 
   return {
-    events, filters, loading, error, hasMore, size, page,
+    events, filters, loading, error, hasMore, allTruncated, size, page,
     sitesWithoutLog, threatLogTip,
     loadEvents, changeSize, gotoPage, evtStatusLabel, evtRuleLabel,
   }

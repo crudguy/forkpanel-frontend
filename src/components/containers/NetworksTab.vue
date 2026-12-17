@@ -65,7 +65,7 @@ const NETWORKS_NOTE = '面板只读列举 Docker 网络；创建 / 删除网络�
 </script>
 
 <template>
-  <div>
+  <div class="list-grow">
     <p v-if="error" class="err" role="alert">
       {{ error }}<button class="btn-ghost btn-sm err-retry" type="button" @click="load()">重试</button>
     </p>
@@ -75,7 +75,7 @@ const NETWORKS_NOTE = '面板只读列举 Docker 网络；创建 / 删除网络�
          （见 boundaryGuidance.behavior.test.ts）。 -->
     <RiskBanner level="info" :text="NETWORKS_NOTE" />
     <div v-if="loading && !networks.length" class="skeleton shimmer box" />
-    <div v-else-if="networks.length" class="card flush toolbar-card">
+    <div v-else-if="networks.length" class="card flush toolbar-card list-card">
       <div class="card-toolbar">
         <span class="count">共 {{ networks.length }} 个网络</span>
         <span class="spacer" />

@@ -393,7 +393,7 @@ async function batchDelete() {
 </script>
 
 <template>
-  <div class="view">
+  <div class="view list-fill">
     <!-- 页面级错误也用公共 .err-bar（红底 + 图标），不再是无图标的裸红字——
           与弹窗内的错误条保持同一长相。 -->
     <p v-if="error" class="err-bar" role="alert">
@@ -413,7 +413,7 @@ async function batchDelete() {
          与真正作用的列表隔了一层，页面顶部还为它们白占一行。
          刷新是通用工具动作，用 ghost；橙色实心只留给本页唯一主操作「新建站点」。 -->
     <div v-if="loading && !sites.length" class="skeleton shimmer box" />
-    <div v-else-if="sites.length" class="card flush toolbar-card">
+    <div v-else-if="sites.length" class="card flush toolbar-card list-card">
       <!-- 页级筛选与动作收进卡顶栏：它们过滤 / 操作的就是这张表；原先单独占一条
            页面级横条时，横条本身比「搜索框」这个内容还重。 -->
       <div class="card-toolbar">

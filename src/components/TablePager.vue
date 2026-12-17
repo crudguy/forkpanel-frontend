@@ -3,8 +3,9 @@
  * 数据表分页条（项目规范，全站共用）。
  *
  * 统一形态：左侧「共 N 条 · 第 X / Y 页」，右侧「每页 <select> 条」+ 上一页 / 下一页。
- * 每页条数含「10 / 20 / 50 / 100 / 全部」五档；「全部」不分页、整表展示（`PAGE_SIZE_ALL`），
- * 服务端分页的表可传 `:allow-all="false"` 关掉它（避免一次拉全库）。
+ * 每页条数恒含「10 / 20 / 50 / 100 / 全部」五档；「全部」不分页、整表展示（`PAGE_SIZE_ALL`）：
+ * - 客户端分页表由 useTableControls 一次切片整表；
+ * - 服务端分页表把「全部」当作特殊档位自行分块拉取（见 fetchAllPages），触顶会在页面上明示。
  * 此前各页自造分页脚（ProcessesView / AuditView / DatabasesView 三套长相、间距还不一致），
  * 抽成组件后一处改、处处变；间距与配色沿用 main.css 的 `.pager` 基线。
  *
@@ -21,10 +22,7 @@
 import { computed } from 'vue'
 import { PAGE_SIZE_ALL, TABLE_PAGE_SIZES } from '@/composables/useTableControls'
 
-// ⚠️ `allowAll` 必须经 withDefaults 声明默认 true：Vue 对**声明为 Boolean 且缺席**的 prop
-// 会强制转成 false（不是 undefined），只靠 `props.allowAll !== false` 判默认值会得到相反结果——
-// 「全部」会被静默地全站隐藏，而 style 块照常更新，极难发现。
-const props = withDefaults(defineProps<{
+const props = defineProps<{
   /** 已知总数；服务端不返回总数时传 null */
   total?: number | null
   page: number
@@ -35,12 +33,7 @@ const props = withDefaults(defineProps<{
   hasNext?: boolean
   /** 可选覆盖每页条数候选；缺省用全站规范 [10,20,50,100] */
   pageSizes?: readonly number[]
-  /**
-   * 是否显示「全部」档位（默认显示）。**服务端分页的表必须传 false**：
-   * 它们把 size 当 limit/offset 发给接口，「全部」等于一次拉全库，会拖垮接口。
-   */
-  allowAll?: boolean
-}>(), { allowAll: true })
+}>()
 const emit = defineEmits<{
   (e: 'update:page', v: number): void
   (e: 'update:size', v: number): void
@@ -50,14 +43,16 @@ const sizes = computed<readonly number[]>(() => props.pageSizes ?? TABLE_PAGE_SI
 /** 最小档位 = 「一页装得下就不必分页」的门槛；只在候选为空时退化到 100（防御脏入参） */
 const minSize = computed(() => Math.min(...(sizes.value.length ? sizes.value : [100])))
 const known = computed(() => typeof props.total === 'number')
-/** 「全部」档位是否出现（服务端分页表传 allowAll=false 关掉） */
-const showAll = computed(() => props.allowAll !== false)
 const isAll = computed(() => props.size === PAGE_SIZE_ALL)
+// 已切到「全部」时 pager 必须保持可见：服务端无总数（WAF 事件）整表拉完后 hasNext=false、
+// page=1，若不带 isAll 分支会把分页脚整条藏掉，用户再也切不回 10/20/50/100。
 const visible = computed(() =>
-  known.value ? (props.total as number) > minSize.value : props.page > 1 || !!props.hasNext)
-const atEnd = computed(() => (known.value ? props.page >= (props.pageCount ?? 1) : !props.hasNext))
+  isAll.value || (known.value ? (props.total as number) > minSize.value : props.page > 1 || !!props.hasNext))
+// 「全部」没有下一页概念（服务端无总数页此时 page 仍是 1），上一页/下一页都锁死
+const atEnd = computed(() =>
+  isAll.value || (known.value ? props.page >= (props.pageCount ?? 1) : !props.hasNext))
 const summary = computed(() => {
-  if (!known.value) return `第 ${props.page} 页`
+  if (!known.value) return isAll.value ? '全部' : `第 ${props.page} 页`
   // 整表展示时没有「第 X / Y 页」的概念，直说「全部」更贴合语义
   if (isAll.value) return `共 ${props.total} 条 · 全部`
   return `共 ${props.total} 条 · 第 ${props.page} / ${props.pageCount ?? 1} 页`
@@ -77,11 +72,11 @@ function onSize(e: Event) {
       {{ isAll ? '显示' : '每页' }}
       <select class="ps-select" :value="size" aria-label="每页条数" @change="onSize">
         <option v-for="s in sizes" :key="s" :value="s">{{ s }}</option>
-        <option v-if="showAll" :value="PAGE_SIZE_ALL">全部</option>
+        <option :value="PAGE_SIZE_ALL">全部</option>
       </select>
       <template v-if="!isAll">条</template>
     </label>
-    <button class="btn-ghost btn-sm" type="button" :disabled="page <= 1" @click="emit('update:page', page - 1)">上一页</button>
+    <button class="btn-ghost btn-sm" type="button" :disabled="page <= 1 || isAll" @click="emit('update:page', page - 1)">上一页</button>
     <button class="btn-ghost btn-sm" type="button" :disabled="atEnd" @click="emit('update:page', page + 1)">下一页</button>
   </div>
 </template>

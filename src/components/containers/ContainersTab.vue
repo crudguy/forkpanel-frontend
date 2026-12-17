@@ -242,7 +242,7 @@ const EXEC_NOTE = '进入容器执行命令（docker exec）需要 system.manage
 </script>
 
 <template>
-  <div>
+  <div class="list-grow">
     <p v-if="error" class="err" role="alert">
       {{ error }}<button class="btn-ghost btn-sm err-retry" type="button" @click="load()">重试</button>
     </p>
@@ -253,7 +253,7 @@ const EXEC_NOTE = '进入容器执行命令（docker exec）需要 system.manage
          「为什么没有创建入口」，收进气泡就只剩一片空白（见 boundaryGuidance 行为测试）。 -->
     <RiskBanner v-if="!canExec" level="info" :text="EXEC_NOTE" />
     <div v-if="loading && !containers.length" class="skeleton shimmer box" />
-    <div v-else-if="containers.length" class="card flush toolbar-card">
+    <div v-else-if="containers.length" class="card flush toolbar-card list-card">
       <div class="card-toolbar">
         <span class="count">共 {{ containers.length }} 个容器<span v-if="filtered.length !== containers.length">（匹配 {{ filtered.length }}）</span></span>
         <span class="spacer" />

@@ -16,6 +16,8 @@ import {
   dbCrumbs, dbHint, dbLevel, defaultSchema, resolveInitialDb,
   type DbLevelInput, type DbSchemaNode,
 } from '@/composables/dbBrowsePath'
+import { PAGE_SIZE_ALL } from '@/composables/useTableControls'
+import { fetchAllPages } from '@/composables/fetchAllPages'
 
 /** 视图注入的共享状态：页面级错误、当前页签、忙碌位。 */
 export interface BrowseDeps {
@@ -50,6 +52,8 @@ export interface BrowseState {
 
 /** 每次浏览的每页条数（可切换，回传到后端 page_size）；默认 50 沿用历史值 */
 export const BROWSE_DEFAULT_SIZE = 50
+/** 后端单页上限 200（routes/databases.rs page_size.clamp(1, 200)）：逐页取「全部」时的请求条数 */
+const BROWSE_ALL_CHUNK = 200
 
 /** 浏览分页的总页数（依赖当前表的总行数与每页条数）。抽成纯函数便于单测。 */
 export function browsePageCount(b: BrowseState | null, size: number): number {
@@ -69,6 +73,8 @@ export function browseLevelInput(b: BrowseState | null): DbLevelInput {
 export function useDbBrowse(deps: BrowseDeps) {
   const browse = ref<BrowseState | null>(null)
   const browseSize = ref(BROWSE_DEFAULT_SIZE)
+  /** 选「全部」但表行数超过逐页拉取硬顶时置真（页面据此显示可见提示） */
+  const allTruncated = ref(false)
   const exporting = ref(false)
   let browseSeq = 0
 
@@ -148,12 +154,32 @@ export function useDbBrowse(deps: BrowseDeps) {
     const seq = ++browseSeq
     const connId = b.conn.id, db = b.db
     b.table = table
-    const url = `${API.db.rows(connId, db, table)}?page=${page}&page_size=${browseSize.value}`
+    allTruncated.value = false
     try {
-      const data = await api.get<RowsData>(url)
-      if (seq !== browseSeq) return
-      b.data = data
-    } catch (e) { if (seq === browseSeq) { deps.error.value = errorText(e); b.data = null } }
+      if (browseSize.value === PAGE_SIZE_ALL) {
+        // 服务端 page_size 封顶 200：逐页取到「全部」，触到硬顶即停并如实提示
+        let columns: string[] = []
+        const res = await fetchAllPages<(string | null)[]>({
+          chunk: BROWSE_ALL_CHUNK,
+          fetchPage: async (p) => {
+            const url = `${API.db.rows(connId, db, table)}?page=${p}&page_size=${BROWSE_ALL_CHUNK}`
+            const d = await api.get<RowsData>(url)
+            if (!columns.length) columns = d?.columns ?? []
+            return { items: d?.rows ?? [], total: d?.total }
+          },
+        })
+        if (seq !== browseSeq) return
+        b.data = { columns, rows: res.rows, page: 1, total: res.total ?? res.rows.length }
+        allTruncated.value = res.truncated
+      } else {
+        const url = `${API.db.rows(connId, db, table)}?page=${page}&page_size=${browseSize.value}`
+        const data = await api.get<RowsData>(url)
+        if (seq !== browseSeq) return
+        b.data = data
+      }
+    } catch (e) {
+      if (seq === browseSeq) { deps.error.value = errorText(e); b.data = null; allTruncated.value = false }
+    }
   }
 
   function closeBrowse() { browseSeq++; browse.value = null; deps.tab.value = 'conns' }
@@ -179,7 +205,7 @@ export function useDbBrowse(deps: BrowseDeps) {
   }
 
   return {
-    browse, browseSize, exporting,
+    browse, browseSize, allTruncated, exporting,
     browsePage, bLevel, bHint, bCrumbs,
     openBrowse, pickDb, pickSchema, loadTables, changeBrowseSize, pickTable, closeBrowse, exportCsv,
   }

@@ -52,7 +52,7 @@ const VOLUMES_NOTE = '面板只读列举 Docker 卷；创建 / 删除卷未接�
 </script>
 
 <template>
-  <div>
+  <div class="list-grow">
     <p v-if="error" class="err" role="alert">
       {{ error }}<button class="btn-ghost btn-sm err-retry" type="button" @click="load()">重试</button>
     </p>
@@ -62,7 +62,7 @@ const VOLUMES_NOTE = '面板只读列举 Docker 卷；创建 / 删除卷未接�
          （见 boundaryGuidance.behavior.test.ts）。 -->
     <RiskBanner level="info" :text="VOLUMES_NOTE" />
     <div v-if="loading && !volumes.length" class="skeleton shimmer box" />
-    <div v-else-if="volumes.length" class="card flush toolbar-card">
+    <div v-else-if="volumes.length" class="card flush toolbar-card list-card">
       <div class="card-toolbar">
         <span class="count">共 {{ volumes.length }} 个卷</span>
         <span class="spacer" />

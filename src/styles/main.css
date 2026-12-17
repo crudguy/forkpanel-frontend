@@ -616,9 +616,62 @@ td.col-actions .btn-sm { padding: 4px 7px; }
 /* 页面级表格必须**限高自滚**，否则 `.t-scroll` 的 clientHeight === scrollHeight，
    表头 sticky 贴的是一个不滚的盒子：页面一滚，列名整体滚走（审计/备份/网站/
    容器等页实测滚 300px 表头跟走 -300px）。这里给内容区表格一个视口相关的
-   上限，短表不受影响；FilesView/ProcessesView 已有更具体的限高规则会覆盖它。
+   上限，短表不受影响；FilesView/ProcessesView 与整页定高列表（.list-fill .list-card，
+   见下方）有更具体的限高规则会覆盖它。
    弹窗内的表格不在 `.content` 下，因此不会被套上第二层滚动。 */
 .content .t-scroll { max-height: max(240px, calc(100vh - 300px)); }
+
+/* ── 整页定高列表（FilesView 范式，2026-12-18）──
+   列表页整页不再滚动：从布局根到列表卡用真实 flex 链传递可用高度（自动扣掉顶栏、
+   页签条、工具行等父级 chrome），比 `100vh - 常量` 可靠——后者在带 TabBar 的
+   容器页（/system/*、/cron/*、/logs/*、/firewall/*）会多算页签条高度导致整页溢出。
+   主列表卡标 .list-card 吃满剩余空间，卡内 .t-scroll 自滚（表头吸顶），分页条
+   固定在卡片最底部，也就是页面底部。 */
+.list-fill {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+/* 让 .list-fill 之上的祖先变成可压缩的定高链（仅在页面含 .list-fill 时生效，
+   其它页面保持原有整页滚动，不受影响）。 */
+.shell:has(.list-fill) { height: 100vh; overflow: hidden; }
+.content:has(.list-fill) { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.content:has(.list-fill) > .wrap { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+/* ErrorBoundary 的包裹 div 与路由根：逐级传递高度（两者原本都是块级元素） */
+.content:has(.list-fill) > .wrap > * { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.content:has(.list-fill) > .wrap > * > * { flex: 1 1 auto; min-height: 0; }
+/* 带 TabBar 的容器页（系统 / 安全 / 计划 / 日志）与 PageLayout：页签条固定，
+   子路由（或其内的 .list-fill）吃掉其余高度 */
+.monitor > :has(.list-fill), .monitor > .list-fill,
+.sec-center > :has(.list-fill), .sec-center > .list-fill,
+.log-center > :has(.list-fill), .log-center > .list-fill,
+.task-center > :has(.list-fill), .task-center > .list-fill { flex: 1 1 auto; min-height: 0; }
+.page-root:has(.list-fill) > * { flex: 1 1 auto; min-height: 0; }
+/* PageLayout 自身 scoped 的 min-height:100% 在 TabBar 容器里是相对整个容器页算的，
+   会把可用高度多撑出一条页签条（进程页实测底边 922 > 900）。打包在定高链里时清零。 */
+.content:has(.list-fill) .page-root { min-height: 0; }
+/* 根下的固定条带（错误条 / 工具行 / 筛选栏 / 提示 / 次要卡片）不参与高度分配 */
+.list-fill > * { flex: 0 0 auto; }
+/* 需要包一层再放主列表卡时（页签内容、按条件切换的列表区）用它吃满剩余高度 */
+.list-fill > .list-grow { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+/* 包裹层内：非列表卡（错误条 / 能力说明 / 骨架 / 空态）固定高度，主列表卡吃满剩余 */
+.list-grow > * { flex: 0 0 auto; }
+.list-grow > .list-card { flex: 1 1 auto; }
+/* 页签面板是 display:contents（.tab-pane 契约）：其子元素同样成了根容器的 flex 项，
+   除主列表卡 / 自适应包裹层外一律按固定高度处理。 */
+.list-fill .tab-pane > :not(.list-card):not(.list-grow) { flex: 0 0 auto; }
+.list-fill .list-card {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.list-fill .list-card > :not(.t-scroll) { flex: 0 0 auto; }
+/* 解除旧的视口限高：高度已由外层 flex 分配，再叠一层 max-height 会把表格截短、
+   分页条悬在页面中间（与 FilesView 里说明的是同一个坑）。 */
+.list-fill .list-card > .t-scroll { flex: 1 1 auto; min-height: 0; max-height: none; overflow: auto; }
 .t-scroll > table > thead > tr > th {
   position: sticky; top: 0; z-index: 2;
   /* 表头必须不透明：半透明会让滚过的行从下面透出来，读起来像叠影 */

@@ -318,7 +318,7 @@ async function doRestore() {
 // 序号守卫（丢弃过期响应）、层级文案（每层说每层的话）都在该模块单测钉住。
 // error / tab / busy 是跨块共享状态，用 Ref 注入，composable 不持有视图状态。
 const {
-  browse, browseSize, exporting,
+  browse, browseSize, allTruncated: browseAllTruncated, exporting,
   browsePage: browsePageCount, bLevel, bHint, bCrumbs,
   openBrowse, pickDb, pickSchema, changeBrowseSize, pickTable, closeBrowse, exportCsv,
 } = useDbBrowse({ error, tab, busy, isLocalEngine })
@@ -333,7 +333,7 @@ function startBrowseFromPicker() {
 </script>
 
 <template>
-  <div>
+  <div class="list-fill">
     <EmptyState v-if="!auth.supported(CAP.DBMS_MANAGE)"
       title="未检测到可用的数据库引擎"
       hint="SQLite 为内建引擎；其余引擎需本机安装对应客户端工具"
@@ -395,7 +395,7 @@ function startBrowseFromPicker() {
          请求还在飞就渲染了「暂无…」空态（带 CTA），数据到达后整块跳变；
          且加载失败时列表区与空列表长得一样，用户分不清是"没有"还是"没加载出来"。 -->
       <div v-if="loading && !conns.length" class="skeleton box" />
-      <div v-else-if="conns.length" class="card flush toolbar-card">
+      <div v-else-if="conns.length" class="card flush toolbar-card list-card">
         <div class="card-toolbar">
           <span class="count">
             <template v-if="q.trim()">找到 {{ filteredConns.length }} / 共 {{ conns.length }} 个连接</template>
@@ -499,7 +499,7 @@ function startBrowseFromPicker() {
 
       <div class="tab-pane" v-show="tab === 'data'">
       <!-- 只读浏览面板 -->
-      <section class="card" v-if="browse">
+      <section class="card browse-card list-card" v-if="browse">
         <div class="sec-head">
           <Icon name="database" :size="16" /> 浏览：{{ browse.conn.name }}
           <span class="badge">{{ engineLabel(browse.conn.engine) }}</span>
@@ -587,10 +587,13 @@ function startBrowseFromPicker() {
           <span>{{ bHint.text }}</span>
         </p>
 
-        <div class="card flush toolbar-card" v-if="browse.data">
+        <div class="card flush toolbar-card browse-data" v-if="browse.data">
           <!-- 导出归属这张卡（数据区），按 page-head 纪律落 .card-toolbar；
                横滚交内层 .t-scroll，否则窄屏横滚会把工具条一起带走。 -->
           <div class="card-toolbar">
+            <span v-if="browseAllTruncated" class="count">
+              表共 {{ browse.data.total }} 行，「全部」仅加载前 {{ browse.data.rows.length }} 行；可导出 CSV 获取全表
+            </span>
             <span class="spacer" />
             <button class="btn-ghost btn-sm" type="button" :disabled="exporting"
               title="导出全表为 CSV（UTF-8 BOM + CRLF，Excel/WPS 可直接打开）；超过 20000 行会提示收窄条件"
@@ -608,7 +611,7 @@ function startBrowseFromPicker() {
           </div>
           <TablePager v-if="browse.data"
             :total="browse.data.total" :page="browse.data.page" :size="browseSize"
-            :page-count="browsePageCount" :allow-all="false"
+            :page-count="browsePageCount"
             @update:page="p => browse && browse.table && pickTable(browse.table, p)"
             @update:size="changeBrowseSize" />
         </div>
@@ -801,4 +804,13 @@ table.db-conns { min-width: 1128px; }
 .btn-test { min-width: 84px; justify-content: center; }
 /* 备注单元格：内联编辑组件自带内边距，单元格再收紧一点保持行高紧凑 */
 td.remark-cell { padding: var(--row-py) 10px; }
+/* 数据浏览签：外层 browse-card 是 .list-card；内层数据卡吃满剩余高度，
+   让其中的 .t-scroll 自己滚、分页条贴底（一层 flex 一套高度，不再猜 100vh）。 */
+.list-fill .list-card > .browse-data {
+  flex: 1 1 auto; min-height: 0;
+  display: flex; flex-direction: column; overflow: hidden;
+}
+.list-fill .list-card > .browse-data > .t-scroll {
+  flex: 1 1 auto; min-height: 0; max-height: none; overflow: auto;
+}
 </style>

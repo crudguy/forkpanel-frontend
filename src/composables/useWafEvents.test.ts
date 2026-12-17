@@ -102,6 +102,54 @@ describe('分页与筛选', () => {
   })
 })
 
+describe('「全部」档位（逐页拉取）', () => {
+  it('按 500/批拉取合并，末批取不满即停；limit 封顶 500 不被撑破', async () => {
+    const { PAGE_SIZE_ALL } = await import('@/composables/useTableControls')
+    const first = Array.from({ length: 500 }, (_, i) => evt(i))
+    const second = [evt(501)]
+    vi.mocked(api.get).mockResolvedValueOnce(first).mockResolvedValueOnce(second)
+    const m = useWafEvents(sites)
+    m.size.value = PAGE_SIZE_ALL
+    await m.loadEvents()
+    expect(api.get).toHaveBeenCalledTimes(2)
+    const qs = vi.mocked(api.get).mock.calls.map(
+      (c) => new URL(c[0] as string, 'http://x').searchParams,
+    )
+    expect(qs[0].get('limit')).toBe('500')
+    expect(qs[0].get('offset')).toBe('0')
+    expect(qs[1].get('limit')).toBe('500')
+    expect(qs[1].get('offset')).toBe('500')
+    expect(m.events.value).toHaveLength(501)
+    expect(m.hasMore.value).toBe(false)
+    expect(m.allTruncated.value).toBe(false)
+  })
+
+  it('事件超过硬顶：只保留前 2000 条并标 truncated（不静默假全量）', async () => {
+    const { PAGE_SIZE_ALL } = await import('@/composables/useTableControls')
+    vi.mocked(api.get).mockResolvedValue(Array.from({ length: 500 }, (_, i) => evt(i)))
+    const m = useWafEvents(sites)
+    m.size.value = PAGE_SIZE_ALL
+    await m.loadEvents()
+    expect(api.get).toHaveBeenCalledTimes(4)
+    expect(m.events.value).toHaveLength(2000)
+    expect(m.allTruncated.value).toBe(true)
+    expect(m.hasMore.value).toBe(false)
+  })
+
+  it('「全部」模式下忽略翻页调用（避免 MAX_SAFE_INTEGER 当 offset 发出去）', async () => {
+    const { PAGE_SIZE_ALL } = await import('@/composables/useTableControls')
+    vi.mocked(api.get).mockResolvedValue([evt(1)])
+    const m = useWafEvents(sites)
+    m.size.value = PAGE_SIZE_ALL
+    await m.loadEvents()
+    const n = vi.mocked(api.get).mock.calls.length
+    m.gotoPage(3)
+    await nextTick()
+    expect(vi.mocked(api.get).mock.calls.length).toBe(n)
+    expect(m.page.value).toBe(1)
+  })
+})
+
 describe('标签映射', () => {
   it('状态码：已知码给中文，未知码原样返回', () => {
     expect(evtStatusLabel(403)).toBe('拦截')

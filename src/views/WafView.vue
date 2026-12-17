@@ -46,7 +46,8 @@ import HintTip from '@/components/HintTip.vue'
 import { toast } from '@/composables/useToast'
 import { useAsync } from '@/composables/useAsync'
 import { useModal } from '@/composables/useModal'
-import { useTableControls, type SortColumn } from '@/composables/useTableControls'
+import { PAGE_SIZE_ALL, useTableControls, type SortColumn } from '@/composables/useTableControls'
+import { ALL_PAGES_MAX_ROWS } from '@/composables/fetchAllPages'
 // WAF 段 / apply 体 / 草稿比对的纯逻辑在 .ts 里（SFC 内 vitest 收不到）
 import {
   normIp, showIps, toDraft, draftDirty, siteBase, draftWafSeg, templateWafSeg,
@@ -419,7 +420,7 @@ async function doApplyTpl() {
 // `useWafEvents.ts`；告警默认值与保存字段见 `useWafAlert.ts`。
 const {
   events, filters: evtFilters, loading: evtLoading, error: evtError,
-  hasMore: evtHasMore, size: evtSize, page: evtPage,
+  hasMore: evtHasMore, allTruncated: evtAllTruncated, size: evtSize, page: evtPage,
   threatLogTip, sitesWithoutLog, loadEvents, changeSize: changeEvtSize, gotoPage: gotoEvtPage,
   evtStatusLabel, evtRuleLabel,
 } = useWafEvents(sites)
@@ -432,7 +433,7 @@ onMounted(() => { void load(); void loadEvents(); void loadAlert() })
 </script>
 
 <template>
-  <div class="view">
+  <div class="view list-fill">
     <p v-if="error" class="err-bar" role="alert">
       <Icon name="alert" :size="15" class="ic" /><span>{{ error }}</span>
       <button class="btn-ghost btn-sm err-retry" type="button" @click="load()">重试</button>
@@ -456,7 +457,7 @@ onMounted(() => { void load(); void loadEvents(); void loadAlert() })
         <MetricCard v-for="c in summaryCards" :key="c.label" v-bind="c" />
       </div>
 
-      <div class="card flush toolbar-card">
+      <div class="card flush toolbar-card list-card">
         <div class="card-toolbar">
           <span class="count">
             <template v-if="q.trim()">找到 {{ filteredSites.length }} / 共 {{ sites.length }} 个站点</template>
@@ -601,7 +602,7 @@ onMounted(() => { void load(); void loadEvents(); void loadAlert() })
       <div class="tab-pane" v-show="tab === 'templates'">
     <!-- 策略模板（026）：与站点解耦的 WAF+访问控制预设，可套用到站点。
          与 Sites/Apps 同构：有模板才渲染工具栏卡；无模板走视图级空态（#cta 提供新建入口） -->
-    <div v-if="templates.length" class="card flush toolbar-card">
+    <div v-if="templates.length" class="card flush toolbar-card list-card">
       <div class="card-toolbar">
         <Icon name="list" :size="15" class="sec-ico" />
         <span class="sec-title">策略模板</span>
@@ -664,14 +665,14 @@ onMounted(() => { void load(); void loadEvents(); void loadAlert() })
 
       <div class="tab-pane" v-show="tab === 'events'">
     <!-- 威胁日志 / 拦截事件（027）：后台每分钟采集开日志站点的 403/405/429 -->
-    <div class="card flush toolbar-card">
+    <div class="card flush toolbar-card list-card">
       <div class="card-toolbar">
         <Icon name="shield" :size="15" class="sec-ico" />
         <span class="sec-title">威胁日志</span>
         <HintTip wide label="威胁日志说明" :text="threatLogTip">
           <p>仅采集<b>开了独立 access log</b>的站点{{ sitesWithoutLog ? `（当前 ${sitesWithoutLog} 个站点未开，不会出现在此）` : '' }}。要开启某站日志，到「网站 → 编辑站点」打开独立日志。</p>
         </HintTip>
-        <span class="count">本页 {{ events.length }} 条</span>
+        <span class="count">{{ evtSize === PAGE_SIZE_ALL ? `共 ${events.length} 条` : `本页 ${events.length} 条` }}</span>
         <span class="spacer" />
         <RefreshBtn :disabled="evtLoading" sm @click="loadEvents()" />
       </div>
@@ -688,6 +689,10 @@ onMounted(() => { void load(); void loadEvents(); void loadAlert() })
         </select>
         <button class="btn-ghost btn-sm" :disabled="evtLoading" @click="loadEvents()">筛选</button>
       </div>
+      <p v-if="evtAllTruncated" class="hint-note is-warn" role="status">
+        <Icon name="info" :size="14" class="ic" />
+        <span>事件较多，「全部」单次最多加载 {{ ALL_PAGES_MAX_ROWS }} 条（当前 {{ events.length }} 条）；可按站点或状态缩小筛选范围。</span>
+      </p>
       <p v-if="evtError" class="err-bar" role="alert"><Icon name="alert" :size="15" class="ic" /><span>{{ evtError }}</span></p>
       <div v-if="events.length" class="t-scroll">
         <table class="fixed" aria-label="拦截事件" v-table-nav>
@@ -715,8 +720,8 @@ onMounted(() => { void load(); void loadEvents(); void loadAlert() })
       <EmptyState v-else-if="!evtLoading && !evtError" title="暂无拦截事件"
         hint="开启站点的独立 access log 后，被拦截的请求（403/405/429）会在这里出现" />
       <div v-if="evtLoading" class="skeleton box" />
-      <!-- 事件流无总数：TablePager 走 total=null 分支，只说「第 X 页」 -->
-      <TablePager :total="null" :page="evtPage" :size="evtSize" :has-next="evtHasMore" :allow-all="false"
+      <!-- 事件流无总数：TablePager 走 total=null 分支，只说「第 X 页」；「全部」按 500/批拉取 -->
+      <TablePager :total="null" :page="evtPage" :size="evtSize" :has-next="evtHasMore"
         @update:page="gotoEvtPage" @update:size="changeEvtSize" />
     </div>
 

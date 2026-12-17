@@ -508,6 +508,9 @@ function goUnit(s: ServiceRef) { router.push({ name: 'service-detail', params: {
 
 <template>
   <PageLayout>
+    <!-- 服务列表页签走整页定高（.list-fill）：卡内表格自滚、分页条贴底；
+         软件页签是分组卡片流（无分页），保持整页滚动，故按页签切换根类。 -->
+    <div :class="tab === 'services' ? 'list-fill' : ''">
     <!-- 头部单行：Tab 用全站统一的分段控件（components/TabBar.vue）。 -->
     <div class="tools-row">
       <TabBar :tabs="TABS" />
@@ -545,11 +548,11 @@ function goUnit(s: ServiceRef) { router.push({ name: 'service-detail', params: {
     </div>
 
     <!-- 服务 Tab：常驻轮询的列表 -->
-    <div v-if="tab === 'services'">
+    <div v-if="tab === 'services'" class="list-grow">
       <EmptyState v-if="!auth.supported(CAP.SERVICE_MANAGE)"
         title="当前环境不支持服务管理"
         :reason="auth.capabilities[CAP.SERVICE_MANAGE]?.reason ?? undefined" />
-      <div v-else class="card flush svc-card">
+      <div v-else class="card flush svc-card list-card">
         <!-- 从概览「N 个服务异常」磁贴深链进来时生效：只列失败项，一键回到全部 -->
         <p v-if="onlyFailed && !loading" class="filter-tip">
           仅显示失败的服务（{{ shownSvcs.length }}）
@@ -594,11 +597,12 @@ function goUnit(s: ServiceRef) { router.push({ name: 'service-detail', params: {
               </td></tr>
             </tbody>
           </table>
-          <!-- 分页脚：可见性由组件自判（total 超过最小档 10 条才出现），这里不再写 v-if -->
+          </div>
+          <!-- 分页脚：放在 .t-scroll 之外、同一张卡片内底部（整页定高布局，分页条贴底）；
+               可见性由组件自判（total 超过最小档 10 条才出现），这里不再写 v-if -->
           <TablePager
             :total="total" :page="page" :size="size" :page-count="pageCount"
             @update:page="gotoPage" @update:size="changeSize" />
-        </div>
         </template>
       </div>
     </div>
@@ -783,6 +787,7 @@ function goUnit(s: ServiceRef) { router.push({ name: 'service-detail', params: {
           </div>
         </template>
       </template>
+    </div>
     </div>
 
 

@@ -265,7 +265,7 @@ onMounted(() => { void load(); void loadCatalog(); void loadSystemUsers() })
 </script>
 
 <template>
-  <div class="view">
+  <div class="view list-fill">
     <p v-if="error" class="err-bar" role="alert">
       <Icon name="alert" :size="15" class="ic" /><span>{{ error }}</span>
       <button class="btn-ghost btn-sm err-retry" type="button" @click="load()">重试</button>
@@ -274,7 +274,7 @@ onMounted(() => { void load(); void loadCatalog(); void loadSystemUsers() })
     <!-- 与网站/WAF/证书页同构：骨架 → 数据卡（工具栏 + 表格）→ 空态自带 #cta。
          工具栏随数据卡渲染；空态下「新建应用」入口由 EmptyState 的 #cta 提供 -->
     <div v-if="loading && !apps.length" class="skeleton box" />
-    <div v-else-if="apps.length" class="card flush toolbar-card">
+    <div v-else-if="apps.length" class="card flush toolbar-card list-card">
       <div class="card-toolbar">
         <span class="count">
           <template v-if="q.trim()">找到 {{ filteredApps.length }} / 共 {{ apps.length }} 个应用</template>

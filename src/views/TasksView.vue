@@ -253,14 +253,14 @@ function isFailed(t: Task) { return t.state === 'failed' }
 </script>
 
 <template>
-  <div>
+  <div class="list-fill">
     <p v-if="error" class="err" role="alert">{{ error }}<button class="btn-ghost btn-sm err-retry" type="button" @click="load">重试</button></p>
     <EmptyState v-if="!canView" title="无任务查看权限" reason="需要 task.view" />
     <div v-else-if="loading" class="skeleton box" />
     <template v-else>
       <!-- 动作收进卡片顶栏（同 ProcessesView 范式）：去掉只放一个「刷新」的页面级
            page-head 横条，工具条紧贴它操作的表；横滚交给内部 .t-scroll。 -->
-      <div class="card flush toolbar-card">
+      <div class="card flush toolbar-card list-card">
         <div class="card-toolbar">
           <Icon name="clock" :size="16" />
           <span class="count">

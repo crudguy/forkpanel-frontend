@@ -213,7 +213,7 @@ onMounted(() => { if (canManage.value) load() })
 </script>
 
 <template>
-  <div>
+  <div class="list-fill">
     <EmptyState v-if="!canManage" title="无用户管理权限" reason="需要 user.manage 权限" />
 
     <template v-else>
@@ -222,7 +222,7 @@ onMounted(() => { if (canManage.value) load() })
       <!-- 动作收进卡片顶栏（同 ProcessesView 范式）：去掉只放两个按钮的页面级
            page-head 横条，主操作紧贴它操作的表；横滚交给内部 .t-scroll。
            无权限态下这张表本就不渲染，按钮随之不出现。 -->
-      <div v-else class="card flush toolbar-card">
+      <div v-else class="card flush toolbar-card list-card">
         <div class="card-toolbar">
           <Icon name="users" :size="16" />
           <span class="count">

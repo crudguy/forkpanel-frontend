@@ -378,7 +378,7 @@ const {
 </script>
 
 <template>
-  <div>
+  <div class="list-fill">
     <EmptyState v-if="!auth.supported(CAP.SCHEDULER_MANAGE)"
       title="当前环境不支持计划任务"
       :reason="auth.capabilities[CAP.SCHEDULER_MANAGE]?.reason ?? undefined" />
@@ -500,7 +500,7 @@ const {
            page-head 横条；横滚交给内部 .t-scroll。
            ⚠️ 卡片不再用 v-if="jobs.length"——否则空列表时整张卡（含刷新）一起消失，
            刷新按钮就点不到了。空态改为下方独立的 v-if="!jobs.length"。 -->
-      <div class="card flush toolbar-card">
+      <div class="card flush toolbar-card" :class="{ 'list-card': !!jobs.length }">
         <div class="card-toolbar">
           <Icon name="clock" :size="16" />
           <span class="count">

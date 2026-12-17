@@ -173,6 +173,60 @@ describe('序号守卫：丢弃过期响应', () => {
   })
 })
 
+describe('「全部」档位（逐页拉取）', () => {
+  it('按 200/页拉取合并列与行，total 保留', async () => {
+    const { PAGE_SIZE_ALL } = await import('@/composables/useTableControls')
+    vi.mocked(api.get).mockImplementation(async (url: string) => {
+      if (url.includes('/databases')) return ['app']
+      if (url.includes('/schemas')) return []
+      if (url.includes('/tables')) return [{ name: 'users', rows: 2, engine: 'sqlite' }]
+      if (url.includes('/rows/')) {
+        const q = new URL(url, 'http://x').searchParams
+        expect(q.get('page_size')).toBe('200')
+        return { columns: ['id'], rows: [['1'], ['2']], page: 1, total: 2 }
+      }
+      return []
+    })
+    const m = make()
+    await m.openBrowse(conn())
+    m.browseSize.value = PAGE_SIZE_ALL
+    await m.pickTable('users', 1)
+    expect(m.browse.value!.data!.columns).toEqual(['id'])
+    expect(m.browse.value!.data!.rows).toEqual([['1'], ['2']])
+    expect(m.browse.value!.data!.page).toBe(1)
+    expect(m.browse.value!.data!.total).toBe(2)
+    expect(m.allTruncated.value).toBe(false)
+  })
+
+  it('行数超过硬顶：只取前 2000 行并标 truncated，total 仍是真实行数', async () => {
+    const { PAGE_SIZE_ALL } = await import('@/composables/useTableControls')
+    let rowCalls = 0
+    vi.mocked(api.get).mockImplementation(async (url: string) => {
+      if (url.includes('/databases')) return ['app']
+      if (url.includes('/schemas')) return []
+      if (url.includes('/tables')) return [{ name: 'big', rows: 9999, engine: 'sqlite' }]
+      if (url.includes('/rows/')) {
+        rowCalls++
+        return {
+          columns: ['id'],
+          rows: Array.from({ length: 200 }, (_, i) => [String(i)]),
+          page: Number(new URL(url, 'http://x').searchParams.get('page')),
+          total: 9999,
+        }
+      }
+      return []
+    })
+    const m = make()
+    await m.openBrowse(conn())
+    m.browseSize.value = PAGE_SIZE_ALL
+    await m.pickTable('big', 1)
+    expect(rowCalls).toBe(10)
+    expect(m.browse.value!.data!.rows).toHaveLength(2000)
+    expect(m.browse.value!.data!.total).toBe(9999)
+    expect(m.allTruncated.value).toBe(true)
+  })
+})
+
 describe('错误归位', () => {
   it('拉表失败 → 页面级错误 + 清空表清单（不闪"空库"提示）', async () => {
     vi.mocked(api.get).mockImplementation(async (url: string) => {

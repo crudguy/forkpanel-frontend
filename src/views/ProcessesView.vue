@@ -205,6 +205,7 @@ async function doKill() {
       title="当前环境不支持进程管理" :reason="auth.capabilities[CAP.PROCESS_LIST]?.reason ?? undefined" />
 
     <template v-else>
+      <div class="list-fill">
       <p v-if="pending" class="note">{{ pending }}</p>
       <p v-if="error" class="err" role="alert">{{ error }}<button class="btn-ghost btn-sm err-retry" type="button" @click="load()">重试</button></p>
       <!-- 能看不能杀：进程列表来自 /proc（人人可读），发信号才要特权，故这里
@@ -214,7 +215,7 @@ async function doKill() {
       <p v-if="!canSignal" class="note">无法向进程发送信号（{{ auth.whyDisabled(CAP.PROCESS_SIGNAL, 'system.manage') ?? '未知原因' }}）：进程列表仍可查看，但无法结束 / 重载进程</p>
 
       <div v-if="loading && !procs.length" class="skeleton box" />
-      <div v-else class="card flush procs-card">
+      <div v-else class="card flush procs-card list-card">
         <!-- 表头工具条：进程数 + 刷新。作为卡片顶栏紧贴表格，与下方 thead
              合成一个统一的"表头区"，避免原先「悬浮条 + 卡片内列头」两层表头
              各自为政、视觉割裂。（其它列表页刷新在 page-head，本页操作对象只
@@ -295,8 +296,8 @@ async function doKill() {
         <!-- 只有超过一页才出现：几十个进程时多一条分页栏是纯噪音 -->
         <TablePager
           :total="total" :page="page" :size="size" :page-count="pageCount"
-          :allow-all="false"
           @update:page="gotoPage" @update:size="changeSize" />
+      </div>
       </div>
     </template>
 
@@ -325,15 +326,9 @@ async function doKill() {
   font-family: inherit; font-size: var(--fs-13);
 }
 .procs-toolbar .find:focus { outline: none; border-color: var(--c-primary); }
-/* 限高 = 容器真的会滚 = 吸顶表头才有意义（不限高时滚动发生在页面上，
-   sticky 贴的是容器顶边，滚动时它跟着一起走，等于没加）。
-   260px ≈ 顶栏 58 + 内容区上下内边距 62 + 卡片工具条 45 + 页头与留白 ~95。
-   给 min-height：进程很少时不至于把卡片压成一条缝。 */
-.procs-scroll {
-  overflow: auto;
-  max-height: calc(100vh - 260px);
-  min-height: 200px;
-}
+/* 高度由外层 .list-fill / .list-card 的 flex 分配（main.css）：不再写死
+   `100vh - 260px`，叠一层 max-height 会把表格截短、分页条悬在页面中间。 */
+.procs-scroll { min-height: 0; }
 
 table { width: 100%; border-collapse: collapse; table-layout: fixed; }
 /* 上下内边距必须走 --row-py（密度档），**不能写死**：scoped 编译成 `td[data-v-x]`

@@ -98,6 +98,13 @@ function setTab(v: string) { tab.value = v as BackupTab }
 
 /** 帮助抽屉（A6）：「新建备份计划」卡头的「?」打开，承载完整的备份约束说明 */
 const helpOpen = ref(false)
+/** 新建计划表单收进弹窗（v-show 保表单态）：常驻展开的 8 字段表单在矮视口会吃掉
+ *  整个列表区，与整页定高（列表吃满剩余、分页条贴底）冲突。 */
+const createOpen = ref(false)
+async function submitCreate() {
+  await create()
+  if (!error.value) createOpen.value = false
+}
 
 // 灾备清单的折叠态 / 命令复制在 useDisasterReadiness；纯数据仍在 disasterReadiness。
 const { drExpanded, cmdOpen, toggleDr, toggleCmds, copyStep } = useDisasterReadiness()
@@ -144,7 +151,7 @@ const {
 </script>
 
 <template>
-  <div>
+  <div class="list-fill">
     <EmptyState v-if="!auth.supported(CAP.BACKUP_MANAGE)"
       title="当前环境不支持备份"
       :reason="auth.capabilities[CAP.BACKUP_MANAGE]?.reason ?? undefined" />
@@ -205,7 +212,7 @@ const {
       </section>
 
       <section class="card">
-        <!-- 说明按钮挂在这里而非列表卡顶栏：它讲的是"备份"这项能力，而新建卡常驻，
+        <!-- 说明按钮挂在这里而非列表卡顶栏：它讲的是"备份"这项能力，而新建入口常驻，
              列表卡在零计划时不渲染——挂到列表上会随空列表一起消失。 -->
         <div class="sec-head">
           <Icon name="disk" :size="16" /> 新建备份计划
@@ -214,49 +221,66 @@ const {
           </HintTip>
           <span class="spacer" />
           <HelpBtn title="备份说明" aria-label="备份说明" :expanded="helpOpen" @click="helpOpen = true" />
+          <button class="btn-primary" type="button" :disabled="!canManage" @click="createOpen = true">
+            <Icon name="plus" :size="14" /> 新建计划
+          </button>
         </div>
-        <div class="row create-row">
-          <label>类型
-            <select v-model="form.kind">
-              <option value="panel">面板数据（SQLite 在线备份）</option>
-              <option value="site">站点文件（tar.gz）</option>
-              <option value="db">数据库连接（按引擎导出）</option>
-            </select>
-          </label>
-          <label>目标
-            <select v-if="form.kind === 'db'" v-model="form.target">
-              <option value="" disabled>{{ dbConns.length ? '选择数据库连接…' : '暂无连接（先去「数据库」添加）' }}</option>
-              <option v-for="c in dbConns" :key="c.id" :value="c.name">{{ c.name }}（{{ c.engine }}）</option>
-            </select>
-            <input v-else v-model="form.target" :disabled="form.kind === 'panel'"
-              :placeholder="form.kind === 'panel' ? 'panel' : '站点名（如 my-site）'" />
-          </label>
-          <label>产物子目录
-            <input v-model="form.dest_dir" placeholder="plans（相对面板备份根）" />
-          </label>
-          <label>保留份数<input v-model.number="form.keep_count" type="number" min="1" max="365" /></label>
-          <BackupScheduleInput v-model="form.cron_expr" inline />
-          <RemoteTargetForm v-model="form.remote" :disabled="!canManage" inline />
-          <label class="chk-field" title="加密备份产物，防止文件被拷走后泄露内容。主密钥不入库，请单独备份，丢失后备份将无法解密。开启远端副本时此项必填">静态加密
-            <span class="chk-ctl"><input v-model="form.encrypt" type="checkbox" /></span>
-          </label>
-          <button class="btn-primary" :disabled="!canManage || busy || (form.kind !== 'panel' && !form.target.trim()) || !(Number(form.keep_count) >= 1 && Number.isInteger(Number(form.keep_count)))" @click="create">添加</button>
-        </div>
-
-        <!-- 只在真的勾了加密时才提示：常驻红条与页首灾备卡第②步讲的是同一件事，
-             读两遍反而都记不住；而没开加密的机器看到"主密钥丢了解不开"只会困惑。 -->
-        <RiskBanner v-if="form.encrypt" level="danger" title="这个计划会加密产物，主密钥必须单独存"
-          text="主密钥不存入数据库。丢失后，本计划的备份将永远无法解密——请按页首第 ② 步导出并验证异地副本。" />
-        <!-- 新建卡只留「会导致提交被拒」的硬约束。远端凭据与「部分成功」的语义、
-             数据库按引擎导出的差异都在「备份说明」抽屉里（同一句不在两处说）。
-             说明段落已收进上方区块标题旁的气泡（悬停展开），此处不再常驻占版面。 -->
       </section>
+
+      <!-- 新建计划弹窗：v-show 保留表单值（切页签/重开不丢）；不 Teleport，
+           挂载点仍在视图根内（行为测试要直接查询表单控件）。 -->
+      <div v-show="createOpen" class="mask" @click.self="createOpen = false">
+        <div class="modal new-plan-modal" role="dialog" aria-modal="true" aria-label="新建备份计划">
+          <div class="modal-head">
+            <h3 class="modal-title">新建备份计划</h3>
+            <button class="modal-close" type="button" aria-label="关闭" @click="createOpen = false">
+              <Icon name="close" :size="16" />
+            </button>
+          </div>
+          <p v-if="error" class="err-bar form-msg" role="alert">{{ error }}</p>
+          <div class="row create-row">
+            <label>类型
+              <select v-model="form.kind">
+                <option value="panel">面板数据（SQLite 在线备份）</option>
+                <option value="site">站点文件（tar.gz）</option>
+                <option value="db">数据库连接（按引擎导出）</option>
+              </select>
+            </label>
+            <label>目标
+              <select v-if="form.kind === 'db'" v-model="form.target">
+                <option value="" disabled>{{ dbConns.length ? '选择数据库连接…' : '暂无连接（先去「数据库」添加）' }}</option>
+                <option v-for="c in dbConns" :key="c.id" :value="c.name">{{ c.name }}（{{ c.engine }}）</option>
+              </select>
+              <input v-else v-model="form.target" :disabled="form.kind === 'panel'"
+                :placeholder="form.kind === 'panel' ? 'panel' : '站点名（如 my-site）'" />
+            </label>
+            <label>产物子目录
+              <input v-model="form.dest_dir" placeholder="plans（相对面板备份根）" />
+            </label>
+            <label>保留份数<input v-model.number="form.keep_count" type="number" min="1" max="365" /></label>
+            <BackupScheduleInput v-model="form.cron_expr" inline />
+            <RemoteTargetForm v-model="form.remote" :disabled="!canManage" inline />
+            <label class="chk-field" title="加密备份产物，防止文件被拷走后泄露内容。主密钥不入库，请单独备份，丢失后备份将无法解密。开启远端副本时此项必填">静态加密
+              <span class="chk-ctl"><input v-model="form.encrypt" type="checkbox" /></span>
+            </label>
+          </div>
+
+          <!-- 只在真的勾了加密时才提示：常驻红条与页首灾备卡第②步讲的是同一件事，
+               读两遍反而都记不住；而没开加密的机器看到"主密钥丢了解不开"只会困惑。 -->
+          <RiskBanner v-if="form.encrypt" level="danger" title="这个计划会加密产物，主密钥必须单独存"
+            text="主密钥不存入数据库。丢失后，本计划的备份将永远无法解密——请按页首第 ② 步导出并验证异地副本。" />
+          <div class="modal-actions">
+            <button class="btn-ghost" type="button" @click="createOpen = false">取消</button>
+            <button class="btn-primary" :disabled="!canManage || busy || (form.kind !== 'panel' && !form.target.trim()) || !(Number(form.keep_count) >= 1 && Number.isInteger(Number(form.keep_count)))" @click="submitCreate">添加</button>
+          </div>
+        </div>
+      </div>
 
     <!-- 首屏必须先给骨架：此前本页 `useAsync()` 只解构了 `{ error, run }`，
          请求还在飞就渲染了「暂无…」空态（带 CTA），数据到达后整块跳变；
          且加载失败时列表区与空列表长得一样，用户分不清是"没有"还是"没加载出来"。 -->
       <div v-if="loading && !plans.length" class="skeleton box" />
-      <div v-else-if="planTotal" class="card flush toolbar-card">
+      <div v-else-if="planTotal" class="card flush toolbar-card list-card">
         <div class="card-toolbar">
           <span class="count">共 {{ plans.length }} 个计划</span>
           <span class="spacer" />
@@ -441,7 +465,7 @@ const {
       </div><!-- /备份计划签 -->
 
       <div class="tab-pane" v-show="tab === 'system'">
-      <section class="card">
+      <section class="card list-card">
         <div class="sec-head">
           <Icon name="disk" :size="16" /> 系统自动备份
           <span class="spacer" />
@@ -457,7 +481,8 @@ const {
             ? '暂无系统自动备份（每日 03:30 生成；Nano 档位不做）'
             : '每日自动备份已关闭（config.toml [db] daily_backup = false）——不会自动产生快照，恢复面板库只能靠计划产物' }}
         </p>
-        <table v-else class="fixed">
+        <div v-else class="t-scroll">
+        <table class="fixed">
           <colgroup>
             <col class="w-afile" /><col class="w-asize" /><col class="w-atime" /><col class="w-aact" />
           </colgroup>
@@ -476,6 +501,7 @@ const {
             </tr>
           </tbody>
         </table>
+        </div>
         <TablePager :total="sysTotal" :page="sysPage" :size="sysSize" :page-count="sysPageCount"
           @update:page="sysGotoPage" @update:size="sysChangeSize" />
       </section>
@@ -551,6 +577,10 @@ const {
 </template>
 
 <style scoped>
+/* 新建计划弹窗要横排 8 个字段：默认 440px 会挤成很高的一列，宽版一行放得下。 */
+.new-plan-modal { width: min(940px, 94vw); }
+.new-plan-modal .err-bar { margin-bottom: 12px; }
+.new-plan-modal .modal-actions { margin-top: 4px; }
 /* 灾备清单：首屏常驻的高危提示。左侧色条 + danger 底色让它不像普通说明段落，
    否则"必做"三个字会被一堆灰色 tip 淹没，小白用户根本不会停下来读。 */
 .dr-card { border-left: 3px solid var(--c-danger); background: var(--c-danger-soft); }
@@ -571,8 +601,11 @@ const {
 /* 收起后的单行摘要：比展开态轻，但仍点出"必做"，不让提示整块消失 */
 .dr-folded { margin: 0; font-size: var(--fs-13); line-height: 1.55; color: var(--c-text-dim); }
 .dr-folded b { color: var(--c-text); }
-.dr-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
-.dr-step { display: flex; gap: 8px; }
+/* 三步并排成列：展开态原本竖排占 300px+，把同屏的备份计划列表挤得只剩
+   一两行高。宽屏三列让"必做"提示仍常驻首屏，同时把纵向空间还给列表。 */
+.dr-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px 18px;
+  grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.dr-step { display: flex; gap: 8px; min-width: 0; }
 .dr-text { display: flex; flex-direction: column; gap: 4px; min-width: 0;
   font-size: var(--fs-13); line-height: 1.5; color: var(--c-text-dim); }
 .dr-text b { color: var(--c-text); }

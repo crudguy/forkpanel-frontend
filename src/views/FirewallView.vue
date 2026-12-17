@@ -353,7 +353,7 @@ onMounted(() => { load(); loadFail2ban() })
 </script>
 
 <template>
-  <div>
+  <div class="list-fill">
     <div class="tools-row">
       <div>
         <!-- 无可用后端时 `active/backend` 从未被赋值（请求被门控挡掉），此时若照常渲染
@@ -438,7 +438,7 @@ onMounted(() => { load(); loadFail2ban() })
       </section>
 
       <!-- 卡片按原始规则数渲染：搜不到时表体给独立空态，搜索框仍在，用户能就地清空 -->
-      <div class="card flush toolbar-card" v-if="rules.length">
+      <div class="card flush toolbar-card list-card" v-if="rules.length">
         <div class="card-toolbar">
           <span class="count">
             <template v-if="q.trim()">找到 {{ filteredRules.length }} / 共 {{ rules.length }} 条规则</template>

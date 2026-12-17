@@ -48,13 +48,13 @@ usePolling({ fn: () => load(true), ms: 3000, enabled: () => props.active && auto
 </script>
 
 <template>
-  <div>
+  <div class="list-grow">
     <p v-if="error" class="err" role="alert">
       {{ error }}<button class="btn-ghost btn-sm err-retry" type="button" @click="load()">重试</button>
     </p>
 
     <div v-if="loading && !stats.length" class="skeleton shimmer box" />
-    <div v-else-if="stats.length" class="card flush toolbar-card">
+    <div v-else-if="stats.length" class="card flush toolbar-card list-card">
       <div class="card-toolbar">
         <span class="count">共 {{ stats.length }} 个容器</span>
         <span class="spacer" />

@@ -252,7 +252,7 @@ watch(() => route.query.tab, (v) => {
 </script>
 
 <template>
-  <div>
+  <div class="list-fill">
     <!-- 不可用：诊断/引导视图（菜单已常亮，不置灰）。按 reason 分流展示。 -->
     <div v-if="!supported" class="diag">
       <div class="diag-head">
