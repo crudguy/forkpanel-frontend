@@ -65,8 +65,10 @@ const props = defineProps<{
 const composeProjects = ref<ComposeProjectLine[]>([])
 /** 本 Tab 自己拉的一份容器列表（下钻用，见文件头说明） */
 const containers = ref<DrillContainer[]>([])
-// 状态机（loading/error/失败分支）统一走 useAsync；本 Tab 一次拉两份数据，故不用 useRowLoad
-const { loading, error, run } = useAsync()
+// 状态机（error/失败分支）统一走 useAsync；本 Tab 一次拉两份数据，故不用 useRowLoad。
+// 刻意不取 loading：下方 compose 清单不轮询、加载极快（见文件头），空环境下若挂骨架
+// 必然"闪一下就消失"（空态已删、无内容接管），故全程不渲染骨架，空/有数据都直接出结果。
+const { error, run } = useAsync()
 
 /** 当前展开下钻的 Compose 项目名（null = 未展开） */
 const drillProject = ref<string | null>(null)
@@ -359,8 +361,7 @@ const {
     </div>
 
     <!-- ── Compose 项目（docker compose ls --all --format json） ── -->
-    <div v-if="loading && !composeProjects.length" class="skeleton shimmer box" />
-    <div v-else-if="composeProjects.length" class="card flush toolbar-card list-card">
+    <div v-if="composeProjects.length" class="card flush toolbar-card list-card">
       <div class="card-toolbar">
         <span class="count">共 {{ composeProjects.length }} 个项目</span>
         <span class="spacer" />
@@ -551,5 +552,4 @@ col.w-dstate { width: 96px; }
   background: var(--c-warn-bg);
   color: var(--c-warn);
 }
-.box { height: 260px; }
 </style>
