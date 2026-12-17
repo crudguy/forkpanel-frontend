@@ -21,7 +21,7 @@ const tabs = [
 
 <template>
   <div class="monitor">
-    <TabBar :tabs="tabs" />
+    <TabBar :tabs="tabs" sticky />
     <RouterView />
   </div>
 </template>

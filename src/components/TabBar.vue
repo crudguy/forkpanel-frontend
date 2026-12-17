@@ -20,6 +20,14 @@ import Icon from '@/components/Icon.vue'
 const props = defineProps<{
   tabs: { to?: string; value?: string; label: string; icon?: string }[]
   modelValue?: string
+  /**
+   * 长内容页滚动时把 Tab 吸在顶栏下方（topbar 已 sticky 占 58px）。
+   * 只给整页滚动且 TabBar 无 overflow 祖先的页面开（主机监控 / 日志 / 任务 / 安全中心）；
+   * 整页定高页（容器 / 服务 / WAF 等）自身不滚，Tab 本就不动；设置页的 Tab 包在
+   * .tabs-row(overflow-x:auto) 里，overflow 祖先会截断 sticky，故都不开。
+   * 默认 false：既有调用方零影响。
+   */
+  sticky?: boolean
 }>()
 const emit = defineEmits<{ (e: 'change', value: string): void }>()
 const route = useRoute()
@@ -43,7 +51,7 @@ function onTablistKeydown(e: KeyboardEvent) {
 </script>
 
 <template>
-  <div class="tabs" role="tablist" @keydown="onTablistKeydown">
+  <div class="tabs" :class="{ 'tabs-sticky': sticky }" role="tablist" @keydown="onTablistKeydown">
     <template v-for="t in tabs" :key="t.to ?? t.value">
       <RouterLink v-if="t.to" :to="t.to" class="tab"
         :class="{ on: route.path === t.to }" role="tab" :aria-selected="route.path === t.to">
@@ -61,6 +69,15 @@ function onTablistKeydown(e: KeyboardEvent) {
 <style scoped>
 .tabs { display: inline-flex; gap: 4px; padding: 4px; align-self: flex-start;
         border: 1px solid var(--seg-border); border-radius: var(--seg-radius); background: var(--seg-bg); }
+/* 长内容页吸顶：topbar 已 sticky 占 --topbar-h，Tab 贴在它下方。
+   z-index 20 夹在顶栏(30)与内容之间，盖住滚过的表格但不遮弹窗(40)。
+   背景换不透明 --c-surface（原 --seg-bg 半透明，滚动内容会透出来），
+   阴影标明浮起层级。 */
+.tabs.tabs-sticky {
+  position: sticky; top: var(--topbar-h); z-index: 20;
+  background: var(--c-surface);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, .18);
+}
 /* RouterLink 与 button 两种元素都要同样的视觉：button 必须显式重置默认边框/背景/字体 */
 .tab { display: inline-flex; align-items: center; gap: 6px; padding: 7px 16px;
        border: none; border-radius: var(--seg-item-radius); background: none;

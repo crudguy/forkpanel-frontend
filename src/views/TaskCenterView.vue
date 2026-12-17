@@ -33,7 +33,7 @@ const tabs = computed(() => {
 <template>
   <PageLayout>
     <div class="task-center">
-      <TabBar :tabs="tabs" />
+      <TabBar :tabs="tabs" sticky />
       <RouterView />
     </div>
   </PageLayout>

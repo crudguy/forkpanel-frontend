@@ -27,7 +27,7 @@ const tabs = computed(() => {
 
 <template>
   <div class="sec-center">
-    <TabBar :tabs="tabs" />
+    <TabBar :tabs="tabs" sticky />
     <RouterView />
   </div>
 </template>
