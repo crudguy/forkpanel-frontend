@@ -178,37 +178,74 @@ const llmStatusText: Record<LlmStatus, string> = {
 </template>
 
 <style scoped>
-.ask { padding: 14px; border: 1px solid var(--c-border); border-radius: var(--radius-md); margin-bottom: 14px; }
-.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
-.chip {
-  border: 1px solid var(--c-border); background: transparent; color: var(--c-text-dim);
-  padding: 5px 12px; border-radius: 999px; font-size: var(--fs-12-5); cursor: pointer;
+/* 提问区是全页第一落点：顶部渐变细线 + 更实的底 + 阴影，让它从页面里"浮"出来，
+   一眼就知道从这里开始。 */
+.ask {
+  position: relative; overflow: hidden;
+  padding: 18px; border: 1px solid var(--c-border-strong);
+  border-radius: var(--radius-md); margin-bottom: 16px;
+  background: var(--c-glass); box-shadow: var(--shadow);
 }
-.chip:hover:not(:disabled) { border-color: var(--c-primary); color: var(--c-text); }
-.ctx-page { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.ask::before {
+  content: ''; position: absolute; inset: 0 0 auto 0; height: 2px;
+  background: var(--gradient);
+}
+/* 快捷提问做成"可点的引导按钮"，而非透明过滤器标签。 */
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.chip {
+  border: 1px solid var(--c-border-strong); background: var(--c-surface-2); color: var(--c-text-dim);
+  padding: 6px 13px; border-radius: 999px; font-size: var(--fs-12-5); cursor: pointer;
+  transition: border-color .15s, color .15s, background .15s;
+}
+.chip:hover:not(:disabled) { border-color: var(--c-primary); color: var(--c-primary); background: var(--c-primary-soft); }
+.ctx-page { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
 .ctx-chip { font-size: var(--fs-12); color: var(--c-text-dim); background: var(--c-surface-2); padding: 3px 9px; border-radius: 999px; }
 .ctx-ask { font-size: var(--fs-12-5); }
-.row { display: flex; gap: 8px; }
-.inp {
-  flex: 1; background: var(--c-surface); border: 1px solid var(--c-border);
-  border-radius: var(--radius-sm); padding: 9px 12px; color: var(--c-text); font-size: var(--fs-13-5);
+.row { display: flex; gap: 10px; }
+/* .row 是全局通用类，main.css 里另有 `.row input` 固定 38px，需更高特异性覆盖。 */
+.ask .row .inp {
+  flex: 1; min-width: 0; height: 44px; background: var(--c-surface); border: 1px solid var(--c-border);
+  border-radius: var(--radius-sm); padding: 0 14px; color: var(--c-text); font-size: var(--fs-14);
+  transition: border-color .15s, box-shadow .15s;
 }
-.inp:focus { outline: none; border-color: var(--c-primary); }
-.turn { margin: 14px 0; }
-.q { color: var(--c-text-dim); font-size: var(--fs-13); margin: 0 0 8px; display: flex; align-items: center; gap: 6px; }
+.inp::placeholder { color: var(--c-text-mute); }
+.inp:focus { outline: none; border-color: var(--c-primary); box-shadow: var(--glow); }
+/* 局部放大全局主按钮，强化"发送"这一核心动作。 */
+.ask .btn-primary { padding: 10px 20px; font-size: var(--fs-14); white-space: nowrap; }
+.turn { margin: 18px 0; }
+/* 用户提问：橙色竖条 + 更亮的加粗字，与下方回答形成清晰的对话层次。 */
+.q {
+  color: var(--c-text); font-size: var(--fs-14); font-weight: 600;
+  margin: 0 0 10px; display: flex; align-items: center; gap: 8px;
+  padding-left: 11px; border-left: 3px solid var(--c-primary);
+}
+.q :deep(svg) { color: var(--c-primary); flex: 0 0 auto; }
 
-.report { border: 1px solid var(--c-border); border-radius: var(--radius-md); padding: 12px; background: var(--c-glass); }
-.report.crit { border-color: var(--c-danger); }
+.report { border: 1px solid var(--c-border); border-radius: var(--radius-md); padding: 16px; background: var(--c-glass); }
+.report.crit { border-color: var(--c-danger); box-shadow: 0 0 0 1px var(--c-danger-soft); }
 .report.warn { border-color: var(--c-warn); }
-.summary { display: flex; align-items: center; gap: 7px; font-size: var(--fs-13-5); margin: 0 0 10px; color: var(--c-text); }
+/* 诊断主结论：报告里最重要的一句，加粗放大做视觉锚点。 */
+.summary {
+  display: flex; align-items: center; gap: 8px;
+  font-size: var(--fs-15); font-weight: 600; line-height: 1.4;
+  margin: 0 0 12px; color: var(--c-text);
+}
+.summary :deep(svg) { flex: 0 0 auto; }
 .report.crit .summary { color: var(--c-danger); }
 .report.warn .summary { color: var(--c-warn); }
-.narrative, .answer {
-  display: flex; align-items: flex-start; gap: 7px; font-size: var(--fs-13-5);
-  margin: 0 0 10px; padding: 10px 12px; border-radius: var(--radius-sm); line-height: 1.55;
+/* chat 主答案：整份响应的核心输出，橙色左边框强调，与解读拉开层级。 */
+.answer {
+  display: flex; align-items: flex-start; gap: 10px; font-size: var(--fs-14); font-weight: 500;
+  margin: 0 0 12px; padding: 13px 15px; border-radius: var(--radius-sm); line-height: 1.6;
   background: var(--c-primary-soft);
-  border: 1px solid var(--c-primary-soft);
+  border: 1px solid var(--c-primary-soft); border-left: 3px solid var(--c-primary);
   color: var(--c-text);
+}
+/* LLM 人话解读是结论下的补充，弱化一档，避免和 answer 抢焦点。 */
+.narrative {
+  display: flex; align-items: flex-start; gap: 9px; font-size: var(--fs-13);
+  margin: 0 0 12px; padding: 10px 13px; border-radius: var(--radius-sm); line-height: 1.55;
+  background: var(--c-surface); border: 1px solid var(--c-border); color: var(--c-text-dim);
 }
 .narrative :deep(svg), .answer :deep(svg) { color: var(--c-primary); flex: 0 0 auto; margin-top: 2px; }
 .narrative span, .answer span { white-space: pre-wrap; }
@@ -225,15 +262,18 @@ const llmStatusText: Record<LlmStatus, string> = {
 }
 .scope-tag { margin-left: auto; }
 
+/* 发现卡片按严重度分层：crit 用实红徽章 + 淡红底最抢眼，warn/info 依次减弱。 */
 .finding {
   border: 1px solid var(--c-border); border-left-width: 3px; border-radius: var(--radius-sm);
-  padding: 10px 12px; margin-bottom: 8px; background: var(--c-surface);
+  padding: 11px 13px; margin-bottom: 10px; background: var(--c-surface);
 }
-.finding.crit { border-left-color: var(--c-danger); }
+.finding.crit { border-left-color: var(--c-danger); background: var(--c-danger-soft); }
 .finding.warn { border-left-color: var(--c-warn); }
 .finding.info { border-left-color: var(--c-ok); }
-.finding header { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
-.badge.crit { background: var(--c-danger-soft); color: var(--c-danger); }
+.finding header { display: flex; align-items: center; gap: 9px; margin-bottom: 7px; }
+.finding header strong { font-size: var(--fs-14); }
+.badge { font-weight: 700; font-size: var(--fs-12-5); padding: 2px 8px; border-radius: var(--radius-chip); }
+.badge.crit { background: var(--c-danger-fill); color: var(--c-on-accent); }
 .badge.warn { background: var(--c-warn-bg); color: var(--c-warn); }
 .badge.info { background: var(--c-ok-soft); color: var(--c-ok); }
 
@@ -241,4 +281,14 @@ const llmStatusText: Record<LlmStatus, string> = {
 .evidence li { margin: 2px 0; word-break: break-all; }
 .sug { color: var(--c-text-mute); font-size: var(--fs-12-5); margin: 0 0 8px; }
 .go { font-size: var(--fs-12-5); }
+/* 空态：虚线引导块 + 渐变圆点，明确"此处开始提问"，不再是一行灰字。 */
+.empty-inline {
+  display: flex; align-items: center; gap: 9px; margin: 0; padding: 14px 16px;
+  border: 1px dashed var(--c-border-strong); border-radius: var(--radius-md);
+  color: var(--c-text-dim); font-size: var(--fs-13); background: var(--c-glass);
+}
+.empty-inline::before {
+  content: ''; flex: 0 0 auto; width: 9px; height: 9px; border-radius: 50%;
+  background: var(--gradient); box-shadow: 0 0 0 4px var(--c-primary-soft);
+}
 </style>
