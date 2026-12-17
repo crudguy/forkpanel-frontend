@@ -360,7 +360,9 @@ const tip = computed<{ time: string; lines: TipLine[] } | null>(() => {
     </div>
     <EmptyState v-else title="暂无采样数据" hint="采集启动后会自动出现" />
 
-    <!-- 历史趋势：持久化长时趋势（nano 档位不落盘） -->
+    <!-- 历史趋势：持久化长时趋势（nano 档位不落盘且不渲染此块） -->
+    <template v-if="auth.me?.tier !== 'nano'">
+
     <div class="sec-head block">
       <Icon name="clock" :size="16" /> 历史趋势
       <HintTip wide label="历史趋势说明" :text="historyTip">
@@ -405,6 +407,7 @@ const tip = computed<{ time: string; lines: TipLine[] } | null>(() => {
       </p>
     </div>
     <EmptyState v-else title="历史数据为空" hint="运行片刻后即可查看" />
+    </template>
 
   </div>
 </template>

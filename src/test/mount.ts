@@ -25,6 +25,8 @@ export interface MountOptions {
   caps?: CapabilityMap
   /** RBAC 权限点；默认给一组常用管理权限 */
   perms?: string[]
+  /** 档位；默认 standard（nano 会关掉历史趋势等高档位才有的 UI） */
+  tier?: 'nano' | 'small' | 'standard'
   /** 初始路由 query：验证 `?at=` 这类 URL 参数驱动的行为 */
   query?: Record<string, string>
 }
@@ -71,7 +73,7 @@ export async function mountView(opts: MountOptions): Promise<Mounted> {
   auth.me = {
     user: 'admin', role: 'admin',
     permissions: opts.perms ?? DEFAULT_PERMS,
-    allowed_roots: ['/'], tier: 'standard',
+    allowed_roots: ['/'], tier: opts.tier ?? 'standard',
   }
 
   const fake = installApiFake(opts.routes ?? {})
