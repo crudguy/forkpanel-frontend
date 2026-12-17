@@ -17,7 +17,6 @@ import Icon from '@/components/Icon.vue'
 import HintTip from '@/components/HintTip.vue'
 import { generateStrongPassword, passwordPolicyOk } from '@/utils/password'
 import { themeMode, setTheme, THEME_OPTIONS } from '@/composables/theme'
-import { withNonce } from '@/composables/terminalTheme'
 
 const auth = useAuthStore()
 const router = useRouter()
@@ -113,8 +112,8 @@ async function copyPassword() {
   } catch {
     const ta = document.createElement('textarea')
     ta.value = bPassword.value
-    // CSP：属性式 `ta.style.X = Y` 被 `style-src 'self'` 拒；改 setAttribute 挂 nonce。
-    withNonce(ta).setAttribute('style', 'position: fixed; opacity: 0; pointer-events: none;')
+    // CSP：属性式 style 由后端 `style-src-attr 'unsafe-inline'` 放行。
+    ta.setAttribute('style', 'position: fixed; opacity: 0; pointer-events: none;')
     document.body.appendChild(ta)
     ta.select()
     try { document.execCommand('copy') } catch { /* 剪贴板不可用，忽略 */ }

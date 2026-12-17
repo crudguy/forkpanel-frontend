@@ -2,23 +2,22 @@
 /**
  * 终端 CSP nonce 接线守卫。
  *
- * 为什么需要：CSP `style-src 'self' 'unsafe-inline' 'nonce-...'` 的 nonce 通道
- * 拦截 xterm DOM renderer 动态注入的 <style>（没 nonce 终端「没光标、没
- * ANSI 颜色」）。修法是后端逐响应下发一次性 nonce 注入到 HTML，前端读出来
- * 给 xterm 创建的 style 元素挂上。这条链路横跨前后端、两个终端组件，少接
- * 任何一处都表现为「功能又没了」，而 tsc / build / 单测全绿——必须有源码
- * 守卫。
+ * 为什么需要：后端 CSP 把样式拆成 `style-src-elem 'self' 'nonce-...'`（<style> /
+ * <link rel=stylesheet> 只认 nonce，xterm DOM renderer 动态注入的 <style> 没
+ * nonce 就会「没光标、没 ANSI 颜色」）+ `style-src-attr 'unsafe-inline'`（属性式
+ * 内联样式放行）+ 老浏览器回退 `style-src 'self' 'unsafe-inline'`（不带 nonce）。
+ * 这条链路横跨前后端、两个终端组件，少接任何一处都表现为「功能又没了」，而
+ * tsc / build / 单测全绿——必须有源码守卫。
  *
- * ⚠ 口径：`script-src` 保持最严 `'self'`（无 nonce、无 unsafe-inline——CSP
- * 真正的 XSS 防线）；`style-src` 加 `'unsafe-inline'` 是给模板里 17 处
- * 属性式 `style="..."` 与 JS `el.style.X = Y` 留通道（CSS 注入面远小于
- * 脚本注入——攻击者只能改外观、改不了行为）。nonce 仍保留，供 xterm
- * 等动态 <style> 走精确通道。
+ * ⚠ 口径：`script-src` 保持最严 `'self'`（无 nonce、无 unsafe-inline——CSP 真正的
+ * XSS 防线）；nonce 与 `'unsafe-inline'` **绝不能同处一条 style 指令**（同指令内
+ * 出现 nonce 时浏览器忽略 unsafe-inline，旧版 `style-src 'self' 'unsafe-inline'
+ * 'nonce-...'` 正是因此把属性样式全拦掉）。
  *
  * 判据（全部指向被检查的那份文件，断言前剔注释）：
- *   ① 后端 middleware.rs：CSP 构造含 style-src 'unsafe-inline' + nonce、
- *      script-src 静态、HTML 注入函数存在；且 script-src **绝不** 出现
- *      unsafe-inline
+ *   ① 后端 middleware.rs：csp_header_value 含 style-src-elem 'nonce-{nonce}'、
+ *      style-src-attr 'unsafe-inline'、回退 style-src 'self' 'unsafe-inline'（无 nonce）；
+ *      script-src 静态且**绝不**出现 unsafe-inline / nonce；HTML 注入函数存在
  *   ② terminalTheme.ts：styleNonce 读 data-csp-nonce；xtermDocument 用
  *      Proxy + setAttribute('nonce')
  *   ③ TerminalView.vue / ContainerExecDialog.vue 各恰好一处
@@ -81,23 +80,44 @@ if (!theme.includes('export function xtermDocument')) errors.push('哨兵失效�
 if (!terminalView.includes('new Terminal(')) errors.push('哨兵失效：TerminalView.vue 找不到 new Terminal')
 if (!execDialog.includes('new Terminal(')) errors.push('哨兵失效：ContainerExecDialog.vue 找不到 new Terminal')
 
-// ① 后端：CSP 构造 + HTML 注入
-if (!/style-src 'self' 'unsafe-inline' 'nonce-\{nonce\}'/.test(mw)) {
-  errors.push('middleware.rs 的 csp_header_value 未包含 style-src \'unsafe-inline\' + nonce 模板')
+// ── 指令源列表提取：`name 'a' 'b';` → "'a' 'b'" ──
+// 用 [;\s]+ 作为前导分隔，避免 style-src-elem / style-src-attr 被误当成 style-src。
+function directiveSources(name) {
+  const re = new RegExp(`(?:^|[;\\s]+)${name}((?:\\s+'[^']*')*)(?=\\s*;)`, 'g')
+  const out = []
+  let m
+  while ((m = re.exec(mw))) out.push(m[1].trim())
+  return out
+}
+
+// ① 后端：CSP 拆分（style-src-elem 只认 nonce / style-src-attr 放行属性样式 / 回退 style-src 不带 nonce）
+const elemSources = directiveSources('style-src-elem')
+if (!elemSources.includes("'self' 'nonce-{nonce}'")) {
+  errors.push("middleware.rs 的 csp_header_value 缺 style-src-elem 'self' 'nonce-{nonce}'")
+}
+if (elemSources.some((s) => /unsafe-inline/.test(s))) {
+  errors.push('style-src-elem 绝不允许 unsafe-inline（只能认 nonce）')
+}
+const attrSources = directiveSources('style-src-attr')
+if (!attrSources.includes("'unsafe-inline'")) {
+  errors.push("middleware.rs 缺 style-src-attr 'unsafe-inline'（属性式内联样式放行）")
+}
+if (attrSources.some((s) => /nonce-/.test(s))) {
+  errors.push('style-src-attr 不允许 nonce（nonce 对 style 属性无效）')
+}
+const legacySources = directiveSources('style-src')
+if (!legacySources.includes("'self' 'unsafe-inline'")) {
+  errors.push("middleware.rs 的回退 style-src 必须是 'self' 'unsafe-inline'")
+}
+if (legacySources.some((s) => /nonce-/.test(s))) {
+  errors.push('回退 style-src 绝不能带 nonce：同指令内 nonce 会让浏览器忽略 unsafe-inline')
+}
+const scriptSources = directiveSources('script-src')
+if (scriptSources.length === 0 || scriptSources.some((s) => s !== "'self'")) {
+  errors.push("script-src 必须保持静态 'self'（无 nonce、无 unsafe-inline）")
 }
 if (!/fn inject_nonce_into_html/.test(mw) || !/data-csp-nonce=/.test(mw)) {
   errors.push('middleware.rs 缺 inject_nonce_into_html / data-csp-nonce 注入')
-}
-if (!/script-src 'self'; style-src/.test(mw)) {
-  errors.push('script-src 必须保持静态 self（nonce 只进 style-src）')
-}
-// style-src 允许出现 unsafe-inline（属性式内联样式通道，CSS 注入面远小于脚本注入）；
-// 但 **绝不** 允许进 script-src——脚本侧 100% 干净是 CSP 真正的 XSS 防线。
-{
-  const m = mw.match(/script-src\s+'self'(?:\s*';\s*)?(?:[^;]*?);/)
-  if (m && /unsafe-inline/.test(m[0])) {
-    errors.push('script-src 绝不允许 unsafe-inline（只能进 style-src）')
-  }
 }
 
 // ② 前端工具：读 nonce + Proxy 挂到 style 元素
@@ -129,7 +149,7 @@ if (errors.length) {
   process.exit(1)
 }
 console.log('== 终端 CSP nonce 接线守卫 ==')
-console.log('  ✓ [1] 后端 CSP 带 style-src \'unsafe-inline\' + nonce、HTML 注入、script-src 静态（无 unsafe-inline）')
+console.log("  ✓ [1] 后端 CSP 拆分为 style-src-elem(nonce) / style-src-attr(unsafe-inline) / 回退 style-src（无 nonce），script-src 严格 self")
 console.log('  ✓ [2] 前端读 data-csp-nonce，Proxy 给 style 元素挂 nonce')
 console.log('  ✓ [3] 两个终端组件各恰好一处 documentOverride 接线')
 console.log('PASS：终端 CSP nonce 链路完整')

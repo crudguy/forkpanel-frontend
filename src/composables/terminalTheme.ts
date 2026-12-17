@@ -27,10 +27,11 @@ export function termTheme() {
 /**
  * 本次 HTML 响应的一次性 style nonce（后端 security_headers 注入到 `<html data-csp-nonce>`）。
  *
- * 为什么需要：终端 CSP 是 `style-src 'self'`（无 unsafe-inline），而 xterm 5.x 的 DOM
- * renderer 靠 `document.createElement('style')` 动态注入光标 / ANSI 颜色 / 字体样式，
- * 无 nonce 会被浏览器整块拒绝（实测 style 元素 `sheet === null`），表现为终端
- * 「没光标、没颜色」。后端逐响应下发 nonce，这里读出来给 xterm 的 style 元素挂上。
+ * 为什么需要：后端 CSP 把样式拆成两条指令——`style-src-elem 'self' 'nonce-...'` 管
+ * `<style>` / `<link rel=stylesheet>`，`style-src-attr 'unsafe-inline'` 管属性式内联样式。
+ * xterm 5.x 的 DOM renderer 靠 `document.createElement('style')` 动态注入光标 / ANSI 颜色 /
+ * 字体样式，无 nonce 会被 `style-src-elem` 整块拒绝（实测 style 元素 `sheet === null`），
+ * 表现为终端「没光标、没颜色」。后端逐响应下发 nonce，这里读出来给 xterm 的 style 元素挂上。
  * 读不到（dev vite 直连 / 老页面）时返回空串——此时不挂 nonce，行为与修复前一致，
  * 不会把无效 nonce 写进元素反而触发 CSP 报错。
  */
@@ -74,30 +75,6 @@ export function xtermDocument(): Document {
       return cache.get(prop)
     },
   })
-}
-
-/**
- * 给动态创建的 <style> / <script> 之外的元素挂 nonce（setAttribute 版）。
- *
- * 与 `xtermDocument()` 的区分：
- * - `xtermDocument()` 只拦截 `document.createElement('style')`（xterm 专用）；
- * - 本函数是通用工具，任何动态生成的元素（含 textarea、div、span）都可用。
- *
- * 用途：严格 CSP 下，JS 动态改 `el.style.X = Y`（属性式内联）会被
- * `style-src 'self'` 拒绝（nonce 只对 <style> / <link rel=style> 有效，
- * 管不到 CSSOM 与属性式 style）。想保留 JS 动态改样式，必须改用
- * `setAttribute('style', ...)` 并把本次 nonce 挂上——浏览器才会按
- * style-src 的 nonce 放行。
- *
- * 读不到 nonce（dev vite 直连 / 老页面）时返回原 element 不做事，行为与
- * 修复前一致（dev 下 CSP 不拦，发行下必然有 nonce）。
- *
- * @returns 同一个 element（便于链式调用）
- */
-export function withNonce(el: HTMLElement): HTMLElement {
-  const n = styleNonce()
-  if (n) el.setAttribute('nonce', n)
-  return el
 }
 
 /** 同源 WebSocket 地址：dev 经 Vite 的 `/api` 代理，prod 同主机直连。 */

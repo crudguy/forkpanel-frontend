@@ -5,10 +5,10 @@ import { styleNonce, xtermDocument } from './terminalTheme'
 /**
  * 终端 CSP nonce 守卫。
  *
- * 回归背景：CSP `style-src 'self'` 会拦截 xterm DOM renderer 动态注入的 <style>，
- * 导致终端「没光标、没 ANSI 颜色」。后端逐响应下发 nonce 到 <html data-csp-nonce>，
- * 前端必须读它并给 xterm 创建的 style 元素挂上。下面三组断言钉住这条链路：
- * 读得到、挂得对、无 nonce 时零副作用。
+ * 回归背景：CSP `style-src-elem 'self' 'nonce-...'` 会拦截没有 nonce 的 xterm DOM
+ * renderer 动态注入的 <style>，导致终端「没光标、没 ANSI 颜色」。后端逐响应下发
+ * nonce 到 <html data-csp-nonce>，前端必须读它并给 xterm 创建的 style 元素挂上。
+ * 下面四组断言钉住这条链路：读得到、挂得对、无 nonce 时零副作用、Proxy 调用不炸。
  */
 
 function clearNonce() {
