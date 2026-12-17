@@ -33,8 +33,10 @@ const TABS = [
   { file: 'StatsTab.vue', helper: 'useRowLoad', loadTakesSilent: true },
   { file: 'NetworksTab.vue', helper: 'useRowLoad', loadTakesSilent: true },
   { file: 'VolumesTab.vue', helper: 'useRowLoad', loadTakesSilent: true },
-  // 一次拉两份数据（项目清单 + 容器列表），列表策略用不上，直接吃状态机
-  { file: 'ComposeTab.vue', helper: 'useAsync', loadTakesSilent: false },
+  // 一次拉两份数据（项目清单 + 容器列表），列表策略用不上，直接吃状态机。
+  // skipLoading：本 Tab 加载极快、刻意不渲染骨架（见其文件头 b045750），
+  // 取了 loading 也用不上、反而要重新引入已删的骨架闪烁；error 仍必查。
+  { file: 'ComposeTab.vue', helper: 'useAsync', loadTakesSilent: false, skipLoading: true },
 ]
 
 console.log('== 容器 Tab 加载动作统一守卫 ==')
@@ -61,7 +63,9 @@ for (const t of TABS) {
     bad.push(`${t.file}：找不到 const { … } = ${t.helper}(…) 的解构`)
   } else {
     const names = destructure[1].split(',').map((x) => x.split(':').pop().trim())
-    for (const need of ['loading', 'error']) {
+    // error 始终必查；loading 只对未标 skipLoading 的 Tab 强制（显式白名单例外）
+    const required = t.skipLoading ? ['error'] : ['loading', 'error']
+    for (const need of required) {
       if (!names.includes(need)) bad.push(`${t.file}：解构里缺 ${need}`)
     }
   }

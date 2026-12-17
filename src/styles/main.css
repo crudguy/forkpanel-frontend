@@ -93,6 +93,9 @@
 
   --gradient: linear-gradient(135deg, #ff8a4c, #ff5a36);
   --gradient-soft: linear-gradient(135deg, rgba(255, 138, 76, 0.20), rgba(255, 90, 54, 0.12));
+  /* 轻量浮起阴影：吸顶 Tab 条等只需"标明层级"、不追求卡片那种悬浮感的场景。
+     此前 TabBar 写死 rgba(0,0,0,.18) 违反色值 token 硬规则，收编到此处两套主题同值。 */
+  --shadow-sm: 0 4px 16px rgba(0, 0, 0, 0.18);
   --shadow: 0 10px 30px -14px rgba(0, 0, 0, 0.55);
   --shadow-lg: 0 24px 60px -24px rgba(0, 0, 0, 0.7);
   --glow: 0 0 0 1px rgba(255, 106, 61, 0.35), 0 10px 30px -10px rgba(255, 106, 61, 0.35);
@@ -246,6 +249,8 @@
   --chart-hot: #ea7317;
   --chart-danger: #dc2626;
 
+  /* 与暗色同值：吸顶条阴影不随主题换色，保持层级观感一致。 */
+  --shadow-sm: 0 4px 16px rgba(0, 0, 0, 0.18);
   --shadow: 0 10px 30px -16px rgba(30, 40, 70, 0.18);
   --shadow-lg: 0 24px 60px -26px rgba(30, 40, 70, 0.28);
   --glow: 0 0 0 1px rgba(255, 90, 54, 0.30), 0 10px 28px -10px rgba(255, 90, 54, 0.22);

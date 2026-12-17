@@ -76,7 +76,7 @@ function onTablistKeydown(e: KeyboardEvent) {
 .tabs.tabs-sticky {
   position: sticky; top: var(--topbar-h); z-index: 20;
   background: var(--c-surface);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, .18);
+  box-shadow: var(--shadow-sm);
 }
 /* RouterLink 与 button 两种元素都要同样的视觉：button 必须显式重置默认边框/背景/字体 */
 .tab { display: inline-flex; align-items: center; gap: 6px; padding: 7px 16px;
