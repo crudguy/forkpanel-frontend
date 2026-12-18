@@ -42,18 +42,16 @@ const quick = computed(() => pickQuickTasks(auth.whyDisabled, (to) => whyDisable
 
 <template>
   <PageLayout>
-    <!-- 页首说明段落收进气泡：本页没有页内标题（标题由顶栏渲染），故挂一个最小锚点（ⓘ）。 -->
-    <div class="help-tip">
-      <HintTip wide label="帮助中心说明">
-        <p>这里汇总常用操作、模块说明、panel 终端命令与常见问题，可随时从侧边栏「帮助」回到本页。</p>
-      </HintTip>
-    </div>
-
     <!-- 常用操作：新手最常问的「这件事到底在哪做」，直达对应页面 -->
     <section class="card">
       <div class="sec-head"><Icon name="bolt" :size="16" /> 常用操作
         <HintTip wide label="常用操作说明">
           <p>只列出当前账号可以进入的入口，点开即可操作。</p>
+        </HintTip>
+        <span class="spacer" />
+        <!-- 页级说明锚点并进卡片标题行右侧，不再单独占一行。 -->
+        <HintTip wide label="帮助中心说明">
+          <p>这里汇总常用操作、模块说明、panel 终端命令与常见问题，可随时从侧边栏「帮助」回到本页。</p>
         </HintTip>
       </div>
       <div class="quick-grid">
@@ -142,9 +140,6 @@ const quick = computed(() => pickQuickTasks(auth.whyDisabled, (to) => whyDisable
 </template>
 
 <style scoped>
-/* 页首说明已收进气泡：这里只留最小锚点（ⓘ），右对齐贴住页首。 */
-.help-tip { display: flex; justify-content: flex-end; }
-
 /* 常用操作：整卡可点，右侧箭头提示「会跳走」 */
 .quick-grid {
   display: grid; gap: 10px;

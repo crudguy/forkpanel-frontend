@@ -39,6 +39,7 @@ onMounted(load)
   <div class="dirs-panel">
     <div class="sec-head"><Icon name="folder" :size="16" /> 目录与文件位置
       <span class="legend">装到了哪 · 数据 · 日志 · Web 服务器</span>
+      <slot name="head-extra" />
     </div>
     <p v-if="dirError" class="err" role="alert">{{ dirError }}</p>
     <p v-else-if="!dirs" class="dirs-loading">正在读取目录信息…</p>
