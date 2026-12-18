@@ -212,6 +212,27 @@ async function runComposeAct(action: ComposeActionKey) {
   }
 }
 
+/** 启动面板编排（stack）：用 stack.dir（compose.yaml 所在目录）作 working_dir。
+ *
+ *  面板编排保存后还没 `docker compose up` 过，不会出现在 `docker compose ls` 里，
+ *  所以不能走 runComposeAct 的「从 config_files 推目录」路径——那样会因找不到项目
+ *  而无法启动（没跑过就没法从面板跑的死锁）。stack.dir 是后端 stack_dir 生成的
+ *  绝对路径、里面就是 compose.yaml，直接作为 --project-directory 传入即可；
+ *  后端 up 已豁免「项目须在 compose ls 存在」，见 containers.rs 的 compose_act。 */
+async function startStack(s: StackRow) {
+  if (composeBusy.value) return
+  beginComposeOp('up')
+  try {
+    await api.post(API.containers.composeAct(s.project), { action: 'up', working_dir: s.dir })
+    toast(`已启动编排：${s.project}`)
+    await load() // up 后项目才进入 compose ls，刷新让下钻/项目表立即出现
+  } catch (e) {
+    error.value = errorText(e)
+  } finally {
+    endComposeOp('up')
+  }
+}
+
 /** 从项目的 config_files（compose 配置文件绝对路径）推断工作目录。
  *
  *  取第一个文件的**所在目录**：compose 默认就在该目录下找 compose.yaml。
@@ -342,7 +363,10 @@ const {
               </td>
               <td class="mono dim">{{ s.services.length }}</td>
               <td class="mono dim ellipsis" :title="s.dir">{{ s.dir }}</td>
-              <td>
+              <td class="stack-acts">
+                <button class="btn-primary btn-sm" type="button"
+                  :disabled="!canManage || composeActDisabled('up')" :title="s.externally_modified ? 'compose.yaml 被外部改过，将按磁盘现有内容启动' : ''"
+                  @click="startStack(s)">启动</button>
                 <button class="btn-ghost btn-sm" type="button" :disabled="!canManage"
                   @click="openStackEditor(s)">编辑</button>
               </td>
@@ -478,7 +502,10 @@ col.w-cpstatus { width: 120px; }
 col.w-cpconf { width: 320px; }
 col.w-sname { width: 220px; }
 col.w-snum { width: 72px; }
-col.w-sact { width: 88px; }
+col.w-sact { width: 168px; }
+/* 编排操作列两个按钮（启动/编辑）并排，禁用态也保持宽度不塌缩 */
+td.stack-acts { white-space: nowrap; }
+td.stack-acts button + button { margin-left: 6px; }
 col.w-dname { width: 240px; }
 col.w-dservice { width: 120px; }
 col.w-dstate { width: 96px; }
