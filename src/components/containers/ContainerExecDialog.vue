@@ -122,7 +122,8 @@ async function boot() {
 
   let ws: WebSocket
   try {
-    ws = new WebSocket(wsUrlFor(API.containers.exec(encodeURIComponent(props.containerId))))
+    // id 编码统一收口在 API.containers.exec 内（与 limits/remark 同口径），此处勿重复编码
+    ws = new WebSocket(wsUrlFor(API.containers.exec(props.containerId)))
   } catch {
     errMsg.value = '无法建立终端连接'
     phase.value = 'closed'

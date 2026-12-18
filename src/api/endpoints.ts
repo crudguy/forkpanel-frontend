@@ -278,14 +278,16 @@ export const API = {
     // 把面板运行用户加入 docker 组（修复 daemon_unreachable 的高危操作）
     joinDockerGroup: () => '/api/v1/containers/join-docker-group',
     // 生命周期动作；id 为容器 ID 或名称（后端白名单校验）
-    start: (id: string) => `/api/v1/containers/${id}/start`,
-    stop: (id: string) => `/api/v1/containers/${id}/stop`,
-    restart: (id: string) => `/api/v1/containers/${id}/restart`,
+    // 所有 id 一律 enc()：容器名/ID 统一编码，口径与 limits/remark 一致，
+    // 避免 exec 由调用方手动编码、start/stop 又完全不编码的分散责任。
+    start: (id: string) => `/api/v1/containers/${enc(id)}/start`,
+    stop: (id: string) => `/api/v1/containers/${enc(id)}/stop`,
+    restart: (id: string) => `/api/v1/containers/${enc(id)}/restart`,
     /** 进入容器（`docker exec -i -t`，WebSocket 升级 101）。帧协议同 `/api/v1/terminal`。
      *  权限口径只有 **system.manage**（docker socket 等价宿主 root），
      *  不是 container.manage —— 见 openapi 该端点的 description。 */
-    exec: (id: string) => `/api/v1/containers/${id}/exec`,
-    remove: (id: string, force = false) => `/api/v1/containers/${id}${force ? '?force=true' : ''}`,
+    exec: (id: string) => `/api/v1/containers/${enc(id)}/exec`,
+    remove: (id: string, force = false) => `/api/v1/containers/${enc(id)}${force ? '?force=true' : ''}`,
     /** 读取容器当前资源限制（`docker inspect` 的 HostConfig 子集），供编辑弹窗预填。
      *  GET 读，需 container.view；`null` 表示未设上限（不是 0）。 */
     limits: (id: string) => `/api/v1/containers/${enc(id)}/limits`,
@@ -298,7 +300,7 @@ export const API = {
     remark: (id: string) => `/api/v1/containers/${enc(id)}/remark`,
     /** 容器日志查看（`docker logs`，只读最近 N 行快照，不带 --follow）。GET 读，需 container.view；
      *  query: tail（默认 200，上限 2000）/ timestamps（带 RFC3339 前缀）。前端用 api.get 的 params 拼。 */
-    logs: (id: string) => `/api/v1/containers/${id}/logs`,
+    logs: (id: string) => `/api/v1/containers/${enc(id)}/logs`,
     /** 全部容器的资源用量快照（`docker stats --no-stream --all`，非流式）。GET 读，
      *  需 container.view；无参数（一次返回所有容器），故无注入面。 */
     stats: () => `/api/v1/containers/stats`,

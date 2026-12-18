@@ -16,6 +16,7 @@
  */
 import { ref, watch, computed } from 'vue'
 import { useModal } from '@/composables/useModal'
+import { memError } from '@/components/containers/limitsForm'
 import Icon from '@/components/Icon.vue'
 import HintTip from '@/components/HintTip.vue'
 
@@ -75,11 +76,15 @@ const cpuInvalid = computed(() => {
   return !Number.isFinite(n) || n <= 0
 })
 
-// 表单是否可提交：必填项齐全 + 确认词精确匹配 + CPU 配额合法。后端仍会再校验一次。
+// 内存上限：复用编辑弹窗同一口径（memError，与后端 mem_limit_is_safe 一致）。
+// 旧实现 canSubmit 不监听 memLimit，填 abc 也能提交、吃后端 400；两入口口径不一。
+const memInvalid = computed(() => !!memError(memLimit.value))
+
+// 表单是否可提交：必填项齐全 + 确认词精确匹配 + CPU/内存配额合法。后端仍会再校验一次。
 const canSubmit = ref(false)
 watch(
-  () => [name.value, image.value, confirmToken.value, cpuQuota.value],
-  () => { canSubmit.value = !!name.value.trim() && !!image.value.trim() && confirmToken.value === CONFIRM_WORD && !cpuInvalid.value },
+  () => [name.value, image.value, confirmToken.value, cpuQuota.value, memLimit.value],
+  () => { canSubmit.value = !!name.value.trim() && !!image.value.trim() && confirmToken.value === CONFIRM_WORD && !cpuInvalid.value && !memInvalid.value },
   { immediate: true },
 )
 
@@ -95,7 +100,7 @@ watch(() => props.open, (v) => {
 })
 
 function confirm() {
-  if (!canSubmit.value || cpuInvalid.value || props.busy) return
+  if (!canSubmit.value || cpuInvalid.value || memInvalid.value || props.busy) return
   const payload: CreateContainerPayload = {
     name: name.value.trim(),
     image: image.value.trim(),
@@ -202,7 +207,8 @@ const { close: modalClose } = useModal(() => props.open, box, cancel)
             </label>
             <label>
               <span>内存上限<HintTip text="支持 k / m / g 后缀（如 512m）。留空 = 不限制。" label="内存上限说明" /></span>
-              <input v-model="memLimit" type="text" placeholder="如 512m" autocomplete="off" />
+              <input v-model="memLimit" type="text" placeholder="如 512m" autocomplete="off" :class="{ invalid: memInvalid }" />
+              <p v-if="memInvalid" class="hint err-tip">{{ memError(memLimit) }}</p>
             </label>
           </div>
         </div>

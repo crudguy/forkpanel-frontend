@@ -44,6 +44,7 @@ const envText = ref('')
 const preview = ref<ImportPreview | null>(null)
 const parsing = ref(false)
 const parseErr = ref('')
+const projectName = ref('')
 
 const { close: modalClose } = useModal(() => props.open, box, cancel)
 
@@ -51,16 +52,18 @@ watch(
   () => props.open,
   (v) => {
     if (!v) return
+    // ⭐ 每次打开都无条件清空全部状态（含 preview）。旧实现仅在没有 preview 时清输入，
+    // 成功导入一次后 preview 常驻：再次打开仍显示上次 YAML/预览，直接确认会用旧 spec
+    // 覆盖新项目（数据串台）。对照 StackEditorDialog 每次打开重置 drafts。
+    preview.value = null
+    yamlText.value = ''
+    envText.value = ''
+    projectName.value = ''
     parseErr.value = ''
-    // 每次打开重置为空白，让用户重新粘贴（不在两次导入间串数据）
-    if (!preview.value) {
-      yamlText.value = ''
-      envText.value = ''
-    }
+    parsing.value = false
   },
 )
 
-const projectName = ref('')
 watch(preview, (p) => {
   if (p) projectName.value = p.spec.project ?? ''
 })

@@ -25,8 +25,10 @@
  * ⚠ 这三项之外（image / ports / env / volumes / cmd / privileged）`create` 后固化，
  * Docker 无命令可改，只能删容器重建；且**不能把限制改回"不限制"**
  * （`docker update` 传 0 会被静默忽略）。
- * **仍不提供**（非安全刻意排除）：`docker exec`、网络的创建/删除与容器接入/断开、
- * 卷的创建/删除、compose 项目级 `logs`（请用 `docker compose logs` CLI）。
+ * 已开放：**进入容器终端**（`docker exec -i -t`，容器行「终端」入口，见 ContainerExecDialog，
+ * 需 system.manage + 容器能力位）——docker socket 等价宿主 root，按更高权限口径放行。
+ * **仍不提供**（非安全刻意排除）：网络的创建/删除与容器接入/断开、卷的创建/删除、
+ * compose 项目级 `logs`（容器级日志已开放；项目级请用 `docker compose logs` CLI）。
  */
 import { ref, onMounted, onUnmounted, computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -215,7 +217,7 @@ async function joinGroup() {
   joinOpen.value = false
   fixBusy.value = true; fixError.value = ''
   try {
-    const r = await api.post<{ user: string }>(API.containers.joinDockerGroup(), {})
+    const r = await api.post<{ user: string }>(API.containers.joinDockerGroup(), { confirm_token: '加入 docker 组' })
     toast(`已将面板用户「${r.user}」加入 docker 组，请点击「重启面板」使新组生效。`)
   } catch (e) { fixError.value = errorText(e) }
   finally { fixBusy.value = false }
@@ -388,10 +390,8 @@ watch(() => route.query.tab, (v) => {
     </HelpDrawer>
 
 
-    <!-- Compose「停止并清理（down）」：危险度最高的 compose 动作。
-         确认词是**项目名本身**（不是固定的"删除"）——要求用户真的看清在停哪个项目。
-         ⚠ 后端永不传 -v：命名卷会保留，本弹窗文案必须如实说明，不能让用户
-         以为"清理"=删数据。 -->
+    <!-- 修复分支的三个高危确认弹窗：安装 Docker / 加入 docker 组 / 重启面板。
+         Compose 的 down 弹窗（确认词=项目名）在 ComposeTab.vue 内，不在此处。 -->
 
     <ConfirmDialog :open="installOpen" danger title="安装 Docker"
       :detail="'将在宿主机上通过包管理器安装 Docker 引擎。这是高危系统变更；安装完成后仍需把面板运行用户加入 docker 组并重启面板，才能在此管理容器。'"
