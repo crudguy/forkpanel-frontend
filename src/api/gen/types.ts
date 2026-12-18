@@ -2724,7 +2724,8 @@ export interface paths {
          * @description 目标用户取**面板进程的 effective uid**（不是登录用户）——docker socket 权限取决于
          *     面板进程身份，加错人对管理容器毫无帮助。
          *     高危：docker 组等同 root 级权限（可借 docker 提权到宿主 root）。
-         *     需 container.manage 权限 + 前端二次确认词；完成后需重启面板使新组生效。
+         *     需 container.manage 权限 + **后端强制**确认词「加入 docker 组」（前端确认不构成边界）；
+         *     完成后需重启面板使新组生效。
          */
         post: operations["post_containers_join_docker_group"];
         delete?: never;
@@ -11282,7 +11283,14 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description 必须为「加入 docker 组」 */
+                    confirm_token: string;
+                };
+            };
+        };
         responses: {
             /** @description ok，返回 user 与命令输出 */
             200: {
@@ -11291,7 +11299,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description 守护进程已可达，无需加组 */
+            /** @description 确认词不正确，或守护进程已可达无需加组 */
             400: {
                 headers: {
                     [name: string]: unknown;
