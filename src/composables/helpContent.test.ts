@@ -95,6 +95,7 @@ describe('终端命令参考完整且与事实对齐', () => {
       'panel init', 'panel doctor', 'panel backup', 'panel verify-backup',
       'panel restore-db', 'panel passwd', 'panel key', 'panel expose',
       'panel upgrade', 'panel uninstall', 'panel capabilities', 'panel config status',
+      'panel mfa disable', 'panel ops log', 'panel resource service list',
     ]
     expect(mustHave.filter((m) => !names.some((n) => n.startsWith(m)))).toEqual([])
   })
@@ -126,6 +127,14 @@ describe('终端命令参考完整且与事实对齐', () => {
     expect(find('panel key').caution).toContain('轮换')
     // expose 的「撤销暴露 ≠ 卸载」是最容易混淆的一处，必须写清
     expect(find('panel expose').caution).toContain('panel uninstall')
+    // --public / --acme 两条暴露路径与各自语义必须真的写进参考，不能只留在 CLI help 里
+    const exposeText = [find('panel expose').cmd, ...find('panel expose').params].join(' ')
+    expect(exposeText).toContain('--public')
+    expect(exposeText).toContain('--acme')
+    expect(exposeText).toContain('--self-signed')
+    // vacuum 只是回收 WAL，不得再写成「重建数据库」
+    expect(find('panel vacuum').purpose).toContain('WAL')
+    expect(find('panel vacuum').caution).toContain('不会缩小主库文件')
   })
 })
 
@@ -140,6 +149,9 @@ describe('常见问题覆盖常见疑惑', () => {
     for (const point of ['passwd', '仅支持 Linux', '备份', 'root', 'uninstall']) {
       expect(joined).toContain(point)
     }
+    // sudo 审计提示是常见误报，FAQ 必须给出「不是失败、无需处理」的口径
+    expect(joined).toContain('unable to send audit message')
+    expect(joined).toContain('CAP_AUDIT_WRITE')
   })
 })
 
