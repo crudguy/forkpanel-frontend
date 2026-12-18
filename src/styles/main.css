@@ -656,6 +656,11 @@ td.col-actions .btn-sm { padding: 4px 7px; }
 /* PageLayout 自身 scoped 的 min-height:100% 在 TabBar 容器里是相对整个容器页算的，
    会把可用高度多撑出一条页签条（进程页实测底边 922 > 900）。打包在定高链里时清零。 */
 .content:has(.list-fill) .page-root { min-height: 0; }
+/* 定高列表页里取消 TabBar 吸顶：这些页整页不滚（shell/content 均 overflow:hidden），
+   Tab 本就固定在顶，无需 sticky；而 sticky 的 top:58px 在此环境反而把整条 Tab 下推
+   58px（实测 tab.top 80→138），在顶栏与 Tab 之间留一条空白块、并让审计页 Tab 按钮
+   与下方筛选卡错位。只在 .list-fill 出现的页生效，滚动页（实时趋势/系统日志）不受影响。 */
+.shell:has(.list-fill) .tabs.tabs-sticky { position: static; }
 /* 根下的固定条带（错误条 / 工具行 / 筛选栏 / 提示 / 次要卡片）不参与高度分配 */
 .list-fill > * { flex: 0 0 auto; }
 /* 需要包一层再放主列表卡时（页签内容、按条件切换的列表区）用它吃满剩余高度 */

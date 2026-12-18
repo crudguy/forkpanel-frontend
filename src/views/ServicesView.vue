@@ -511,8 +511,11 @@ function goUnit(s: ServiceRef) { router.push({ name: 'service-detail', params: {
     <!-- 服务列表页签走整页定高（.list-fill）：卡内表格自滚、分页条贴底；
          软件页签是分组卡片流（无分页），保持整页滚动，故按页签切换根类。 -->
     <div :class="tab === 'services' ? 'list-fill' : ''">
-    <!-- 头部单行：Tab 用全站统一的分段控件（components/TabBar.vue）。 -->
-    <div class="tools-row">
+    <!-- 头部单行：Tab 用全站统一的分段控件（components/TabBar.vue）。
+         软件页签是分组卡片流、整页滚动，工具行（含 Tab）吸顶，滚到中部也能切页签；
+         服务页签走 .list-fill 定高、自身不滚，故不加吸顶——sticky 的 top 阈值在
+         定高页反会把 Tab 下推留空白（见 main.css 定高页的同类处置）。 -->
+    <div class="tools-row" :class="{ 'head-sticky': tab === 'software' }">
       <TabBar :tabs="TABS" />
       <span class="spacer" />
       <!-- 搜索放页级工具条：两个 Tab 共用同一入口，位置沿用全站「spacer 右侧动作簇」范式 -->
@@ -867,6 +870,15 @@ function goUnit(s: ServiceRef) { router.push({ name: 'service-detail', params: {
 
 /* 顶部 Tab 已改用全站统一的分段控件 components/TabBar.vue：
    原先本地的 .tabs 是"胶囊 + 橙色填充"，与其它页面的分段控件形状不一致。 */
+/* 软件页签工具行吸顶：与 FilesView .fp-head-row 同范式——负 margin-top 抵消
+   .content 的 padding-top，把顶边提到 var(--topbar-h) 与 sticky 阈值对齐，消除
+   「先上移 22px 再吸住」的偏移感；补等量 padding-top 让控件视觉位置不变。
+   等量 padding-bottom 替代 margin-bottom 让底色盖住原间距，钉住后不透内容。
+   三个偏移全走布局变量，窄屏 --content-pt 变 16px 时自动跟随。 */
+.head-sticky { position: sticky; top: var(--topbar-h); z-index: 20;
+  background: var(--c-bg);
+  margin-top: calc(-1 * var(--content-pt)); margin-bottom: 0;
+  padding: var(--content-pt) 0 14px; }
 
 /* 软件类别小标题：把同类包聚在一起，避免白名单式长列表难扫读 */
 .cat-head { display: flex; align-items: center; gap: 8px;

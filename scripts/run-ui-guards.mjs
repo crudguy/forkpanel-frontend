@@ -128,6 +128,10 @@ export const UI_GUARDS = [
   // 没有任何防线——重新加个按钮或把 10013 文案抄回来，tsc/build/单测全绿。
   // 钉住组件已删、端点/事件/错误码/会话字段/用户文案不得回潮。
   'check-no-elevation-ui.mjs',
+  // 2026-12-18 页签吸顶布局：软件页签整页滚动须吸顶；定高列表页须取消 sticky
+  // （top:58px 在定高页把 Tab 下推 58px 留空白块 + 审计页按钮错位）。两者构建/
+  // 类型/DOM 测试全绿，只有真机几何看得见，故钉源码契约（含 bad-sample 自检）。
+  'check-tab-sticky-layout.mjs',
 ]
 
 let failed = 0
