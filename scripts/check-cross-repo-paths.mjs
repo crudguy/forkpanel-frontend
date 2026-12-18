@@ -131,12 +131,29 @@ for (const f of files) {
 must(leaked.length === 0, `别处又写死了后端仓兄弟目录：${leaked.join(', ')}`)
 
 // ── ⑤ 前端仓 CI 必须真的检出后端仓并显式给出根目录 ─────────────────────
+// ⭐ 单向 pin 裁决（2026-12-18 方案 B）：后端→前端方向按后端仓的
+// frontend-pin.txt 钉死版本；前端 CI 直接读后端 main（跨仓守卫最坏是
+// 「版本落后」被 check-expose-acme 可诊断判红，不伪装成源码缺陷）。
 const ci = read('.github/workflows/ci.yml')
 must(/repository:\s*crudguy\/forkpanel-backend/.test(ci), '前端仓 CI 未检出后端仓（跨仓守卫会 describe.skip 恒绿）')
 must(/path:\s*forkpanel-backend\s*$/m.test(ci), '前端仓 CI 检出路径不是 workspace 子目录 forkpanel-backend')
 // 只认 env 块里的真实赋值：注释里提到同名变量不算数，否则删掉 env 行仍恒绿。
 must(/^\s+PANEL_BACKEND_ROOT:\s*\$\{\{\s*github\.workspace\s*\}\}\/forkpanel-backend\s*$/m.test(ci),
   '前端仓 CI 未给 make check 传 PANEL_BACKEND_ROOT（或指错了目录）')
+// ⭐ 单向 pin 纪律：前端仓不得重新引入 backend-pin.txt / ref: ${{ …outputs.sha }}
+// 双向 pin 在数学上追不上对方「绝对最新 HEAD」（更新 pin 本身产生新提交 ⇒ 死循环），
+// 单向钉死已消除环。一旦 pin 文件或 pin 步骤回潮，直接判红。
+must(!existsSync('ci/backend-pin.txt'),
+  'ci/backend-pin.txt 回潮：单向 pin 裁决已删除前端→后端 pin，不得重新引入（否则双向 pin 死循环）')
+const backendCheckout = ci.split(/(?=^\s*- name:)/m)
+  .find((b) => /repository:\s*crudguy\/forkpanel-backend/.test(b)) ?? ''
+must(/uses:\s*actions\/checkout/.test(backendCheckout), '前端仓 CI 找不到检出后端仓的 step')
+if (backendCheckout) {
+  const refLine = backendCheckout.match(/^\s+ref:\s*(\S+)/m)?.[1] ?? ''
+  must(refLine === 'main' || refLine === '',
+    `前端仓 CI 后端 checkout ref 必须为 main 或缺省，实得 ${JSON.stringify(refLine)}——不得写死其它 ref`
+      + '（单向 pin 裁决：前端 CI 直接读后端 main）')
+}
 
 // ── ⑥ 守卫存在 ≠ 守卫在跑 ──────────────────────────────────────────────
 const runner = read('scripts/run-ui-guards.mjs')
