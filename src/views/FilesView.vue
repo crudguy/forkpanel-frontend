@@ -44,6 +44,8 @@ import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import TrashPanel from '@/components/TrashPanel.vue'
 import LinedTextarea from '@/components/LinedTextarea.vue'
 import { toast } from '@/composables/useToast'
+import { useFileEditor } from '@/composables/useFileEditor'
+import { useFileAsk } from '@/composables/useFileAsk'
 import PageLayout from '@/components/PageLayout.vue'
 
 interface ListResp { path: string; entries: Entry[]; truncated: boolean }
@@ -229,54 +231,7 @@ function enter(e: Entry) {
   load(p)
 }
 
-// 打开是异步的：先点 A 再点 B，A 的慢响应不能把编辑器写成 A 的内容（保存会写错文件）
-let openSeq = 0
-function cancelOpen() { ++openSeq }
-async function open(e: Entry) {
-  if (e.sensitive) { error.value = '该文件受保护，不可通过面板读取'; return }
-  const seq = ++openSeq
-  try {
-    const r = await api.get<{ content: string | null; binary: boolean; size: number; has_more: boolean }>(
-      API.files.read(), {
-        params: { path: joinPath(path.value, e.name) },
-      })
-    if (seq !== openSeq) return
-    if (r.binary) { error.value = '二进制文件不支持在线编辑'; return }
-    // has_more 为真说明后端按 2MB 上限截断了：完整文件比这大，编辑框里只有前半截。
-    // 若允许写回，会用截断版覆盖原文件——这是唯一会造成不可逆数据丢失的口子，必须拦死。
-    editing.value = { dir: path.value, name: e.name, content: r.content ?? '', mtime: e.modified, hasMore: r.has_more }
-  } catch (err) { if (seq === openSeq) error.value = errorText(err) }
-}
-
-async function save() {
-  if (!editing.value) return
-  // 只读账号：编辑器已只读化、保存钮已隐藏，这里再兜一道，防止绕过按钮直接调用
-  if (!canWrite.value) { error.value = '当前账号无文件写入权限，保存已阻止'; return }
-  // 截断预览严禁写回：否则覆盖原文件即丢失后半截（不可逆）
-  if (editing.value.hasMore) {
-    error.value = '当前文件大于 2MB，编辑器只载入了前半部分；保存会截断原文件，已禁止。请下载后用本地编辑器修改。'
-    return
-  }
-  try {
-    // ⚠ 必须是 PUT：契约 `/files/write` 只注册了 PUT（后端 `route(..., put(files::write))`）。
-    // 此前写成 api.post，浏览器发 POST ⇒ 405 Method Not Allowed ⇒ 保存永远失败，
-    // 而文案只显示「请求失败，请稍后重试」。后端 e2e-files.sh 用 `put /files/write`
-    // 直接打接口，所以后端侧全绿、前端这条接线错了整整一版无人发现。
-    // 判据：`ci/check-api-method.py` 比对前端调用方法与 openapi 契约。
-    await api.put(API.files.write(), {
-      path: joinPath(editing.value.dir, editing.value.name),
-      content: editing.value.content,
-      // 乐观锁：带上读到的 mtime，被别人改过则拒绝覆盖
-      expect_mtime: editing.value.mtime,
-    })
-    // 成功反馈走 toast（与建目录/重命名/改权限/删除/恢复一致）。此前保存成功只是
-    // 让编辑器消失，没有任何确认 —— 在「保存会改磁盘上的真实文件」这个场景下，
-    // 用户无法区分「存上了」和「面板出错了但没报」。
-    toast(`已保存 ${editing.value.name}`)
-    editing.value = null
-    load()
-  } catch (e) { error.value = errorText(e) }
-}
+// 在线编辑器（读取/保存、竞态、2MB 截断保护、乐观锁）抽到 useFileEditor；视图只接线，见下方 editing 解构。
 
 async function doDelete() {
   if (!confirmDel.value) return
@@ -372,66 +327,14 @@ function download(e: Entry) {
   window.location.href = `${API.files.download()}?path=${encodeURIComponent(full(e.name))}`
 }
 
-// ── 通用输入弹窗（审计 F3/U5）：替代 window.prompt——原生弹窗脱离设计系统
-//    且无校验；此处统一收集输入，确认后关闭并回调。校验错误必须留在弹窗本层，
-//    写页面级 error 会被遮罩挡住，用户只看到点「确定」没反应。
-const ask = ref<FileAsk | null>(null)
-const askErr = ref('')
-watch(ask, () => { askErr.value = '' })
-function askOk() {
-  const a = ask.value; if (!a) return
-  askErr.value = ''
-  if (a.validate) {
-    const err = a.validate(a.value)
-    if (err) { askErr.value = err; return }
-  }
-  const cb = a.onOk
-  ask.value = null
-  cb(a.value.trim())
-}
-
-// Esc 关闭 + Tab 焦点陷阱 + 打开聚焦 + 关闭后焦点返还（此前本弹窗三者皆无）。
-// X / 点遮罩 / 取消按钮统一走 closeAsk。
-const askBox = ref<HTMLElement | null>(null)
-const { close: closeAsk } = useModal(() => !!ask.value, askBox, () => { ask.value = null })
-
-// ── 建目录 / 重命名 / 改权限（审计 F3：后端路由早已注册，此前前端零调用）──
-function askMkdir() {
-  ask.value = {
-    title: '新建文件夹', label: '文件夹名称', value: '', placeholder: 'new-folder',
-    okText: '创建',
-    onOk: (v) => {
-      api.post(API.files.mkdir(), { path: full(v) })
-        .then(() => { toast(`已创建 ${v}`); load() })
-        .catch((e) => { error.value = errorText(e) })
-    },
-  }
-}
-
-function askRename(e: Entry) {
-  ask.value = {
-    title: '重命名', label: '新名称', value: e.name, okText: '重命名',
-    validate: (v) => (!v.trim() ? '名称不能为空' : null),
-    onOk: (v) => {
-      api.post(API.files.rename(), { from: full(e.name), to: full(v) })
-        .then(() => { toast(`已重命名为 ${v}`); load() })
-        .catch((err) => { error.value = errorText(err) })
-    },
-  }
-}
-
-function askChmod(e: Entry) {
-  ask.value = {
-    title: '修改权限', label: '八进制权限（如 644 / 755）',
-    value: e.mode ?? '', placeholder: '644', okText: '应用',
-    validate: (v) => (isOctalMode(v) ? null : '必须是 3-4 位八进制数，如 644'),
-    onOk: (v) => {
-      api.post(API.files.chmod(), { path: full(e.name), mode: v })
-        .then(() => { toast(`已修改 ${e.name} 权限为 ${v}`); load() })
-        .catch((err) => { error.value = errorText(err) })
-    },
-  }
-}
+// ── 通用输入弹窗（审计 F3/U5）+ 建目录 / 重命名 / 改权限 ──
+// 校验错误留在弹窗本层（页面级 error 会被遮罩挡住）；ask 同时是批量操作的输入载体，
+// 所以下方 useFileBatch 必须接同一个 ask ref。
+const { ask, askErr, askBox, askOk, closeAsk, askMkdir, askRename, askChmod } = useFileAsk({
+  error,
+  reload: () => load(),
+  full,
+})
 
 // ── 批量 ──
 // 作用域只认当前页、翻页/换目录/改筛选清空选择、受保护项不可勾，见 useFileBatch。
@@ -448,7 +351,14 @@ const {
   resetSources: () => [page.value, size.value, path.value, filterQuery.value],
 })
 
-const editing = ref<{ dir: string; name: string; content: string; mtime: number; hasMore: boolean } | null>(null)
+// 在线编辑器：deps 用只读 getter 取当前路径/写权限，error 与 load 仍由视图持有。
+// canWrite 在下方定义——这里传的是闭包，调用时（用户真正打开/保存时）才求值。
+const { editing, cancelOpen, open, save } = useFileEditor({
+  error,
+  currentPath: () => path.value,
+  canWrite: () => canWrite.value,
+  reload: () => load(),
+})
 const confirmDel = ref<{ name: string; isDir: boolean } | null>(null)
 
 const fileInput = ref<HTMLInputElement | null>(null)

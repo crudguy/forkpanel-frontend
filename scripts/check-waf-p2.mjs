@@ -24,8 +24,9 @@ const check = (ok, msg) => {
 const dlg = strip(read('src/components/SiteFormDialog.vue'))
 const waf = strip(read('src/views/WafView.vue'))
 const pure = strip(read('src/composables/siteWaf.ts'))
-check(dlg.length > 1000 && waf.length > 1000 && pure.length > 1000,
-  '活性自检：三份被检查文件都取到内容（取不到即判红）')
+const tpl = strip(read('src/composables/useWafTemplates.ts'))
+check(dlg.length > 1000 && waf.length > 1000 && pure.length > 1000 && tpl.length > 1000,
+  '活性自检：四份被检查文件都取到内容（取不到即判红）')
 
 // ── P2-1：站点编辑弹窗 → WAF 页定位 ───────────────────────────────
 check(count(dlg, ':to="{ path: \'/waf\', query: { site: editing.name } }"') === 1,
@@ -49,21 +50,29 @@ check(count(pure, 'export function hasConflict(baseline: Site, latest: Site | un
 check(count(pure, 'if (!latest) return true') === 1, '站点已被删除算冲突')
 check(count(pure, '].sort()') === 2, '两份 IP 名单排序后比较（只换顺序不误报）')
 check(count(waf, 'hasConflict') === 2, 'WAF 页恰好：导入一次 + 比对一次')
-check(count(waf, 'assertFresh') === 4, '冲突检测定义一处 + 三条 apply 路径各一处')
+check(count(waf, 'assertFresh') === 4,
+  '视图层：冲突检测定义一处 + 两条 apply 路径各一处 + 模板接线一处')
+check(count(tpl, 'assertFresh') === 3,
+  '模板 composable：接口声明 + 解构注入 + 套用路径调用各一处')
 check(count(waf, "error.value = `无法校验站点现值：") === 1,
   '重拉失败落到页面错误条（不静默放行）')
 
 // 顺序判据：检测必须在 POST 之前，否则只是「写完再查」的假接线。
-const body = (name) => {
-  const re = new RegExp(`async function ${name}\\([^)]*\\) \\{[\\s\\S]*?\\n\\}`)
-  return re.exec(waf)?.[0] ?? ''
+// 判据跟随实现所在文件：模板套用已抽到 useWafTemplates.ts，视图里只剩接线，
+// 若还在 waf 里找 doApplyTpl 会「找不到 = 红」，而真正要防的是 composable 里把
+// 检测写到 POST 之后——所以按函数所在文件分别取片段。
+const bodyIn = (src, name) => {
+  const re = new RegExp(`async function ${name}\\([^)]*\\) \\{[\\s\\S]*?\\n[ \\t]*\\}`)
+  return re.exec(src)?.[0] ?? ''
 }
-for (const [fn, label] of [
-  ['applyWaf', '逐站应用'], ['applyAll', '应用全部'], ['doApplyTpl', '模板套用'],
+for (const [src, fn, label] of [
+  [waf, 'applyWaf', '逐站应用'],
+  [waf, 'applyAll', '应用全部'],
+  [tpl, 'doApplyTpl', '模板套用'],
 ]) {
-  const b = body(fn)
+  const b = bodyIn(src, fn)
   check(!!b && b.includes('assertFresh') && b.indexOf('assertFresh') < b.indexOf('api.post'),
-    `${label}：冲突检测在 POST 之前`)
+    `${label}：冲突检测在 POST 之前（判据跟随实现所在文件）`)
 }
 
 // ── P2-3：停用态守恒（后端 apply.rs 的 deploy = cur_row.enabled != 0） ──

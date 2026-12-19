@@ -45,17 +45,17 @@ import TabBar from '@/components/TabBar.vue'
 import HintTip from '@/components/HintTip.vue'
 import { toast } from '@/composables/useToast'
 import { useAsync } from '@/composables/useAsync'
-import { useModal } from '@/composables/useModal'
 import { PAGE_SIZE_ALL, useTableControls, type SortColumn } from '@/composables/useTableControls'
 import { ALL_PAGES_MAX_ROWS } from '@/composables/fetchAllPages'
 // WAF 段 / apply 体 / 草稿比对的纯逻辑在 .ts 里（SFC 内 vitest 收不到）
 import {
   normIp, showIps, toDraft, draftDirty, siteBase, draftWafSeg, templateWafSeg,
-  applyBody, applyTemplateBody, kindLabel, hasConflict, type Draft,
+  applyBody, kindLabel, hasConflict, type Draft,
 } from '@/composables/siteWaf'
 import { wafSummaryCards } from '@/composables/wafPresentation'
 import { useWafEvents } from '@/composables/useWafEvents'
 import { useWafAlert } from '@/composables/useWafAlert'
+import { useWafTemplates } from '@/composables/useWafTemplates'
 import { matchFields } from '@/composables/listSearch'
 
 
@@ -307,112 +307,15 @@ function applyHint(s: Site): string {
 }
 
 // ─────────────────────────── 策略模板（026） ───────────────────────────
-interface TplForm { name: string; profile: string; rate: number; burst: number; conn: number; ipAllow: string; ipDeny: string }
-
-const tplModalOpen = ref(false)
-const editingTplId = ref<number | null>(null)
-const tplForm = ref<TplForm>({ name: '', profile: 'basic', rate: 0, burst: 0, conn: 0, ipAllow: '', ipDeny: '' })
-const tplSaving = ref(false)
-const tplError = ref('')
-/** 模板名校验错误：显示在名称输入框下方；tplError 只留给服务端错误。 */
-const tplNameErr = ref('')
-
-// 模板弹窗统一行为：Esc + Tab 焦点陷阱 + 打开聚焦 + 关闭后焦点返还。
-// X / 遮罩 / 取消 / 保存成功都走同一个出口，离场动画与焦点返还才一致。
-const tplBox = ref<HTMLElement | null>(null)
-const { close: closeTpl } = useModal(() => tplModalOpen.value, tplBox, () => { tplModalOpen.value = false })
-
-function openCreateTpl() {
-  editingTplId.value = null
-  tplForm.value = { name: '', profile: 'basic', rate: 0, burst: 0, conn: 0, ipAllow: '', ipDeny: '' }
-  tplError.value = ''; tplNameErr.value = ''
-  tplModalOpen.value = true
-}
-function openEditTpl(t: WafTemplate) {
-  editingTplId.value = t.id
-  tplForm.value = {
-    name: t.name, profile: t.waf_profile, rate: t.rate_per_sec, burst: t.burst, conn: t.conn_max ?? 0,
-    ipAllow: showIps(t.ip_allow ?? []), ipDeny: showIps(t.ip_deny ?? []),
-  }
-  tplError.value = ''; tplNameErr.value = ''
-  tplModalOpen.value = true
-}
-
-/** 保存模板。PATCH 是**全量替换**语义，故每次都送全字段（缺省会被后端清成默认）。 */
-async function saveTpl() {
-  if (!tplForm.value.name.trim()) { tplNameErr.value = '模板名不能为空'; return }
-  tplNameErr.value = ''
-  const body = {
-    name: tplForm.value.name.trim(),
-    profile: tplForm.value.profile,
-    rate_per_sec: tplForm.value.rate || 0,
-    burst: tplForm.value.burst || 0,
-    conn_max: tplForm.value.conn || 0,
-    ip_allow: tplForm.value.ipAllow,
-    ip_deny: tplForm.value.ipDeny,
-  }
-  tplSaving.value = true; tplError.value = ''
-  try {
-    if (editingTplId.value == null) await api.post(API.waf.templates.create(), body)
-    else await api.patch(API.waf.templates.update(editingTplId.value), body)
-    closeTpl()
-    await load()
-    toast(editingTplId.value == null ? '已新建模板' : '已保存模板')
-  } catch (e) {
-    tplError.value = errorText(e)
-  } finally { tplSaving.value = false }
-}
-
-const delTpl = ref<WafTemplate | null>(null)
-async function doDelTpl() {
-  const t = delTpl.value
-  delTpl.value = null
-  if (!t) return
-  try {
-    await api.del(API.waf.templates.remove(t.id))
-    await load()
-    toast(`已删除模板 ${t.name}`)
-  } catch (e) { error.value = errorText(e) }
-}
-
-// 套用模板到站点
-const applyTpl = ref<WafTemplate | null>(null)
-const applyPicks = ref<Set<number>>(new Set())
-const applyBusy = ref(false)
-
-// 套用模板弹窗同样接入统一弹窗行为（X / 遮罩 / 取消 / 套用成功共用出口）。
-const applyBox = ref<HTMLElement | null>(null)
-const { close: closeApply } = useModal(() => !!applyTpl.value, applyBox, () => { applyTpl.value = null })
-/** 勾选中含已停用站点 → 配置只入库、不下发，如实提示 */
-const applyHasDisabled = computed(() =>
-  sites.value.some(s => applyPicks.value.has(s.id) && !s.enabled))
-
-function openApplyTpl(t: WafTemplate) {
-  applyTpl.value = t
-  applyPicks.value = new Set(sites.value.map(s => s.id))
-}
-function togglePick(id: number) {
-  const next = new Set(applyPicks.value)
-  if (next.has(id)) next.delete(id); else next.add(id)
-  applyPicks.value = next
-}
-async function doApplyTpl() {
-  const t = applyTpl.value; if (!t) return
-  // 只读账号：按钮已置灰，这里再兜一道，防止程序化调用绕过
-  if (!canApply.value) return
-  const targets = sites.value.filter(s => applyPicks.value.has(s.id))
-  if (!await assertFresh(targets)) return
-  applyBusy.value = true
-  let ok = 0; let failMsg = ''
-  try {
-    for (const s of targets) {
-      try { await api.post(API.sites.apply(), applyTemplateBody(s, t)); ok++ }
-      catch (e) { failMsg = `${s.name}：${errorText(e)}`; break }  // 一个失败即停
-    }
-    if (ok) { toast(`已将「${t.name}」套用到 ${ok} 个站点`); closeApply(); await load() }
-    if (failMsg) error.value = `套用失败于 ${failMsg}`
-  } finally { applyBusy.value = false }
-}
+// 模板 CRUD / 套用的表单、弹窗与提交动作都在 useWafTemplates；
+// 视图只保留模板与这一处接线：assertFresh / reload 由本页注入（与逐站应用共用）。
+const {
+  tplModalOpen, editingTplId, tplForm, tplSaving, tplError, tplNameErr, tplBox,
+  closeTpl, openCreateTpl, openEditTpl, saveTpl,
+  delTpl, doDelTpl,
+  applyTpl, applyPicks, applyBusy, applyBox, closeApply, applyHasDisabled,
+  openApplyTpl, togglePick, doApplyTpl,
+} = useWafTemplates({ sites, canApply, error, assertFresh, reload: load })
 
 // ─────────────────────────── 威胁日志 / 拦截事件（027） ───────────────────────────
 // ── 日志与告警：状态在 composable 里，本页只做接线 ──

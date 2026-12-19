@@ -11,7 +11,7 @@ import { api, errorText } from '@/api/client'
 import { API } from '@/api/endpoints'
 import { useAsync } from '@/composables/useAsync'
 import { useAuthStore } from '@/stores/auth'
-import { CAP, cronKindLabel, cronRunStateBadge, fmtDateTime, timeMode, type CronRun } from '@/api/types'
+import { CAP, cronKindLabel, cronRunStateBadge, fmtDateTime, timeMode } from '@/api/types'
 import EmptyState from '@/components/EmptyState.vue'
 import HintTip from '@/components/HintTip.vue'
 import Icon from '@/components/Icon.vue'
@@ -22,6 +22,9 @@ import SortTh from '@/components/SortTh.vue'
 import TablePager from '@/components/TablePager.vue'
 import { useModal } from '@/composables/useModal'
 import { useCronTemplates } from '@/composables/useCronTemplates'
+import { WEBHOOK_EVENTS, nameIssue, lastStatusBadge, toggleEvent, runStateText, runDuration, TIMEOUT_ERR, type WebhookEvent } from '@/composables/cronModel'
+import { useCronHistory } from '@/composables/useCronHistory'
+import { useCronActions } from '@/composables/useCronActions'
 import { toast } from '@/composables/useToast'
 import { useTableControls, type SortColumn } from '@/composables/useTableControls'
 import { matchFields } from '@/composables/listSearch'
@@ -73,8 +76,7 @@ const note = ref('')
  * 无 Webhook」，想改只能先建再点编辑；而编辑弹窗里超时/启用/Webhook 都是齐的。
  * 创建态与编辑态的字段不对等，是这条流程最反直觉的地方。
  */
-const WEBHOOK_EVENTS = ['start', 'success', 'failure'] as const
-type WebhookEvent = typeof WEBHOOK_EVENTS[number]
+/* Webhook 事件子集与 WebhookEvent 类型统一走 cronModel（模板仍绑 WEBHOOK_EVENTS）。 */
 /** 空串 = 不回调；勾选事件与后端同口径（start/success/failure）。 */
 function defaultForm() {
   return {
@@ -92,21 +94,24 @@ function defaultForm() {
 const form = ref(defaultForm())
 const del = ref<Job | null>(null)
 
-/**
- * 名称格式判据——与后端 `panel_core::rules::is_valid_path_segment` 同口径
- * （字母数字、下划线、连字符；会作为 crontab 里的标识）。
- *
- * 前端先拦一遍不是为了「替代后端」，而是因为只靠后端时用户要等一次 400 才知道
- * 规则是什么。按项目约定，新增拒绝类约束必须「后端判定 + 前端提交前拦 + 文案提示」
- * 三处同步，缺一处就会变成「只见 400 不知改哪」。
- */
-const NAME_RE = /^[A-Za-z0-9_-]+$/
-function nameIssue(name: string): string | null {
-  const v = name.trim()
-  if (!v) return '请填写名称'
-  if (!NAME_RE.test(v)) return '名称只允许字母、数字、下划线与连字符（会作为 crontab 标识）'
-  return null
-}
+// 手动执行 / Webhook 探测与触发：共用 error+note 反馈，各自的 busy 互不掩盖。
+// reload 传 load（能力位早退守卫钉在本页）；webhookUrl 只读表单值，不交出 form。
+const {
+  runBusy, lastTaskId, runNow,
+  webhookBusy, testWebhook,
+  trigBusy, triggerWebhook,
+} = useCronActions<Job>({
+  error, note,
+  webhookUrl: () => form.value.webhook_url.trim(),
+  reload: load,
+})
+
+// 执行历史弹窗：错误落在弹窗内（页面级 error 会被遮罩挡住）。
+const {
+  historyJob, historyRuns, historyErr, historyBusy, historyBox,
+  openHistory, refreshHistory, closeHistory, closeHistoryModal,
+} = useCronHistory<Job>()
+
 /** 表单内联错误：与页面级 error 分开，避免「填错一个字段」被当成整页失败。
     这里只留**归属不到具体输入框**的错误（无权限等）；必填/格式类校验一律走
     下面各字段的 field-* 文案，就近显示在对应输入框下方。 */
@@ -138,63 +143,6 @@ async function load() {
   )
 }
 
-// 手动触发一次：后端把它排进任务队列并立刻返回 task_id，
-// 不在请求里等脚本跑完（脚本可能跑几分钟，HTTP 请求等不起）。
-const runBusy = ref<string | null>(null)
-/** 刚提交执行得到的任务 id：提示条里要给它一个**真链接**（连同状态徽标一起显示）。 */
-const lastTaskId = ref<number | null>(null)
-async function runNow(j: Job) {
-  runBusy.value = j.id; error.value = ''; note.value = ''; lastTaskId.value = null
-  try {
-    const r = await api.post<{ task_id: number; created: boolean }>(API.cron.run(j.id), {})
-    // note 只留纯文本部分；跳转链接放模板里（纯文本串里的"任务中心"用户点不了）
-    note.value = `已提交执行「${j.id}」（任务 #${r.task_id}）`
-    lastTaskId.value = r.task_id
-    load()
-  } catch (e) { error.value = errorText(e) }
-  finally { runBusy.value = null }
-}
-// ── 执行历史：只列面板手动触发的记录（系统 crontab 自动执行不经过面板）──
-const historyJob = ref<Job | null>(null)
-const historyRuns = ref<CronRun[]>([])
-const historyErr = ref('')
-const historyBusy = ref(false)
-const historyBox = ref<HTMLElement | null>(null)
-
-async function openHistory(j: Job) {
-  historyJob.value = j
-  historyRuns.value = []
-  historyErr.value = ''
-  historyBusy.value = true
-  try {
-    historyRuns.value = await api.get<CronRun[]>(API.cron.runs(j.id))
-  } catch (e) {
-    // 弹窗叠在列表上：错误必须落在弹窗内，页面级 error 会被遮罩挡住
-    historyErr.value = errorText(e)
-  } finally { historyBusy.value = false }
-}
-function refreshHistory() { if (historyJob.value) void openHistory(historyJob.value) }
-function closeHistory() {
-  historyJob.value = null
-  historyRuns.value = []
-  historyErr.value = ''
-}
-const { close: closeHistoryModal } = useModal(() => !!historyJob.value, historyBox, closeHistory)
-
-/** state 是真相；exit_code 只是补充（被信号杀掉时为 null，不谎报成 0）。 */
-function runStateText(r: CronRun): string {
-  if (r.state === 'ok') return `成功 · exit ${r.exit_code ?? 0}`
-  if (r.state === 'failed') return r.exit_code == null ? '失败 · 无退出码' : `失败 · exit ${r.exit_code}`
-  return r.state
-}
-/** 未结束不伪造耗时。 */
-function runDuration(r: CronRun): string {
-  if (r.started_at == null || r.finished_at == null) return '—'
-  const sec = Math.max(0, r.finished_at - r.started_at)
-  if (sec < 60) return `${sec}s`
-  return sec % 60 === 0 ? `${Math.floor(sec / 60)}m` : `${Math.floor(sec / 60)}m ${sec % 60}s`
-}
-
 onMounted(() => { void load(); void loadTemplates() })
 
 // 预览时刻的限定词必须跟显示时区一致：后端只下发 Unix 秒（cron 表达式本身按
@@ -215,7 +163,7 @@ async function create() {
   if (!form.value.command.trim()) { createErrs.value = { command: '请填写命令' }; return }
   const to = Number(form.value.timeout_sec)
   if (!Number.isFinite(to) || to < 1 || to > 604800) {
-    createErrs.value = { timeout: '超时需为 1-604800 之间的整数（秒）' }
+    createErrs.value = { timeout: TIMEOUT_ERR }
     return
   }
   createBusy.value = true
@@ -244,27 +192,6 @@ async function doDelete() {
   try { await api.del(API.cron.job(del.value.id)); del.value = null; load() }
   // 失败也关框：否则确认框继续盖着、错误在遮罩后
   catch (e) { del.value = null; toast(`删除任务失败：${errorText(e)}`, 'err') }
-}
-
-/**
- * 「上次执行结果」徽标配色。
- *
- * 后端 `run_outcome` 只产出三种形态：`ok` / `exit N` / `killed：…`，只有 `ok` 算成功，
- * 其余（含 exit 0 以外的任何退出码、被信号杀掉）一律红色失败。
- * ⚠ 不能直接借用 `taskStateBadge`：它的入参是 queued/running/… 六态，
- * 传 `exit 1` 会落到默认的 badge-warn（黄色）——失败显示成「警告」，与任务中心的
- * 红色失败徽标不一致。
- */
-function lastStatusBadge(s: string): string {
-  return s === 'ok' ? 'badge-ok' : 'badge-danger'
-}
-
-/** 事件勾选：保证返回的是已知键，且顺序稳定（后端也会 sort/dedup）。 */
-function normalizeEvents(events: string[]): WebhookEvent[] {
-  return WEBHOOK_EVENTS.filter(e => events.includes(e))
-}
-function toggleEvent(events: WebhookEvent[], e: WebhookEvent): WebhookEvent[] {
-  return normalizeEvents(events.includes(e) ? events.filter(x => x !== e) : [...events, e])
 }
 
 function openEdit(j: Job) {
@@ -313,7 +240,7 @@ async function saveEdit() {
   // P2：超时清空后 v-model.number 得 '' → Number('')=0，会下发非法超时；显式拦截
   const to = Number(editForm.value.timeout_sec)
   if (!Number.isFinite(to) || to < 1 || to > 604800) {
-    editErrs.value = { timeout: '超时需为 1-604800 之间的整数（秒）' }
+    editErrs.value = { timeout: TIMEOUT_ERR }
     return
   }
   editBusy.value = true; editError.value = ''; editErrs.value = {}
@@ -333,31 +260,6 @@ async function saveEdit() {
   finally { editBusy.value = false }
 }
 
-
-// ── Webhook 测试 / 触发（cron.webhook/test + cron/jobs/{id}/webhook）──
-const webhookBusy = ref(false)
-async function testWebhook() {
-  const url = form.value.webhook_url.trim()
-  if (!url) return
-  webhookBusy.value = true; error.value = ''; note.value = ''
-  try {
-    await api.post(API.cron.webhookTest(), { url })
-    note.value = `Webhook「${url}」探测成功`
-    toast('Webhook 探测成功')
-  } catch (e) { error.value = errorText(e) }
-  finally { webhookBusy.value = false }
-}
-
-const trigBusy = ref<string | null>(null)
-async function triggerWebhook(j: Job) {
-  trigBusy.value = j.id; error.value = ''; note.value = ''
-  try {
-    await api.post(API.cron.webhookTrigger(j.id), {})
-    note.value = `已向任务「${j.id}」配置的 Webhook 发送测试事件`
-    toast('已触发 Webhook')
-  } catch (e) { error.value = errorText(e) }
-  finally { trigBusy.value = null }
-}
 
 // ───────────────────────── 任务模板 ─────────────────────────
 // 模板 = 新建任务的预置字段（只填充、不绑定；不填名称；拉取失败降级为手动创建）。
