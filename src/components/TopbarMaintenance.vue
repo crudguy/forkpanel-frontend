@@ -287,7 +287,7 @@ usePolling({ fn: () => { if (canSys.value) void checkUpgrade() }, ms: 12 * 60 * 
     <!-- 版本面板（Teleport to body；backdrop-filter 包含块问题） -->
     <Teleport to="body">
       <div v-if="verOpen" class="backdrop" @click="verOpen = false" />
-      <div v-if="verOpen" class="ver-panel" :style="verPos" role="dialog" aria-label="版本更新">
+      <div v-if="verOpen" class="ver-panel" :style="verPos" role="dialog" aria-modal="true" aria-label="版本更新">
         <div class="vp-head">
           <Icon name="monitor" :size="15" />
           <span>面板版本</span>

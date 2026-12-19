@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
-import { api, errorText } from '@/api/client'
+import { api, errorText, type QueryParams } from '@/api/client'
 import { API } from '@/api/endpoints'
 import { useAuthStore } from '@/stores/auth'
 import { CAP, AUDIT_RESULT_KEYS, auditResultLabel, fmtDateTime, tsToDtInput, dtInputToTs, dayStartTs, timeMode } from '@/api/types'
@@ -105,10 +105,10 @@ let loadSeq = 0
  * 组装筛选参数。**列表与导出共用**——两边各写一份必然漂移，用户会拿着
  * 导出的 CSV 与页面上的列表对不上，取证时这是最糟糕的一类不一致。
  */
-function filterParams(): Record<string, any> {
+function filterParams(): QueryParams {
   const since = dtInputToTs(f.value.since)
   const until = dtInputToTs(f.value.until)
-  const params: Record<string, any> = {}
+  const params: QueryParams = {}
   if (f.value.actor.trim()) params.actor = f.value.actor.trim()
   if (f.value.action.trim()) params.action = f.value.action.trim()
   if (f.value.result) params.result = f.value.result
@@ -152,7 +152,7 @@ async function load() {
       allTruncated.value = res.truncated
       page.value = 1
     } else {
-      const params: Record<string, any> = { page: page.value, page_size: pageSize.value, ...fp }
+      const params: QueryParams = { page: page.value, page_size: pageSize.value, ...fp }
       const r = await api.get<AuditPage>(API.audit(), { params })
       if (seq !== loadSeq) return   // 已有更新的筛选/翻页在途，丢弃本次结果
       rows.value = r?.items ?? []

@@ -47,7 +47,7 @@
 | `package.json` · `pnpm-lock.yaml` · `pnpm-workspace.yaml` | 依赖声明 / 锁文件 / pnpm 12.29.0 workspace 与依赖 overrides（安全修补用） |
 | `Makefile` | 门禁单一事实源：`check: test contract build ui size`；CI 复用同一目标 |
 | `src/` | 全部源码（下表） |
-| `scripts/` | 49 个 `.mjs` 检查器：45 个 UI 守卫（`run-ui-guards.mjs` 统一调度）、`size-report.mjs`、`check-no-comments.mjs`、`backend-root.mjs`（跨仓路径公共模块）；数量随守卫增加，以目录为准 |
+| `scripts/` | UI 守卫由 `run-ui-guards.mjs` 的 `UI_GUARDS` 清单统一调度（当前 50 个，含 `check-no-any-params`），另有 `size-report.mjs`、`gen-api-types.mjs`、`sync-embed.mjs`、`backend-root.mjs` 等非守卫脚本；**数量以 `UI_GUARDS` 清单为准**，不要写死 |
 | `ci/` | `check-contract.sh`（调用路径 ⊆ openapi）、`budgets.json`（体积预算硬线） |
 | `public/` | 原样拷进 `dist/` 的静态资源：`favicon.svg` 与 `help/` 下的帮助正文 JSON（正文不编进 JS，运行时按需拉取） |
 | `.github/workflows/` · `.gitignore` | CI workflow（check + audit 双 job）、忽略规则 |

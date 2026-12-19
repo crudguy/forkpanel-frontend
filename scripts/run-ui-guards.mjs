@@ -129,6 +129,9 @@ export const UI_GUARDS = [
   // （top:58px 在定高页把 Tab 下推 58px 留空白块 + 审计页按钮错位）。两者构建/
   // 类型/DOM 测试全绿，只有真机几何看得见，故钉源码契约（含 bad-sample 自检）。
   'check-tab-sticky-layout.mjs',
+  // 2026-12-19 复盘 F1：审计筛选参数曾是 Record<string, any>，字段名拼错 tsc 抓不到
+  // ⇒ 筛选静默失效。生产代码禁裸 any 参数字典，基线钉 0（含哨兵与扫描活性自检）。
+  'check-no-any-params.mjs',
 ]
 
 let failed = 0

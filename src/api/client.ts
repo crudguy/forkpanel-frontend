@@ -40,8 +40,8 @@ function readCookie(name: string): string | null {
 type Options = RequestInit & { skipAuthRedirect?: boolean; params?: QueryParams }
 
 /** 查询参数：只接受标量，避免把对象/数组悄悄序列化成意外格式 */
-type QueryValue = string | number | boolean | undefined | null
-type QueryParams = Record<string, QueryValue>
+export type QueryValue = string | number | boolean | undefined | null
+export type QueryParams = Record<string, QueryValue>
 
 function buildUrl(u: string, params?: QueryParams): string {
   if (!params) return u

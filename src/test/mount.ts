@@ -40,7 +40,7 @@ export interface Mounted {
   cleanup: () => void
 }
 
-/** 21 个能力位全部 supported=true；个别用例传 overrides 打掉某几位。 */
+/** 全部能力位（当前 22 个）supported=true；个别用例传 overrides 打掉某几位。 */
 export function capsAllOk(overrides: Record<string, Partial<Capability>> = {}): CapabilityMap {
   const caps: CapabilityMap = {}
   for (const k of Object.values(CAP)) caps[k] = { supported: true, backend: null, reason: null }

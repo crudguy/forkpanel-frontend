@@ -7,14 +7,16 @@
  *    :title 长解释（见 ProcessesView），但此前只在部分页面落实，集体遗漏。
  * ② 错误条 <p class="err"> 必须有 role="alert"——读屏用户不会被动播报动态出现的
  *    错误；全仓同类大多已带，少数页面漏了。
+ * ③ 模态对话框 role="dialog" 必须有 aria-modal="true"——声明为对话框却不声明模态，
+ *    读屏用户不知道焦点被限制在框内、背景不可操作（TopbarMaintenance 版本面板曾漏）。
  *
  * 判据剔 HTML 注释（注释里解释历史不算用户可见）。
  *
  * 恒绿防护：
  *   [1] 扫到的 .vue 数低于阈值 → 判扫描失效；
  *   [2] 哨兵文件必须被扫到；
- *   [3] 活性自检：脚本内造一个「缺 aria-label 的纯图标按钮」与「缺 role 的错误条」，
- *       判据必须能识别——防止正则写错导致恒绿。
+ *   [3] 活性自检：脚本内造「缺 aria-label 的纯图标按钮」「缺 role 的错误条」
+ *      「缺 aria-modal 的 dialog」三种违规，判据必须都能识别——防正则写错恒绿。
  * 真有豁免需求走 ALLOW 表并写明理由，不允许静默放过。
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs'
@@ -54,14 +56,23 @@ function scan(src) {
       bad.push({ kind: 'role=alert', line: s.slice(0, m.index).split('\n').length })
     }
   }
+  // 模态对话框：role="dialog" 的标签必须同时有 aria-modal="true"。
+  // 用 [\s\S] 覆盖跨行标签（如 ExpandableTextarea 的属性分行书写）。
+  for (const m of s.matchAll(/<[a-zA-Z][^>]*\brole="dialog"[^>]*>/g)) {
+    if (!/aria-modal="true"/.test(m[0])) {
+      bad.push({ kind: 'aria-modal', line: s.slice(0, m.index).split('\n').length })
+    }
+  }
   return bad
 }
 
-// 活性自检：判据必须能识别两种违规，否则正则失效会恒绿。
-const probe = scan('<button title="x"><Icon name="gear" /></button>\n<p class="err">x</p>')
-if (!probe.some((b) => b.kind === 'aria-label') || !probe.some((b) => b.kind === 'role=alert')) {
-  console.error('  ✗ 活性自检失败：判据无法识别人为造出的违规，正则可能已失效')
-  process.exit(1)
+// 活性自检：判据必须能识别三种违规，否则正则失效会恒绿。
+const probe = scan('<button title="x"><Icon name="gear" /></button>\n<p class="err">x</p>\n<div role="dialog" aria-label="x">x</div>')
+for (const kind of ['aria-label', 'role=alert', 'aria-modal']) {
+  if (!probe.some((b) => b.kind === kind)) {
+    console.error(`  ✗ 活性自检失败：判据无法识别 ${kind} 违规，正则可能已失效`)
+    process.exit(1)
+  }
 }
 
 const files = walk(SRC)
@@ -85,7 +96,7 @@ for (const f of files) {
 }
 
 if (fail) {
-  console.error('FAIL：可访问性基线未达标——纯图标按钮须有 aria-label，错误条须有 role="alert"')
+  console.error('FAIL：可访问性基线未达标——纯图标按钮须有 aria-label、错误条须有 role="alert"、对话框须有 aria-modal')
   process.exit(1)
 }
-console.log(`PASS：扫描 ${files.length} 个 .vue，aria-label 与 role=alert 基线均达标`)
+console.log(`PASS：扫描 ${files.length} 个 .vue，aria-label / role=alert / aria-modal 基线均达标`)
