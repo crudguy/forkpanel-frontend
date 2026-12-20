@@ -29,19 +29,18 @@ import type { ServiceRef } from '@/api/types'
  *
  * 做法：只在**本机真实服务列表**（svcs）里反查，查到才渲染入口与状态，查不到就不显示。
  *
- * ⚠⚠ **已知落差（2026-10-25 实测确认，尚未修复，等裁决）**：
- * 下面 `certbot: []` / `ufw: []` 两行，注释上说「没有常驻服务可管」，但**它们不产生
- * 任何效果**——因为候选序列恒为 `[包名本身, ...别名]`，登记 `[]` 与根本不登记，
- * `unitCandidates()` 的输出完全一致（都是 `['certbot']`）。要让「此包不关联服务」
- * 真正生效，得有独立的信号（比如一张"无服务"名单），而不是靠"别名表为空"。
- * 现状下两条路径都会给出 unit：
+ * ⚠ `certbot` / `ufw` **没有可管理的常驻服务**：certbot 是 timer 触发的 oneshot 单元，
+ * "启停"没有意义；ufw 的规则由「防火墙」页管理，不是靠服务启停。两者都不该渲染
+ * 服务状态/启停入口——给了就是点了没意义的假入口。
+ *
+ * 这件事曾想靠下面 `certbot: []` / `ufw: []` 的空别名表表达，但那是**假控制**：
+ * 候选序列恒为 `[包名本身, ...别名]`，登记 `[]` 与不登记的输出完全一样。
+ * 现在改由独立的 `NON_SERVICE_PKGS` 名单表达，并同时挡住两条路径（见其注释）。
+ * 2026-10-25 实测的两条来源仍在，只是不再流到 UI：
  *   · 主路径：后端 `service_unit()` 对 certbot 跑 `dpkg -L certbot`，Debian trixie
  *     该包确实带 `/usr/lib/systemd/system/certbot.service`（已查 packages.debian.org
  *     文件清单证实），规则 1「stem 与包名一致」直接命中 → `PackageInfo.unit` 非空。
  *   · 兜底路径：本机服务列表里有 `certbot.service` 时，`findServiceUnit` 也会命中。
- * 即：装了 certbot 的用户会看到它的服务状态/启停入口，而那是个由 timer 触发的
- * oneshot 单元，"启停"没有意义。用户可见，但**修它属于改产品行为**，
- * 故本次「抽逻辑」刻意保持等价，只在测试里钉住现状（见 serviceCards.test.ts）。
  *
  * ⚠ 与后端 `PackageCatalogEntry.units`（`crates/panel-api/src/routes/services/packages.rs`
  * 的 `units:` 字段）是**两条独立的数据流**，不要互相替代：
@@ -57,9 +56,25 @@ export const UNIT_HINTS: Record<string, readonly string[]> = {
   'mariadb-server': ['mariadb', 'mysql', 'mysqld'],
   redis: ['redis-server', 'redis'],
   apache2: ['apache2', 'httpd'],
-  certbot: [],   // 靠定时器触发续期，没有常驻服务可管
-  ufw: [],       // 规则由「防火墙」页管理
+  // certbot / ufw 不在这里：它们没有可管服务，见下面的 NON_SERVICE_PKGS。
+  // 曾写成 `certbot: []` 想表达这件事，但空别名表不改变 unitCandidates 的输出（假控制）。
 }
+
+/**
+ * 没有可管理常驻服务的包：**两条路径都不给 unit**，UI 据此不渲染服务入口。
+ *
+ * 必须是独立名单而非 `UNIT_HINTS` 的空别名：候选序列恒含包名本身，空别名挡不住
+ * `certbot.service` 被匹配到。要挡的是这两个来源：
+ *   · 主路径：`groupInstalled` 里后端随包下发的 `unit`（`service_unit()` 会从包文件
+ *     清单里找出 `certbot.service`，即使它只是 timer 用的 oneshot 单元）；
+ *   · 兜底路径：`findServiceUnit` 在本机服务列表里的反查。
+ * 少挡任一条，装了 certbot 的用户仍会看到那个点不动的"服务管理"入口。
+ *
+ * ⚠ 这是前端的知识表，**刻意优先于后端下发的 unit**——后端只报"包里带这个单元文件"，
+ * 不知道它是不是适合启停；产品判断放在这里。与 `pkgUnitLookup.ts` 的后端 `units`
+ * 是两条独立数据流（那条服务于服务详情页反查软件说明），改一边不必改另一边。
+ */
+export const NON_SERVICE_PKGS: ReadonlySet<string> = new Set(['certbot', 'ufw'])
 
 /** 候选单元名序列：包名本身优先，再试别名表。顺序即匹配优先级。 */
 export function unitCandidates(pkg: string): string[] {
@@ -84,6 +99,7 @@ export function findServiceUnit(
   pkg: string,
   svcs: readonly { name: string; state: string }[],
 ): ServiceRef | null {
+  if (NON_SERVICE_PKGS.has(pkg)) return null
   for (const cand of unitCandidates(pkg)) {
     const hit = svcs.find(s => s.name === `${cand}.service` || s.name === cand)
     if (hit) return { name: hit.name, state: hit.state }
@@ -143,8 +159,12 @@ export function groupInstalled<T extends InstalledPkg>(
       items: c.pkgs
         .map(n => pkgs.find(x => x.name === n))
         .filter((x): x is T => !!x)
-        // 后端下发的实测单元优先（它绕过了 list-units 的遗漏），查不到才兜底
-        .map(p => ({ ...p, unit: p.unit ?? fallbackUnit(p.name) })),
+        // 无服务名单内的包：连后端下发的 unit 也丢弃（主路径），避免 certbot.timer
+        // 这类 oneshot 单元被当成可启停的服务渲染入口。其余包后端 unit 优先，查不到才兜底。
+        .map(p => ({
+          ...p,
+          unit: NON_SERVICE_PKGS.has(p.name) ? null : (p.unit ?? fallbackUnit(p.name)),
+        })),
     }))
     .filter(c => c.items.length > 0)
 }

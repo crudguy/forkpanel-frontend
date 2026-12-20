@@ -60,23 +60,14 @@ describe('findServiceUnit：包名 → 本机服务单元', () => {
     expect(findServiceUnit('nginx', [])).toBeNull()
   })
 
-  it('⚠ 已知落差：别名表登记为空，并不阻止包名本身参与匹配（certbot / ufw）', () => {
-    // 注释写的是「certbot 靠定时器、ufw 不靠服务启停」，但候选序列恒含包名本身，
-    // 故 `UNIT_HINTS.certbot = []` 与不登记 certbot 的行为完全一致 —— 那两行目前
-    // 是「假控制」：看着在表达规则，实际没被任何代码读成规则（详见 serviceCards.ts 顶注释）。
-    //
-    // 这里钉住的是**当前实际行为**，不是期望行为：
-    //   · 一旦真去实现「此包不关联服务」，下面三条必须一起翻转 —— 它们就是验收点；
-    //   · 若只改了 UNIT_HINTS 或只改了匹配式，会立刻红，避免半改。
-    expect(unitCandidates('certbot')).toEqual(['certbot'])
-    expect(findServiceUnit('certbot', [svc('certbot.service')])).toEqual({
-      name: 'certbot.service',
-      state: 'active',
-    })
-    expect(findServiceUnit('ufw', [svc('ufw.service')])).toEqual({
-      name: 'ufw.service',
-      state: 'active',
-    })
+  it('★ 无服务名单挡住兜底路径：certbot/ufw 即使本机有同名单元也不给 unit', () => {
+    // certbot 是 timer 触发的 oneshot，启停无意义；ufw 的规则在「防火墙」页管。
+    // 旧实现用 `UNIT_HINTS.certbot = []` 表达这件事，但候选序列恒含包名本身，
+    // certbot.service 照样命中 —— 空别名是假控制，现在由 NON_SERVICE_PKGS 挡。
+    expect(findServiceUnit('certbot', [svc('certbot.service')])).toBeNull()
+    expect(findServiceUnit('ufw', [svc('ufw.service')])).toBeNull()
+    // 名单外不受影响（防止把名单判断写反、或误伤所有包）
+    expect(findServiceUnit('nginx', [svc('nginx.service')])).not.toBeNull()
   })
 
   it('不因名称相近而误命中（redis 不会命中 valkey-server）', () => {
@@ -108,6 +99,13 @@ describe('unitCandidates：候选名序列', () => {
     for (const list of Object.values(UNIT_HINTS)) {
       for (const c of list) expect(c.endsWith('.service')).toBe(false)
     }
+  })
+
+  it('★ 无服务名单不靠候选序列实现，且 certbot/ufw 不再登记空别名（防假控制回潮）', () => {
+    // 若有人删掉 NON_SERVICE_PKGS、又想用 `UNIT_HINTS.certbot = []` 顶上，这条立刻红。
+    expect(unitCandidates('certbot')).toEqual(['certbot'])
+    expect(UNIT_HINTS.certbot).toBeUndefined()
+    expect(UNIT_HINTS.ufw).toBeUndefined()
   })
 })
 
@@ -154,9 +152,25 @@ describe('groupInstalled：已装软件按类别分组', () => {
   })
 
   it('★ 兜底也找不到时 unit 为 null（UI 据此不渲染入口，而不是渲染个必失败的）', () => {
-    const cs = cats(['sec', '安全', ['certbot']])
-    const out = groupInstalled(cs, [pkg('certbot', null)], () => null)
+    const cs = cats(['web', 'Web 服务', ['nginx']])
+    const out = groupInstalled(cs, [pkg('nginx', null)], () => null)
     expect(out[0].items[0].unit).toBeNull()
+  })
+
+  it('★ 无服务名单连后端下发的 unit 也丢弃（主路径），两条路径都不留假入口', () => {
+    // 后端 service_unit() 会从包文件清单里找出 certbot.service，哪怕它是 oneshot；
+    // 只挡 findServiceUnit 兜底不够——主路径仍会把"服务管理"按钮送到 UI。
+    const cs = cats(['sec', '安全', ['certbot', 'ufw']])
+    const out = groupInstalled(
+      cs,
+      [
+        pkg('certbot', { name: 'certbot.service', state: 'inactive' }),
+        pkg('ufw', { name: 'ufw.service', state: 'active' }),
+      ],
+      // 兜底也故意给出 unit，验证两个来源都被挡住
+      n => ({ name: `${n}.service`, state: 'active' }),
+    )
+    expect(out[0].items.map(i => i.unit)).toEqual([null, null])
   })
 
   it('未在 CATEGORIES 里的已装包不出现（白名单外不渲染）', () => {
