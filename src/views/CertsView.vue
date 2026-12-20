@@ -11,6 +11,7 @@
  * - SSL 真正可用的判据在 `composables/sslGate.ts`（与站点表单同一份），本页不重写规则。
  */
 import { ref, onMounted, computed, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { api, errorText, isUnsupported } from '@/api/client'
 import { API } from '@/api/endpoints'
 import { useAuthStore } from '@/stores/auth'
@@ -198,6 +199,11 @@ function openApply() {
     dnsProvider: '',
   }
 }
+/** 命令面板动作直达：Ctrl+K →「申请证书」跳到本页并带 ?action=issue-cert。 */
+const route = useRoute()
+watch(() => route.query.action, (a) => {
+  if (a === 'issue-cert') openApply()
+}, { immediate: true })
 async function execSsl() {
   const m = sslModal.value
   if (!m || !m.siteId) return

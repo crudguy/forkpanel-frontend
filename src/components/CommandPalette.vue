@@ -103,7 +103,11 @@ function onDocKeydown(e: KeyboardEvent) {
 
 function go(it?: (typeof results.value)[number]) {
   if (!it || it.disabled) return
-  void router.push(it.path)
+  // 动作不在此处执行：跳到目标页并带 ?action=，由页面打开它已有的表单弹窗。
+  // 门控已由 results 的 whyDisabledForPath(auth, it.path) 按目标页判据算过，
+  // 键盘与点击共用这一条路径，不会一个绕过另一个。
+  if (it.action) void router.push({ path: it.path, query: { action: it.action } })
+  else void router.push(it.path)
   close()
 }
 
@@ -141,7 +145,7 @@ function onInputKeydown(e: KeyboardEvent) {
             v-model="query"
             class="cp-input"
             type="text"
-            placeholder="搜索页面…（Ctrl/⌘ + K 打开，Esc 关闭）"
+            placeholder="搜索页面或动作…（Ctrl/⌘ + K 打开，Esc 关闭）"
             @input="onInput"
             @keydown="onInputKeydown"
           />
@@ -149,17 +153,17 @@ function onInputKeydown(e: KeyboardEvent) {
         <div class="cp-list">
           <button
             v-for="(it, i) in results"
-            :key="it.path"
+            :key="it.key"
             type="button"
             class="cp-item"
             :class="{ 'is-active': i === active, 'is-disabled': !!it.disabled }"
             :disabled="!!it.disabled"
-            :title="it.disabled ?? `跳转到 ${it.path}`"
+            :title="it.disabled ?? (it.action ? `打开${it.title}（跳转到 ${it.path}）` : `跳转到 ${it.path}`)"
             @click="go(it)"
             @mouseenter="active = i"
           >
-            <span class="cp-title">{{ it.title }}</span>
-            <code class="cp-path">{{ it.path }}</code>
+            <span class="cp-title">{{ it.title }}<span v-if="it.action" class="cp-kind">动作</span></span>
+            <code class="cp-path">{{ it.action ? `${it.path}?action=${it.action}` : it.path }}</code>
             <span v-if="it.disabled" class="cp-why">{{ it.disabled }}</span>
           </button>
           <p v-if="!results.length" class="empty-inline cp-empty">没有匹配的页面</p>
@@ -200,6 +204,7 @@ function onInputKeydown(e: KeyboardEvent) {
 .cp-item.is-active { background: var(--c-primary-soft); }
 .cp-item.is-disabled { opacity: .45; cursor: not-allowed; }
 .cp-title { font-size: var(--fs-13); }
+.cp-kind { margin-left: 6px; font-size: var(--fs-12); color: var(--c-primary); }
 .cp-path { margin-left: auto; font-family: var(--mono); font-size: var(--fs-12); color: var(--c-text-dim); }
 .cp-why { font-size: var(--fs-12); color: var(--c-warn); }
 .cp-empty { padding: 18px; text-align: center; }

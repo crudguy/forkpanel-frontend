@@ -24,14 +24,29 @@ function openByShortcut() {
   window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }))
 }
 
-function pathOf(m: Mounted): string {
-  const gp = m.app.config.globalProperties as unknown as { $router: { currentRoute: { value: { path: string } } } }
-  return gp.$router.currentRoute.value.path
+type RouteState = { path: string; query: Record<string, unknown> }
+
+function current(m: Mounted): RouteState {
+  const gp = m.app.config.globalProperties as unknown as {
+    $router: { currentRoute: { value: RouteState } }
+  }
+  return gp.$router.currentRoute.value
 }
 
-function mountPalette(caps = capsAllOk(), perms?: string[]) {
-  return mountView({ component: CommandPalette, props: { routes: ROUTES }, caps, perms })
+function pathOf(m: Mounted): string {
+  return current(m).path
 }
+
+function mountPalette(
+  caps = capsAllOk(),
+  perms?: string[],
+  routes: RouteLike[] = ROUTES,
+) {
+  return mountView({ component: CommandPalette, props: { routes }, caps, perms })
+}
+
+/** /sites 的门控是 site.view，默认夹具没有它——动作测试必须补，否则测的是「正确拒绝」。 */
+const SITE_PERMS = ['site.view']
 
 describe('命令面板（真挂载）', () => {
   it('Ctrl+K 打开并聚焦输入框，Esc 关闭', async () => {
@@ -108,6 +123,76 @@ describe('命令面板（真挂载）', () => {
     baseline!.click()
     await m.flush()
     expect(pathOf(m), '置灰项仍然可跳转').toBe(before)
+    m.cleanup()
+  })
+
+  it('★ 动作直达：搜「建站」点击「新建站点」→ 跳到 /sites?action=new-site', async () => {
+    // 关键词命中（标题里没有"建站"二字），验证动作不是只列着好看。
+    const m = await mountPalette(capsAllOk(), SITE_PERMS)
+    openByShortcut()
+    await m.flush()
+
+    const input = document.querySelector<HTMLInputElement>('.cp-input')!
+    setInput(input, '建站')
+    await m.flush()
+    const items = [...document.querySelectorAll<HTMLElement>('.cp-item')]
+    expect(items.length).toBe(1)
+    expect(items[0].textContent).toContain('新建站点')
+    expect(items[0].querySelector('.cp-kind')?.textContent).toBe('动作')
+
+    items[0].click()
+    await m.flush()
+    expect(pathOf(m), '动作没有跳到目标页').toBe('/sites')
+    expect(current(m).query.action, '目标页没收到 action 参数，弹窗不会打开').toBe('new-site')
+    expect(document.querySelector('.cp-panel')).toBeNull()
+    m.cleanup()
+  })
+
+  it('★ 动作直达键盘路径同样带 action（点击/键盘不得分叉）', async () => {
+    const m = await mountPalette(capsAllOk(), SITE_PERMS)
+    openByShortcut()
+    await m.flush()
+
+    const input = document.querySelector<HTMLInputElement>('.cp-input')!
+    setInput(input, '建站')
+    await m.flush()
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    await m.flush()
+    expect(pathOf(m)).toBe('/sites')
+    expect(current(m).query.action).toBe('new-site')
+    m.cleanup()
+  })
+
+  it('★ 动作也受目标页门控：缺 site.view 时置灰，点击不跳', async () => {
+    // 复用 /sites 的 gate，不在命令面板里另写一套判据。
+    const m = await mountPalette() // 默认权限缺 site.view
+    openByShortcut()
+    await m.flush()
+
+    const input = document.querySelector<HTMLInputElement>('.cp-input')!
+    setInput(input, '建站')
+    await m.flush()
+    const item = document.querySelector<HTMLElement>('.cp-item')!
+    expect(item.classList.contains('is-disabled'), '缺 site.view 时动作应置灰').toBe(true)
+    const before = pathOf(m)
+    item.click()
+    await m.flush()
+    expect(pathOf(m), '置灰动作仍然可跳转').toBe(before)
+    expect(document.querySelector('.cp-panel')).not.toBeNull()
+    m.cleanup()
+  })
+
+  it('★ 目标页不在路由表里就不列动作（不制造跳不过去的假入口）', async () => {
+    const m = await mountPalette(capsAllOk(), SITE_PERMS, [
+      { name: 'dashboard', path: '/', meta: { title: '概览' } },
+    ])
+    openByShortcut()
+    await m.flush()
+
+    const input = document.querySelector<HTMLInputElement>('.cp-input')!
+    setInput(input, '建站')
+    await m.flush()
+    expect(document.querySelectorAll('.cp-item').length).toBe(0)
     m.cleanup()
   })
 })

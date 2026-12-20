@@ -23,6 +23,7 @@
  * （后端会以 400 拒绝空值，不会静默把站点改成静态）。
  */
 import { ref, onMounted, computed, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { toast } from '@/composables/useToast'
 import { api, errorText, isUnsupported } from '@/api/client'
 import { API } from '@/api/endpoints'
@@ -208,6 +209,11 @@ function openCreate() {
   editing.value = null
   modalOpen.value = true
 }
+/** 命令面板动作直达：Ctrl+K →「新建站点」跳到本页并带 ?action=new-site。 */
+const route = useRoute()
+watch(() => route.query.action, (a) => {
+  if (a === 'new-site') openCreate()
+}, { immediate: true })
 /**
  * 打开编辑弹窗。
  *

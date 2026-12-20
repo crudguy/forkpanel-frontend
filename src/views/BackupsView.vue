@@ -14,7 +14,8 @@
  * 状态语义：`last_result` 的 `partial` 表示**本地成功、远端上传失败**——
  * 本地那份是真的，所以不判为失败；但异地副本没成，必须让人一眼看见。
  */
-import { ref, onMounted, computed } from 'vue'
+import { ref, onMounted, computed, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { api, errorText } from '@/api/client'
 import { API } from '@/api/endpoints'
 import { useAsync } from '@/composables/useAsync'
@@ -105,6 +106,11 @@ async function submitCreate() {
   await create()
   if (!error.value) createOpen.value = false
 }
+/** 命令面板动作直达：Ctrl+K →「新建备份计划」跳到本页并带 ?action=new-plan。 */
+const route = useRoute()
+watch(() => route.query.action, (a) => {
+  if (a === 'new-plan') createOpen.value = true
+}, { immediate: true })
 
 // 灾备清单的折叠态 / 命令复制在 useDisasterReadiness；纯数据仍在 disasterReadiness。
 const { drExpanded, cmdOpen, toggleDr, toggleCmds, copyStep } = useDisasterReadiness()
