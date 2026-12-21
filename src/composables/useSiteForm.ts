@@ -326,6 +326,7 @@ export function confSpecNow(f: SiteForm): string {
     f.wafRate,
     f.wafBurst,
     f.wafConnMax,
+    f.wafObserve,
     f.routes.map(rowToRoute),
     // 019：片段也是渲染输出的一部分（插在 server 块尾）——不进指纹的话，手动站点
     // 只改片段后保存不会弹二选一、磁盘文件静默不动（后端 018 起指纹同款含它）。

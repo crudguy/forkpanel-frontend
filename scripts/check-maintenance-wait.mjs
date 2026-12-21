@@ -33,8 +33,10 @@ const ROOT = process.cwd()
 const TARGETS = [
   {
     file: 'src/components/TopbarMaintenance.vue',
-    // 升级 / 重装 → version-changed；重启面板 → any-response；重启系统 → after-down
-    kinds: ['version-changed', 'any-response', 'after-down'],
+    // 升级 / 重装 → version-changed；重启面板与重启系统 → 都是 after-down
+    // （2026-12-19 复盘 P2：重启面板原用 any-response，restart job 失败、旧进程仍应答
+    //  会被误判成已恢复并刷新页面；现与系统重启同口径「先见断连再算恢复」，故 after-down 两处）
+    kinds: ['version-changed', 'after-down', 'after-down'],
   },
   // 2026-12-11：设置页的「检查更新 / 执行升级 / 重启面板」已移除，统一到右上角，
   // 故这里只剩一个调用方。若将来再有人复制一份等待循环到别处，TOTAL 对不上会当场判红。
@@ -85,12 +87,14 @@ for (const t of TARGETS) {
     bad.push(`${t.file}：waitForRecovery 调用 ${calls} 处，登记 ${t.kinds.length} 处——数量不符（漏登记或漏接）`)
   }
 
-  // 每处判据形态恰好一次：少一个 = 语义被合并（如 after-down 被并进 any-response），
-  // 多一个 = 新加的调用没登记到本表。
-  for (const kind of t.kinds) {
+  // 每处判据形态的出现次数必须与登记表一致（同形态可登记多次，如重启面板与系统重启
+  // 共用 after-down）：少一次 = 语义被合并，多一次 = 新加的调用没登记到本表。
+  const expected = new Map()
+  for (const kind of t.kinds) expected.set(kind, (expected.get(kind) ?? 0) + 1)
+  for (const [kind, want] of expected) {
     const re = new RegExp(`kind:\\s*'${kind}'`, 'g')
     const n = code.match(re)?.length ?? 0
-    if (n !== 1) bad.push(`${t.file}：判据 '${kind}' 出现 ${n} 次，应为 1 次（语义被合并或漏登记）`)
+    if (n !== want) bad.push(`${t.file}：判据 '${kind}' 出现 ${n} 次，应为 ${want} 次（语义被合并或漏登记）`)
   }
 
   // 自写的刷新 / 等待一律不许：这就是"各写一份"重新长出来的形态。

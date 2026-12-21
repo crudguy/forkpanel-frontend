@@ -67,7 +67,7 @@ function settingsReport(): SettingsReport {
       installation: {
         app_version: '0.1.0', build: 'dev', platform: 'linux', bin_path: '/usr/local/bin/panel',
         config_dir: '/etc/forkpanel', data_dir: '/var/lib/forkpanel', log_dir: '/var/log/forkpanel',
-        service_manager: 'systemd', service_active: true, service_enabled: true,
+        service_manager: 'systemd',
         can_restart: true, can_upgrade: true, upgrade_blocked_reason: null,
       },
       hint: '部署级参数需编辑 config.toml 后重启生效',

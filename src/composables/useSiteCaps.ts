@@ -33,12 +33,17 @@ export function useSiteCaps() {
   const isCaddy = computed(() => webSupported.value && webBackend.value === 'caddy')
   /** 后端名（文案用；未接入时为通称） */
   const webName = computed(() => webBackend.value ?? 'Web 服务器')
-  /** caddy 唯一未实装项（WAF 限速）的 tooltip：说清「为什么灰」。
+  /** caddy 未实装项的字段级 tooltip：逐字段说清「为什么灰」。
    *  8 类高级能力里其余 7 类（tls_profile / Basic Auth / 伪静态 / front_controller /
    *  custom_conf / lb_policy+超时 / 站点日志）已在后端逐项实装并过真机 caddy validate，
    *  前端不再置灰；限速因标准 caddy 官方构建无 `rate_limit` 模块、输出会让整份配置
-   *  加载失败，故保持置灰（需第三方 caddy-ratelimit 自定义构建）。 */
-  const caddyNoop = '当前 Web 服务器为 Caddy：标准版不支持 WAF 限速（需自定义构建装 rate_limit 模块），已置灰'
+   *  加载失败，并发限制无等价指令，观察模式在 caddy 下语义相反（直接拦截），
+   *  故这三项保持置灰（需第三方 caddy-ratelimit 自定义构建）。 */
+  const caddyNoop = {
+    rate: '当前 Web 服务器为 Caddy：标准版不支持 WAF 限速（需自定义构建装 rate_limit 模块），已置灰',
+    connMax: '当前 Web 服务器为 Caddy：标准版不支持并发连接数限制，已置灰',
+    observe: '当前 Web 服务器为 Caddy：观察模式会导致命中请求被直接拦截（语义相反），已置灰',
+  }
 
   const sslSupported = computed(() => auth.supported(CAP.SSL_ACME))
   const selfSignedSupported = computed(() => auth.supported(CAP.SSL_SELFSIGNED))

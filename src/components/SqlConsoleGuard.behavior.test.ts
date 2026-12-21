@@ -114,12 +114,14 @@ const META = {
 const CONSOLE_PROPS = { conn: { id: 7, name: 'pg', engine: 'postgres' } }
 
 describe('SQL 控制台：默认语句、示例与说明都来自后端 sql-meta', () => {
+  // 控制台浮层已 Teleport 到 body（防祖先 backdrop-filter/transform 裁切），
+  // 渲染结果不在 mountView 的 host 里——统一从 document.body 查。
   it('textarea 初值是 meta.default_sql（不是写死的 sqlite_master）', async () => {
     m = await mountView({
       component: SqlConsole, props: CONSOLE_PROPS,
       routes: { [API.db.sqlMeta(7)]: META },
     })
-    const ta = m.host.querySelector<HTMLTextAreaElement>('.lined-ta')
+    const ta = document.body.querySelector<HTMLTextAreaElement>('.lined-ta')
     expect(ta, '找不到 SQL textarea').not.toBeNull()
     expect(ta!.value).toBe(META.default_sql)
     expect(ta!.value).not.toContain('sqlite_master')
@@ -134,7 +136,7 @@ describe('SQL 控制台：默认语句、示例与说明都来自后端 sql-meta
       props: { conn: { id: 7, name: 'sqlite-labeled', engine: 'sqlite' } },
       routes: { [API.db.sqlMeta(7)]: META },
     })
-    const ta = m.host.querySelector<HTMLTextAreaElement>('.lined-ta')
+    const ta = document.body.querySelector<HTMLTextAreaElement>('.lined-ta')
     expect(ta, '找不到 SQL textarea').not.toBeNull()
     expect(ta!.value).toBe(META.default_sql)
   })
@@ -148,7 +150,7 @@ describe('SQL 控制台：默认语句、示例与说明都来自后端 sql-meta
         },
       },
     })
-    const labels = [...m.host.querySelectorAll('.sp-samples button')]
+    const labels = [...document.body.querySelectorAll('.sp-samples button')]
       .map((b) => b.textContent?.trim())
     expect(labels).toEqual(['甲', '乙', '丙'])
   })
@@ -158,11 +160,11 @@ describe('SQL 控制台：默认语句、示例与说明都来自后端 sql-meta
       component: SqlConsole, props: CONSOLE_PROPS,
       routes: { [API.db.sqlMeta(7)]: META },
     })
-    const btns = [...m.host.querySelectorAll<HTMLButtonElement>('.sp-samples button')]
+    const btns = [...document.body.querySelectorAll<HTMLButtonElement>('.sp-samples button')]
     expect(btns.length).toBe(2)
     btns[1].click()
     await m.flush()
-    expect(m.host.querySelector<HTMLTextAreaElement>('.lined-ta')!.value).toBe('SELECT 2')
+    expect(document.body.querySelector<HTMLTextAreaElement>('.lined-ta')!.value).toBe('SELECT 2')
   })
 
   it('只读护栏说明原样显示 meta.note', async () => {
@@ -170,6 +172,6 @@ describe('SQL 控制台：默认语句、示例与说明都来自后端 sql-meta
       component: SqlConsole, props: CONSOLE_PROPS,
       routes: { [API.db.sqlMeta(7)]: META },
     })
-    expect(m.host.querySelector('.hint-note')?.textContent).toContain(META.note)
+    expect(document.body.querySelector('.hint-note')?.textContent).toContain(META.note)
   })
 })

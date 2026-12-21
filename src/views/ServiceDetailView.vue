@@ -192,7 +192,13 @@ async function svcAct(action: 'start' | 'stop' | 'restart') {
     await api.post(url)
     // 动作后回填：status 拿权威 state，show 拿 enabled/managed/description
     // （修 svcAct 只改 state 留下的 stale enabled——停服务后自启态会跟旧值走）。
-    await reloadServiceInfo()
+    // 动作已成功：回填失败只单独提示，不能把整个操作标成失败（否则用户误以为
+    // 操作没生效而重复点击）。
+    try {
+      await reloadServiceInfo()
+    } catch (re) {
+      actError.value = `操作已提交，但刷新服务状态失败：${errorText(re)}`
+    }
   } catch (e) { actError.value = errorText(e) }
   finally { endOp(action) }
 }
@@ -200,10 +206,13 @@ async function svcAct(action: 'start' | 'stop' | 'restart') {
 async function toggleEnable() {
   if (!svc.value) return
   const name = svc.value.name
+  const want = !svc.value.enabled
   beginOp('enable'); actError.value = ''
   try {
-    await api.put(API.services.setEnabled(name), { enabled: !svc.value.enabled })
-    if (svc.value) svc.value.enabled = !svc.value.enabled
+    // 用服务端返回值回填，不做本地取反：状态不撒谎，避免后端拒绝/状态不同时 UI 与实况分叉
+    const r = await api.put<{ name: string; enabled: boolean }>(
+      API.services.setEnabled(name), { enabled: want })
+    if (svc.value && svc.value.name === name) svc.value.enabled = r.enabled
   } catch (e) { actError.value = errorText(e) }
   finally { endOp('enable') }
 }

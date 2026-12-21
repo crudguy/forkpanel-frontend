@@ -96,7 +96,7 @@ const llmStatusText: Record<LlmStatus, string> = {
         <div class="row">
           <input
             v-model="question" class="inp" type="text" :disabled="busy"
-            placeholder="问点什么，例如：什么是反向代理 / 为什么 CPU 高"
+            placeholder="自由提问（需先配置模型）；体检类问题请点上方快捷提问"
             @keyup.enter="ask(question)"
           >
           <button class="btn-primary" :disabled="busy || !question.trim()" @click="ask(question)">

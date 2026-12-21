@@ -740,10 +740,6 @@ export interface SettingsReport {
       data_dir: string
       log_dir: string
       service_manager: 'systemd'
-      /** `systemctl is-active`；null = 无法判定（非 systemd / 命令缺失），不得当成「已停止」 */
-      service_active: boolean | null
-      /** `systemctl is-enabled`；null 同上 */
-      service_enabled: boolean | null
       /** 仅 owner 为 true；admin 可改设置但不能重启服务 */
       can_restart: boolean
       /** Web 升级是否可用：owner + [danger] allow_web_upgrade + systemd-run */

@@ -33,7 +33,7 @@ import { api, errorText, isUnsupported } from '@/api/client'
 import { API } from '@/api/endpoints'
 import {
   certLevel, certSourceLabel, fmtDate, fmtDateTime,
-  type Cert, type RenewSweep, type Site,
+  type Cert, type DnsCred, type RenewSweep, type Site,
 } from '@/api/types'
 import EmptyState from '@/components/EmptyState.vue'
 import Icon from '@/components/Icon.vue'
@@ -96,6 +96,24 @@ function sweepSummary(): string {
 /** SSL 签发弹窗（审计 U6：替代 window.prompt 选方式/填邮箱）。弹窗本体见 <SiteSslDialog>。 */
 const sslModal = ref<{ site: Site; method: 'self-signed' | 'http-01'; email: string } | null>(null)
 
+/**
+ * DNS 凭据（dns-01 的前提）：与证书页同一来源 `GET /dns/credentials`。
+ * 打开签发弹窗时按需加载——本组件在列表行还有一个 `site=null` 的常驻实例，
+ * 不能一挂载就发请求；失败只影响 dns-01 可用性，不打断签发弹窗本身。
+ */
+const dnsCreds = ref<DnsCred[]>([])
+const dnsCredsErr = ref('')
+async function loadDnsCreds() {
+  dnsCredsErr.value = ''
+  try {
+    const r = await api.get<{ items: DnsCred[] }>(API.dns.creds())
+    dnsCreds.value = r?.items ?? []
+  } catch (e) {
+    dnsCreds.value = []
+    dnsCredsErr.value = errorText(e)
+  }
+}
+
 /** 根证书安装指引弹窗。自签证书能被浏览器信任的**唯一**前提是把根 CA 装进信任库。
  *  弹窗本体（含关法与下载动作）见 <SiteCaHelpDialog>。 */
 const caHelp = ref(false)
@@ -111,6 +129,7 @@ const caHelp = ref(false)
  */
 function applySsl(s: Site) {
   sslModal.value = { site: s, method: selfSignedSupported.value ? 'self-signed' : 'http-01', email: '' }
+  void loadDnsCreds()
 }
 /** 区块内「申请证书」：作用对象即当前站点。 */
 function applySslEditing() {
@@ -227,6 +246,7 @@ defineExpose({ applySsl })
        （信任根证书说明与签发弹窗都是独立动作）。 -->
   <SiteCaHelpDialog v-model:open="caHelp" />
   <SiteSslDialog :req="sslModal" :busy="busy"
+    :dns-creds="dnsCreds" :dns-creds-error="dnsCredsErr"
     @update:req="(v) => sslModal = v" @update:busy="(v) => emit('update:busy', v)" @reload="emit('reload')" />
 </template>
 

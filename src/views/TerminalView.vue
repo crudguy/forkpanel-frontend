@@ -222,7 +222,7 @@ function connect(id: string = activeId.value) {
   ws.onerror = () => {
     // WS 握手失败（如并发名额用尽、只读模式、同源校验不通过）都走 onerror，
     // 浏览器不暴露 HTTP 状态码——故文案要覆盖这几种可能，不误导单一归因。
-    tab.errorMsg = '终端连接失败：可能是并发会话已满（后端最多 4 个）、只读模式或同源校验未通过'
+    tab.errorMsg = `终端连接失败：可能是并发会话已满（后端最多 ${auth.terminalMax} 个）、只读模式或同源校验未通过`
     tab.status = '未连接'
   }
 }

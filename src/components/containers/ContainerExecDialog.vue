@@ -47,6 +47,9 @@ let term: import('@xterm/xterm').Terminal | null = null
 let fit: import('@xterm/addon-fit').FitAddon | null = null
 let sock: WebSocket | null = null
 let ro: ResizeObserver | null = null
+/** boot 代次：每次 teardown/boot 递增。await 动态 import 期间若弹窗被关或快速重开，
+ *  旧 boot 醒来后发现自己已过期就直接退出，不能继续创建第二个 Terminal/WS 覆盖引用。 */
+let bootSeq = 0
 
 const statusText = computed(() => {
   if (errMsg.value) return '未连接'
@@ -63,6 +66,7 @@ function sendResize() {
 }
 
 function teardown() {
+  bootSeq++
   if (sock) {
     // 先解绑回调：teardown 里的 close 不应再触发"连接失败"提示
     sock.onmessage = null; sock.onclose = null; sock.onerror = null
@@ -78,6 +82,7 @@ function teardown() {
 
 async function boot() {
   teardown()
+  const gen = bootSeq
   errMsg.value = ''
 
   // 与 TerminalView 同口径的前置判断（后端仍会独立校验，这里只为给出好文案）
@@ -88,6 +93,7 @@ async function boot() {
 
   phase.value = 'connecting'
   await nextTick()
+  if (gen !== bootSeq || !props.open) return
   if (!host.value) { phase.value = 'closed'; return }
 
   // 动态加载终端库：容器页首屏不背这 312KB
@@ -95,8 +101,9 @@ async function boot() {
     import('@xterm/xterm'),
     import('@xterm/addon-fit'),
   ])
-  // await 期间弹窗可能已被关掉（用户点了遮罩）——此时不该再建会话
-  if (!props.open) return
+  // await 期间弹窗可能已被关掉/重新打开（新 boot 已递增代次）——过期实例必须直接退出，
+  // 否则会创建第二个 Terminal/WS 覆盖模块级引用，旧连接失去引用无法清理（泄漏 PTY 名额）。
+  if (gen !== bootSeq || !props.open) return
 
   const t = new Terminal({
     fontFamily: XTERM_FONT_FAMILY,

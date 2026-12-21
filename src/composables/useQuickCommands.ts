@@ -70,9 +70,10 @@ export function quickFieldError(
   const desc = (input.desc ?? '').trim()
   if (!cmd) return { field: 'cmd', message: '请填写命令' }
   if (/[\r\n\0]/.test(cmd)) return { field: 'cmd', message: '命令必须是单行，不能包含换行' }
-  if (cmd.length > MAX_CMD) return { field: 'cmd', message: `命令最多 ${MAX_CMD} 个字符` }
+  // 与后端 `chars().count()` 对齐：按 Unicode 码点计，不能用 UTF-16 `length`（emoji 会少数）
+  if ([...cmd].length > MAX_CMD) return { field: 'cmd', message: `命令最多 ${MAX_CMD} 个字符` }
   if (takenCmds?.has(cmd)) return { field: 'cmd', message: '该命令已存在，请勿重复添加' }
-  if (desc.length > MAX_DESC) return { field: 'desc', message: `说明最多 ${MAX_DESC} 个字符` }
+  if ([...desc].length > MAX_DESC) return { field: 'desc', message: `说明最多 ${MAX_DESC} 个字符` }
   return null
 }
 

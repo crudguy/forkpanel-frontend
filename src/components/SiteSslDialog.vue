@@ -40,6 +40,11 @@ const props = defineProps<{
    * 缺省空数组 = 没配过，dns-01 选项据此置灰并给出指引。
    */
   dnsCreds?: DnsCred[]
+  /**
+   * 凭据列表读取失败的原因（空串 = 没有失败）。
+   * 有值时 dns-01 必须提示"读取失败"而不是"还没配置"——否则用户会去配一份已经配过的凭据。
+   */
+  dnsCredsError?: string
 }>()
 const emit = defineEmits<{
   'update:req': [null]
@@ -62,9 +67,16 @@ watch(() => props.req, (r) => {
 }, { immediate: true })
 
 /** dns-01 的提交前判定（缺凭据 / 解不开 / 未指定）。 */
-const dnsGate = computed(() => dns01Gate(props.dnsCreds ?? [], dnsProvider.value))
+const dnsGate = computed(() => {
+  const err = (props.dnsCredsError ?? '').trim()
+  if (err) {
+    return { ok: false, reason: `DNS 凭据读取失败：${err}`, resolved: '' }
+  }
+  return dns01Gate(props.dnsCreds ?? [], dnsProvider.value)
+})
 /** 可用于签发的方式里是否有 dns-01（有凭据才让选）。 */
-const dnsUsable = computed(() => dns01Gate(props.dnsCreds ?? [], null).ok || (props.dnsCreds ?? []).some((c) => c.usable))
+const dnsUsable = computed(() =>
+  !props.dnsCredsError && (dns01Gate(props.dnsCreds ?? [], null).ok || (props.dnsCreds ?? []).some((c) => c.usable)))
 
 /**
  * 签发弹窗**自己**的错误位。

@@ -510,12 +510,12 @@ function onSslNotice(msg: string) { toast(msg, 'info') }
             <span v-if="fieldErrs.wafProfile" :key="'wp' + errSeq" class="field-err">{{ fieldErrs.wafProfile }}</span>
           </label>
           <label :class="{ 'has-err': fieldErrs.wafRate, 'is-dim': isCaddy }" data-f="wafRate"
-            :title="isCaddy ? caddyNoop : '单客户端每秒最大请求数；0 = 不限速'">CC 限速（次/秒，0 = 不限）
+            :title="isCaddy ? caddyNoop.rate : '单客户端每秒最大请求数；0 = 不限速'">CC 限速（次/秒，0 = 不限）
             <input v-model.number="form.wafRate" type="number" min="0" max="1000" :disabled="!webSupported || isCaddy"
               :aria-invalid="!!fieldErrs.wafRate" @input="clearFieldErr('wafRate')" />
             <span v-if="fieldErrs.wafRate" :key="'wr' + errSeq" class="field-err">{{ fieldErrs.wafRate }}</span>
           </label>
-          <label :title="isCaddy ? caddyNoop : (form.wafRate > 0 ? '0 = 由后端按 rate×2 计算' : '需先启用限速，否则后端会拒绝')"
+          <label :title="isCaddy ? caddyNoop.rate : (form.wafRate > 0 ? '0 = 由后端按 rate×2 计算' : '需先启用限速，否则后端会拒绝')"
             :class="{ 'has-err': fieldErrs.wafBurst, 'is-dim': isCaddy }" data-f="wafBurst">
             突发桶（0 = 自动）
             <input v-model.number="form.wafBurst" type="number" min="0" max="10000"
@@ -525,7 +525,7 @@ function onSslNotice(msg: string) { toast(msg, 'info') }
           </label>
           <!-- 并发连接数与限速正交：不限速时也生效，故不置灰于 wafRate。 -->
           <label :class="{ 'has-err': fieldErrs.wafConnMax, 'is-dim': isCaddy }" data-f="wafConnMax"
-            :title="isCaddy ? caddyNoop : '单客户端同时存活的连接数上限；0 = 不限。防慢连接/长轮询挤占'">并发连接数（0 = 不限）
+            :title="isCaddy ? caddyNoop.connMax : '单客户端同时存活的连接数上限；0 = 不限。防慢连接/长轮询挤占'">并发连接数（0 = 不限）
             <input v-model.number="form.wafConnMax" type="number" min="0" max="10000"
               :disabled="!webSupported || isCaddy" :aria-invalid="!!fieldErrs.wafConnMax"
               @input="clearFieldErr('wafConnMax')" />
@@ -535,7 +535,7 @@ function onSslNotice(msg: string) { toast(msg, 'info') }
                否则一条误杀规则上线即打挂业务。仅约束 WAF 关键词/UA/方法类规则，
                敏感文件与 IP 名单/限速不受影响（属硬性硬化底线）。 -->
           <label class="inline" data-f="wafObserve"
-            :title="isCaddy ? caddyNoop : '命中只记入威胁日志、不返回 403。仅影响 WAF 关键词/UA/方法类规则；敏感文件与备份路径拦截、IP 名单、限速与并发限制仍照常生效'">
+            :title="isCaddy ? caddyNoop.observe : '命中只记入威胁日志、不返回 403。仅影响 WAF 关键词/UA/方法类规则；敏感文件与备份路径拦截、IP 名单、限速与并发限制仍照常生效'">
             <input type="checkbox" v-model="form.wafObserve" :disabled="!webSupported || isCaddy" />
             观察模式（只记日志，不拦截）
           </label>

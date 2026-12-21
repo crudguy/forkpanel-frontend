@@ -90,6 +90,8 @@ const { close: modalClose } = useModal(() => true, box, () => emit('close'))
 </script>
 
 <template>
+  <!-- 全视口浮层必须 Teleport 到 body：祖先若有 transform/backdrop-filter 会造 fixed 包含块导致裁切 -->
+  <Teleport to="body">
   <!-- 二级浮层（从数据库连接卡片里展开）→ .level-2；遮罩外观统一取公共 .mask -->
   <div class="mask level-2" @click.self="modalClose">
     <div ref="box" class="sql-panel">
@@ -174,6 +176,7 @@ const { close: modalClose } = useModal(() => true, box, () => emit('close'))
       </template>
     </div>
   </div>
+  </Teleport>
 </template>
 
 <style scoped>

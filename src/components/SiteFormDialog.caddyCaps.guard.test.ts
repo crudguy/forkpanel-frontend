@@ -83,10 +83,15 @@ describe('WAF 限速：唯一未实装项，前端必须保持置灰', () => {
 
 describe('useSiteCaps 的 caddyNoop 文案不再谎称「全部未实装」', () => {
   const caps = readFileSync(new URL('../composables/useSiteCaps.ts', import.meta.url), 'utf8')
-  it('caddyNoop 明确指向限速，而非笼统的「此项未实装」', () => {
-    const m = caps.match(/const caddyNoop = '([^']*)'/)
+  it('caddyNoop 按字段拆开说明（限速/并发/观察模式）', () => {
+    const m = caps.match(/const caddyNoop = \{([\s\S]*?)\n  \}/)
     expect(m, '找不到 caddyNoop 定义').not.toBeNull()
-    expect(m![1]).toContain('限速')
-    expect(m![1]).toContain('rate_limit')
+    const body = m![1]
+    expect(body).toContain('限速')
+    expect(body).toContain('rate_limit')
+    for (const key of ['rate:', 'connMax:', 'observe:']) {
+      expect(body, `caddyNoop 缺字段 ${key}`).toContain(key)
+    }
+    expect(body).toContain('观察模式')
   })
 })

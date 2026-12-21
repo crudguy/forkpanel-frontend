@@ -261,6 +261,7 @@ const { uploading, uploadLabel, uploadFiles } = useFileUpload({
   error,
   currentPath: () => path.value,
   filter: () => filterQuery.value,
+  existingNames: () => new Set(entries.value.map(e => e.name)),
   reload: load,
 })
 
@@ -320,11 +321,21 @@ function onDrop(e: DragEvent) {
   void uploadFiles(files)
 }
 
-// ── 下载（同源直链：GET 带 Cookie，浏览器原生保存）──
-function download(e: Entry) {
-  // 走 endpoints 统一定义：路径集中一处，后端改 URL 时不会漏掉这里
-  // （此前硬编码 `/api/v1/files/download?...`，绕过了 API.files.download()）。
-  window.location.href = `${API.files.download()}?path=${encodeURIComponent(full(e.name))}`
+// ── 下载（走 api.download 读 Blob：4xx 错误体能到达用户，而非跳原始 JSON 页）──
+async function download(e: Entry) {
+  try {
+    const blob = await api.download(API.files.download(), { params: { path: full(e.name) } })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = e.name
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    URL.revokeObjectURL(url)
+  } catch (err) {
+    error.value = errorText(err)
+  }
 }
 
 // ── 通用输入弹窗（审计 F3/U5）+ 建目录 / 重命名 / 改权限 ──

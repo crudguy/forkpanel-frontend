@@ -132,6 +132,9 @@ export const UI_GUARDS = [
   // 2026-12-19 复盘 F1：审计筛选参数曾是 Record<string, any>，字段名拼错 tsc 抓不到
   // ⇒ 筛选静默失效。生产代码禁裸 any 参数字典，基线钉 0（含哨兵与扫描活性自检）。
   'check-no-any-params.mjs',
+  // 2026-12-19 概览卡片 id：后端 CARD_IDS 校验布局 PATCH、前端 overviewCards / CARD_LABEL
+  // 各维护一份，任一端增删卡片另一端没跟上时 tsc/build/单测全绿（保存布局 400 / 新卡片进不了布局）。
+  'check-dashboard-cards.mjs',
 ]
 
 let failed = 0

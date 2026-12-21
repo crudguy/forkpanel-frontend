@@ -140,6 +140,30 @@ describe('失败与筛选提示', () => {
   })
 })
 
+describe('同名覆盖确认', () => {
+  it('命中同名且用户取消：不发请求，也不刷新', async () => {
+    const { m, reload } = mkUpload({
+      existingNames: () => new Set(['a.txt']),
+      confirmOverwrite: () => false,
+    })
+    await m.uploadFiles([mkFile('a.txt', 10)])
+    expect(api.putRaw).not.toHaveBeenCalled()
+    expect(reload).not.toHaveBeenCalled()
+    expect(m.uploading.value).toBe(false)
+  })
+
+  it('未命中不弹确认；命中且确认后照常上传', async () => {
+    const confirm = vi.fn(() => true)
+    vi.mocked(api.putRaw).mockResolvedValue({ path: '/www/a.txt', size: 10 })
+    const { m } = mkUpload({ existingNames: () => new Set(['a.txt']), confirmOverwrite: confirm })
+    await m.uploadFiles([mkFile('b.txt', 10)])
+    expect(confirm).not.toHaveBeenCalled()
+    await m.uploadFiles([mkFile('a.txt', 10)])
+    expect(confirm).toHaveBeenCalledWith(['a.txt'])
+    expect(api.putRaw).toHaveBeenCalledTimes(2)
+  })
+})
+
 describe('FilesView 接线', () => {
   const SRC = readFileSync(new URL('../views/FilesView.vue', import.meta.url), 'utf8')
 

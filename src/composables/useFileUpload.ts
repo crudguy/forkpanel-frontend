@@ -26,6 +26,10 @@ export function useFileUpload(opts: {
   filter: () => string
   /** 上传结束后刷新列表 */
   reload: () => Promise<void>
+  /** 当前目录已有条目名：用于上传前同名检测（缺省不检测） */
+  existingNames?: () => ReadonlySet<string>
+  /** 同名覆盖确认（缺省走 window.confirm）；返回 false = 取消本次上传 */
+  confirmOverwrite?: (names: string[]) => Promise<boolean> | boolean
 }) {
   const uploading = ref(false)
   /** 分片上传进度文案（如 "big.iso（3/12 片）"）；空串表示当前没有进行中的上传 */
@@ -70,6 +74,21 @@ export function useFileUpload(opts: {
    */
   async function uploadFiles(files: File[]) {
     if (!files.length || !opts.canWrite()) return
+    // 同名覆盖确认：后端 upload 会直接覆盖已存在文件（无回收站、不可恢复），
+    // 上传前先按当前目录条目检测，命中时让用户确认；取消则本次一个都不传。
+    const existing = opts.existingNames?.() ?? new Set<string>()
+    const clashes = files.filter(f => existing.has(f.name)).map(f => f.name)
+    if (clashes.length) {
+      const ask = opts.confirmOverwrite ?? ((names: string[]) =>
+        typeof window !== 'undefined' && typeof window.confirm === 'function'
+          && window.confirm(`当前目录已存在同名项：${names.join('、')}。继续上传会覆盖原内容（不可恢复），是否继续？`))
+      let ok = false
+      try { ok = await Promise.resolve(ask(clashes)) } catch { ok = false }
+      if (!ok) {
+        toast('已取消同名覆盖，未上传任何文件')
+        return
+      }
+    }
     uploading.value = true; opts.error.value = ''
     const failed: string[] = []
     const usedMultipart = files.some(f => f.size > MULTIPART_THRESHOLD)

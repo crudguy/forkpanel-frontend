@@ -51,17 +51,21 @@ const empty = computed(() => !loading.value && !error.value && lines.value.lengt
 const box = ref<HTMLElement | null>(null)
 const { close: modalClose } = useModal(() => props.open, box, () => emit('close'))
 
+let reqSeq = 0
 async function refresh() {
   if (!props.containerId) return
+  const seq = ++reqSeq
   loading.value = true
   try {
     const r = await api.get<LogLine[]>(API.containers.logs(props.containerId), {
       params: { tail: tail.value, timestamps: withTs.value },
     })
+    // 只接受最新一次请求的响应：快速切换 tail/timestamps 时晚到的旧响应不能覆盖新结果
+    if (seq !== reqSeq) return
     lines.value = r
     error.value = ''
-  } catch (e) { error.value = errorText(e) }
-  finally { loading.value = false }
+  } catch (e) { if (seq === reqSeq) error.value = errorText(e) }
+  finally { if (seq === reqSeq) loading.value = false }
 }
 
 function copyAll() {

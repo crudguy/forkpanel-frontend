@@ -93,9 +93,12 @@ async function loadHistory() {
   if (auth.me?.tier === 'nano') { history.value = null; return }
   const seq = ++histSeq
   const g = gran.value
+  // 回看窗口显式传给后端：1m 表保留 7 天、1h 表保留 90 天（与上方说明一致）。
+  // 后端缺省 range=24h，不传就只能看到 24 小时——此前 tooltip 承诺的 7d/90d 是空话。
+  const range = g === '1m' ? '7d' : '90d'
   try {
     const r = await api.get<{ granularity: string; samples: HistRow[]; unavailable?: string }>(
-      API.metrics.history(), { params: { gran: g } })
+      API.metrics.history(), { params: { gran: g, range } })
     if (seq !== histSeq) return   // 已有更新的粒度在途，丢弃本次结果
     history.value = r
   } catch { /* 保留上一帧：history 随 realtime 轮询重拉，确定性失败已在 rtError 提示 */ }

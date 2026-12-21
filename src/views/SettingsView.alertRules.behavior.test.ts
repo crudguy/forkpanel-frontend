@@ -20,7 +20,7 @@ const report: SettingsReport = {
     installation: {
       app_version: '1.0.0', build: 'test', platform: 'linux', bin_path: '/usr/bin/panel',
       config_dir: '/etc/forkpanel', data_dir: '/var/lib/forkpanel', log_dir: '/var/log/forkpanel',
-      service_manager: 'systemd', service_active: true, service_enabled: true,
+      service_manager: 'systemd',
       can_restart: false, can_upgrade: false, upgrade_blocked_reason: null,
     },
     hint: '',

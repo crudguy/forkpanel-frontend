@@ -200,7 +200,9 @@ async function doRestart() {
 async function waitForRestart() {
   await waitForRecovery({
     probe: fetchAppVersion,
-    rule: { kind: 'any-response' },
+    // 先见过断连再算恢复：any-response 会把「restart job 失败、旧进程仍在应答」
+    // 误判成已重启成功并刷新页面。与重启系统同一判据。
+    rule: { kind: 'after-down' },
     intervalMs: 1000,
     timeoutMs: 40_000,
     onTimeout: () => {

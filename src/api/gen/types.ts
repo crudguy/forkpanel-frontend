@@ -4282,12 +4282,24 @@ export interface components {
             cpu_cores?: number;
             samples?: components["schemas"]["MetricSample"][];
         };
-        HistoryPoint: {
-            ts?: number;
-            cpu_pct?: number;
-            mem_used_kib?: number;
-            net_in_bps?: number;
-            net_out_bps?: number;
+        HistoryPoint: [
+            number,
+            number,
+            number,
+            number
+        ];
+        MetricsHistory: {
+            /** @enum {string} */
+            granularity: "1m" | "1h";
+            /**
+             * @description 请求的回看窗口（缺省 24h）；实际生效值受保留期约束（1m ≤ 7d、1h ≤ 90d）
+             * @enum {string}
+             */
+            range: "1h" | "24h" | "7d" | "30d" | "90d";
+            /** @description 按 ts 升序（首元素最早、末元素最新） */
+            samples: components["schemas"]["HistoryPoint"][];
+            /** @description nano 档位不落盘时的原因；此时 samples 为空 */
+            unavailable?: string;
         };
         SystemSnapshot: {
             ts_unix?: number;
@@ -4847,6 +4859,8 @@ export interface components {
             state?: string | null;
             /** @description 仅 PATCH 响应：本次保存是否重启了运行中的实例（命令/目录/环境变量/运行用户有变化时） */
             restarted?: boolean;
+            /** @description 仅 create/patch 在端口变更时返回：端口已被系统进程监听的提示（不阻止保存，仅提示） */
+            port_warning?: string | null;
         };
         AppRuntimeInfo: {
             key?: string;
@@ -5926,10 +5940,6 @@ export interface components {
                     log_dir?: string;
                     /** @enum {string} */
                     service_manager?: "systemd";
-                    /** @description systemctl is-active；null = 无法判定（非 systemd / 命令缺失），不得渲染成「已停止」 */
-                    service_active?: boolean | null;
-                    /** @description systemctl is-enabled；null 同上 */
-                    service_enabled?: boolean | null;
                     /** @description 当前会话是否可重启（仅 owner）；admin 可改设置但不能重启服务 */
                     can_restart?: boolean;
                     /** @description 是否允许 Web 触发升级（owner + [danger] allow_web_upgrade + systemd-run 可用） */
@@ -7381,7 +7391,8 @@ export interface operations {
     get_metrics_history: {
         parameters: {
             query?: {
-                range?: "1h" | "24h" | "7d";
+                /** @description 回看窗口；受保留期约束（1m 最多 7d、1h 最多 90d） */
+                range?: "1h" | "24h" | "7d" | "30d" | "90d";
                 gran?: "1m" | "1h";
             };
             header?: never;

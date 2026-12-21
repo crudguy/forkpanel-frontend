@@ -68,7 +68,7 @@ export function dns01Gate(
   if (creds.length === 0) {
     return {
       ok: false,
-      reason: '还没有配置任何 DNS 提供商凭据。dns-01 需要凭据才能写入验证记录，请先在下方「DNS 凭据」里添加',
+      reason: '还没有配置任何 DNS 提供商凭据。dns-01 需要凭据才能写入验证记录，请先在「证书」页的「DNS 凭据」区添加',
       resolved: '',
     }
   }
