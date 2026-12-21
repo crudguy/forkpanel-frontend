@@ -1368,3 +1368,21 @@ export function fmtAgo(ts: number | null | undefined): string {
   }
   return '刚刚'
 }
+
+// ── 首启就绪检查清单（P1-10） ──
+export type ReadinessCheckId =
+  | 'owner_created'
+  | 'reverse_proxy'
+  | 'tls'
+  | 'mfa'
+  | 'restore_drill'
+  | 'alert_watch'
+
+export interface ReadinessPayload {
+  ready: boolean
+  checked: number
+  total: number
+  checks: Record<ReadinessCheckId, boolean>
+  /** 后端可诚实自动判定的事实（只读提示，不覆盖人工勾选） */
+  detected?: Partial<Record<ReadinessCheckId | 'localhost_only', boolean>>
+}

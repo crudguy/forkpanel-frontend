@@ -27,6 +27,8 @@ import { useDashboardLayout } from '@/composables/useDashboardLayout'
 import { useDashboardStatus } from '@/composables/useDashboardStatus'
 import { useDashboardOverview } from '@/composables/useDashboardOverview'
 import { useMetricTip } from '@/composables/useMetricTip'
+import type { ReadinessCheckId, ReadinessPayload } from '@/api/types'
+import { READINESS_ITEMS, readinessSummary } from '@/composables/readiness'
 
 const auth = useAuthStore()
 
@@ -258,6 +260,48 @@ const {
 })
 const CARD_LABEL: Record<string, string> = { cpu: 'CPU', mem: '内存', disk: '磁盘', load: '负载', net: '网络' }
 
+// ── 首启就绪检查清单（P1-10） ──
+// 只读提示（detected）来自后端真实状态；勾选是运维确认，需 settings.manage。
+const canManageReadiness = computed(() => auth.can('settings.manage'))
+const readiness = ref<ReadinessPayload | null>(null)
+const readinessOpen = ref(false)
+const readinessErr = ref('')
+const readinessBusy = ref<ReadinessCheckId | null>(null)
+const readinessDone = computed(() => readiness.value?.ready === true)
+const readinessCount = computed(() => {
+  const r = readiness.value
+  if (!r) return ''
+  const s = readinessSummary(r.checks)
+  return `${s.checked}/${s.total}`
+})
+
+async function loadReadiness() {
+  readinessErr.value = ''
+  try { readiness.value = await api.get<ReadinessPayload>(API.settings.readiness()) }
+  catch (e) { readinessErr.value = (e as { message?: string })?.message || '加载失败' }
+}
+
+async function toggleReadiness(id: ReadinessCheckId) {
+  if (!canManageReadiness.value || !readiness.value || readinessBusy.value) return
+  const next = { ...readiness.value.checks, [id]: !readiness.value.checks[id] }
+  readinessBusy.value = id
+  try {
+    readiness.value = await api.put<ReadinessPayload>(API.settings.readiness(), { checks: next })
+    toast(next[id] ? '已记录' : '已取消标记')
+  } catch (e) { toastError(e, 'warn') }
+  finally { readinessBusy.value = null }
+}
+
+function detectedHint(id: ReadinessCheckId): string {
+  const d = readiness.value?.detected
+  if (!d) return ''
+  if (id === 'tls') return d.tls ? '检测：面板已启用 TLS' : (d.localhost_only ? '检测：当前仅回环监听' : '')
+  if (id === 'mfa') return d.mfa ? '检测：当前账号已启用 MFA' : '检测：当前账号未启用 MFA'
+  if (id === 'alert_watch') return d.alert_watch ? '检测：已配置告警通道' : '检测：未配置告警通道'
+  return ''
+}
+
+
 const layoutBox = ref<HTMLElement | null>(null)
 const { close: closeLayout } = useModal(() => layoutOpen.value, layoutBox, () => (layoutOpen.value = false))
 
@@ -265,6 +309,7 @@ onMounted(async () => {
   await auth.loadMe()
   void loadNotes()
   void loadLayout()
+  void loadReadiness()
   void loadIgnores()
   if (!auth.supported(CAP.METRICS_READ)) return
   await poll()
@@ -391,6 +436,42 @@ onUnmounted(() => { es?.close() })
             <button class="btn-ghost btn-sm" type="button" @click="restoreTodo(t)">恢复</button>
           </div>
         </div>
+      </section>
+
+<!-- 首启就绪检查清单（P1-10）：部署硬约束产品化；未全勾显式“未就绪” -->
+      <section v-if="readiness || readinessErr" class="card readiness" :class="readinessDone ? 'ready-ok' : 'ready-warn'">
+        <div class="sec-head">
+          <Icon name="shield" :size="16" /><span>部署就绪</span>
+          <span class="badge" :class="readinessDone ? 'badge-ok' : 'badge-warn'">
+            {{ readinessDone ? '已就绪' : '未就绪' }}
+          </span>
+          <span v-if="readiness" class="muted readiness-count">{{ readinessCount }}</span>
+          <button class="btn-ghost btn-sm readiness-toggle" type="button"
+            :aria-expanded="readinessOpen ? 'true' : 'false'"
+            @click="readinessOpen = !readinessOpen">
+            {{ readinessOpen ? '收起' : (readinessDone ? '查看' : '去完成') }}
+          </button>
+        </div>
+        <p class="muted readiness-lead">
+          面向单机公网部署的最小硬约束清单；勾选表示你已确认完成（状态跨浏览器持久保存）。
+        </p>
+        <p v-if="readinessErr" class="err" role="alert">{{ readinessErr }}<button class="btn-ghost btn-sm err-retry" type="button" @click="loadReadiness">重试</button></p>
+        <ul v-if="(readinessOpen || !readinessDone) && readiness" class="readiness-list">
+          <li v-for="it in READINESS_ITEMS" :key="it.id" class="readiness-item">
+            <label class="readiness-row">
+              <input type="checkbox" :checked="!!readiness.checks[it.id]"
+                :disabled="!!readinessBusy || !canManageReadiness"
+                @change="toggleReadiness(it.id)" />
+              <span class="readiness-main">
+                <span class="readiness-label">{{ it.label }}</span>
+                <span class="readiness-hint muted">{{ it.hint }}</span>
+                <span v-if="detectedHint(it.id)" class="readiness-detected">{{ detectedHint(it.id) }}</span>
+              </span>
+            </label>
+            <RouterLink v-if="it.action" class="readiness-link muted" :to="it.action.to">{{ it.action.label }}</RouterLink>
+          </li>
+        </ul>
+        <p v-else-if="!readiness && !readinessErr" class="muted">正在加载…</p>
       </section>
 
 <!-- 运行状态总览（侧边栏已承担导航职能，这里只呈现真实状态） -->
@@ -742,6 +823,24 @@ li:has(.dot.ok) .a-lv { color: var(--c-ok); border-color: transparent; backgroun
   font-size: var(--fs-12); font-weight: 700; color: var(--c-text-mute); background: var(--c-hover); }
 .m-tip-proc .pname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--c-text); }
 .m-tip-proc .pval { flex: none; font-variant-numeric: tabular-nums; font-weight: 600; color: var(--c-text-dim); }
+/* ── 首启就绪检查清单（P1-10） ── */
+.readiness.ready-warn { border-color: color-mix(in srgb, var(--c-warn) 35%, var(--c-border)); }
+.readiness-count { margin-left: 4px; font-size: var(--fs-12); font-variant-numeric: tabular-nums; }
+.readiness-toggle { margin-left: auto; }
+.readiness-lead { margin: -2px 0 10px; font-size: var(--fs-12); }
+.readiness-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.readiness-item { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px dashed var(--c-border); }
+.readiness-item:first-child { border-top: none; padding-top: 0; }
+.readiness-row { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; min-width: 0; }
+.readiness-row input[type="checkbox"] { margin-top: 3px; flex-shrink: 0; }
+.readiness-row input[type="checkbox"]:disabled { cursor: not-allowed; }
+.readiness-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.readiness-label { font-size: var(--fs-13); color: var(--c-text); line-height: 1.45; }
+.readiness-hint { font-size: var(--fs-12); line-height: 1.45; }
+.readiness-detected { font-size: var(--fs-12); color: var(--c-primary); }
+.readiness-link { font-size: var(--fs-12); white-space: nowrap; flex-shrink: 0; text-decoration: none; }
+.readiness-link:hover { color: var(--c-primary); }
+
 /* tone → 图标色 + 状态徽标色（与 MetricCard 同源 token，随主题切换） */
 .m-tip.tone-primary .ico { background: var(--c-primary-soft); color: var(--c-primary); }
 .m-tip.tone-primary .badge { color: var(--c-primary); border-color: var(--c-primary-soft); background: var(--c-primary-soft); }

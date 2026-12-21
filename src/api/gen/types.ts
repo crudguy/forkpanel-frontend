@@ -3575,6 +3575,33 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/settings/readiness": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 首启就绪检查清单（P1-10，读）
+         * @description 返回部署硬约束清单的勾选状态与只读检测提示。缺失/损坏值回落全未勾选。
+         *     `detected` 仅包含后端能诚实判定的事实（tls/mfa/告警通道/localhost_only），
+         *     不覆盖人工勾选；无法判定的项不出现，避免假绿。仅需登录。
+         */
+        get: operations["get_settings_readiness"];
+        /**
+         * 保存首启就绪检查清单（整体替换，需 settings.manage）
+         * @description `checks` 为白名单 id -> bool 的对象（owner_created/reverse_proxy/tls/mfa/restore_drill/alert_watch）；
+         *     缺失 id 视为 false，未知 id / 非 bool 返回 400（不部分写入）。
+         */
+        put: operations["put_settings_readiness"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/settings/llm/test": {
         parameters: {
             query?: never;
@@ -5965,6 +5992,28 @@ export interface components {
         /** @description 概览页指标卡布局；数组顺序即展示顺序，至少一张 visible */
         DashboardLayout: {
             cards: components["schemas"]["DashboardCardPref"][];
+        };
+        /** @description 首启就绪检查清单（P1-10）；ready=所有项均已勾选 */
+        ReadinessPayload: {
+            ready: boolean;
+            checked: number;
+            total: number;
+            checks: {
+                owner_created: boolean;
+                reverse_proxy: boolean;
+                tls: boolean;
+                mfa: boolean;
+                restore_drill: boolean;
+                alert_watch: boolean;
+            };
+            /** @description 后端可诚实自动判定的事实（只读提示，不覆盖人工勾选）；字段按可判定性出现 */
+            detected?: {
+                owner_created?: boolean;
+                tls?: boolean;
+                mfa?: boolean;
+                alert_watch?: boolean;
+                localhost_only?: boolean;
+            };
         };
         /** @description F-02①：endpoint 仅用于与已保存值的一致性校验（不参与探测目标）；api_key 省略则回退到库里已存的密钥（Endpoint 已锁定，无外带风险），填了则优先用填的（先测后存） */
         LlmTestReq: {
@@ -12967,6 +13016,54 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["DashboardLayout"];
+            };
+        };
+        responses: {
+            /** @description ok */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope"];
+                };
+            };
+        };
+    };
+    get_settings_readiness: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ok */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Envelope"];
+                };
+            };
+        };
+    };
+    put_settings_readiness: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    checks: {
+                        [key: string]: boolean;
+                    };
+                };
             };
         };
         responses: {
