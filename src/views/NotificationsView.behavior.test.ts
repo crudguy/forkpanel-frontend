@@ -138,7 +138,59 @@ describe('通知页：写操作权限', () => {
       expect(m.fake.count(API.notifications.readAll(), 'POST')).toBe(1)
       // 不能重拉列表：用户可能已经「加载更多」翻过几页，重拉会把它们丢回第一页、
       // 滚动位置也回到顶部。全读是幂等状态，本地置已读即可。
-      expect(m.fake.count(API.notifications.list(), 'GET'), '全部已读后不应重拉列表').toBe(1)
+      expect(m.fake.count(API.notifications.list(), 'GET')).toBe(1)
+      m.fake.assertClean()
+    } finally { m.cleanup() }
+  })
+
+  it('仅未读筛选：请求带 unread_only=true，全部已读后列表清空', async () => {
+    const be = backend()
+    const m = await mountView({ component: NotificationsView, perms: PERMS, routes: be.routes })
+    try {
+      await m.flush()
+      const cb = m.host.querySelector('.only-unread input') as HTMLInputElement
+      expect(cb).toBeTruthy()
+      cb.checked = true
+      cb.dispatchEvent(new Event('change'))
+      await m.flush()
+      const urls = m.fake.calls.filter((c) => c.method === 'GET' && c.url.includes('/api/v1/notifications?')).map((c) => c.url)
+      expect(urls.some((u) => u.includes('unread_only=true'))).toBe(true)
+
+      button('全部已读')!.click()
+      await m.flush()
+      expect(rows()).toHaveLength(0)
+      expect(m.host.textContent).toContain('暂无未读通知')
+      m.fake.assertClean()
+    } finally { m.cleanup() }
+  })
+
+  it('来源/级别筛选：仅过滤当前已加载列表，不发额外请求', async () => {
+    const be = backend()
+    const m = await mountView({ component: NotificationsView, perms: PERMS, routes: be.routes })
+    try {
+      await m.flush()
+      const selects = Array.from(m.host.querySelectorAll('.tools-row select')) as HTMLSelectElement[]
+      const sourceSel = selects.find((s) => s.getAttribute('aria-label')?.includes('来源'))
+      const levelSel = selects.find((s) => s.getAttribute('aria-label')?.includes('级别'))
+      expect(sourceSel).toBeTruthy()
+      expect(levelSel).toBeTruthy()
+
+      sourceSel!.value = 'backup'
+      sourceSel!.dispatchEvent(new Event('change'))
+      await m.flush()
+      expect(rows()).toHaveLength(1)
+      expect(rows()[0].textContent).toContain('远端上传失败')
+
+      sourceSel!.value = ''
+      sourceSel!.dispatchEvent(new Event('change'))
+      levelSel!.value = 'crit'
+      levelSel!.dispatchEvent(new Event('change'))
+      await m.flush()
+      expect(rows()).toHaveLength(1)
+      expect(rows()[0].textContent).toContain('恢复计划失败')
+
+      // 纯前端筛选，不应新增列表请求
+      expect(m.fake.count(API.notifications.list(), 'GET')).toBe(1)
       m.fake.assertClean()
     } finally { m.cleanup() }
   })

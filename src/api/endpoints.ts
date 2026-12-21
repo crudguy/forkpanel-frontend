@@ -13,7 +13,6 @@
  */
 
 const enc = encodeURIComponent
-
 export const API = {
   version: () => '/api/v1/version',
 
@@ -398,6 +397,8 @@ export const API = {
   cron: {
     jobs: () => '/api/v1/cron/jobs',
     job: (id: string) => `/api/v1/cron/jobs/${enc(id)}`,
+    /** PATCH 部分更新（如行内启停） */
+    patch: (id: string) => `/api/v1/cron/jobs/${enc(id)}`,
     run: (id: string) => `/api/v1/cron/jobs/${enc(id)}/run`,
     runs: (id: string) => `/api/v1/cron/jobs/${enc(id)}/runs`,
     preview: () => '/api/v1/cron/preview',
@@ -430,13 +431,11 @@ export const API = {
     /** 任务列表。`limit` 0 = 不限（受后端 1000 上限兜底），对应前端「全部」档；
      *  `state` 过滤由后端下推到 SQL（返回「最近 N 条满足筛选」）。 */
     list: (q: { state?: string; limit?: number } = {}) => {
-      const base = '/api/v1/tasks'
       const p = new URLSearchParams()
       if (q.state) p.set('state', q.state)
       // 0 是合法值（不限），不能用 `if (q.limit)` 判真——那会把 0 静默当成缺省。
       if (q.limit !== undefined) p.set('limit', String(q.limit))
-      const s = p.toString()
-      return s ? base + '?' + s : base
+      return p.toString() ? `/api/v1/tasks?${p}` : '/api/v1/tasks'
     },
     get: (id: number) => `/api/v1/tasks/${id}`,
     cancel: (id: number) => `/api/v1/tasks/${id}/cancel`,
@@ -444,7 +443,14 @@ export const API = {
   },
 
   notifications: {
-    list: () => '/api/v1/notifications',
+    /** q.unreadOnly=true 时只返回未读（后端 unread_only 参数） */
+    list: (q: { unreadOnly?: boolean; limit?: number; offset?: number } = {}) => {
+      const p = new URLSearchParams()
+      if (q.unreadOnly) p.set('unread_only', 'true')
+      if (q.limit != null) p.set('limit', String(q.limit))
+      if (q.offset != null) p.set('offset', String(q.offset))
+      return p.toString() ? `/api/v1/notifications?${p}` : '/api/v1/notifications'
+    },
     unreadCount: () => '/api/v1/notifications/unread-count',
     readAll: () => '/api/v1/notifications/read-all',
     markRead: (id: number) => `/api/v1/notifications/${id}/read`,

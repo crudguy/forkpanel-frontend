@@ -31,6 +31,17 @@ const canView = computed(() => auth.can('task.view'))
 const canCancel = computed(() => auth.can('task.manage'))
 
 const tasks = ref<Task[]>([])
+const q = ref('')
+const filteredTasks = computed(() => {
+  const s = q.value.trim().toLowerCase()
+  if (!s) return tasks.value
+  return tasks.value.filter((t) =>
+    String(t.id).includes(s)
+    || (t.key || '').toLowerCase().includes(s)
+    || (t.kind || '').toLowerCase().includes(s)
+    || (t.state || '').toLowerCase().includes(s)
+    || taskStateLabel(t.state).toLowerCase().includes(s))
+})
 // ── 任务表：分页 + 排序（全站表格约定；只切当前页数据，不动 `sel` 选中逻辑）──
 // 状态按后端枚举原文比较（不按中文标签）：标签文案调整不会让同一任务的排序位置漂移。
 const taskSortCols: SortColumn<Task>[] = [
@@ -44,9 +55,10 @@ const taskSortCols: SortColumn<Task>[] = [
 // 追加在数组末尾的，倒序后它会出现在第一页首行，而不是被挤到最后一页看不到。
 const { size, page, pageCount, pageRows, total, sortDir, toggleSort, changeSize, gotoPage, isSorted } =
   useTableControls<Task>({
-    rows: tasks, defaultSize: 100, defaultSort: { key: 'id', dir: 'desc' }, columns: taskSortCols,
+    rows: filteredTasks, defaultSize: 100, defaultSort: { key: 'id', dir: 'desc' }, columns: taskSortCols,
     persistKey: 'tasks.list',
   })
+watch(q, () => { page.value = 1 })
 
 /**
  * 状态筛选（后端支持 `?state=`，此前前端没有入口）。
@@ -264,10 +276,13 @@ function isFailed(t: Task) { return t.state === 'failed' }
         <div class="card-toolbar">
           <Icon name="clock" :size="16" />
           <span class="count">
-            <template v-if="stateFilter">共 {{ tasks.length }} 个「{{ stateText(stateFilter) }}」任务</template>
+            <template v-if="q.trim() || stateFilter">找到 {{ filteredTasks.length }} / 共 {{ tasks.length }} 个任务</template>
             <template v-else>共 {{ tasks.length }} 个任务</template>
           </span>
           <span class="spacer" />
+          <input v-model="q" class="filter task-search" type="search" autocomplete="off"
+            placeholder="搜索任务 ID / 名称 / 状态…" aria-label="搜索任务" />
+          <button v-if="q" class="btn-ghost btn-sm" type="button" title="清空搜索" @click="q = ''">清空</button>
           <!-- 状态筛选：宽 auto + flex:0 1 140px 压掉全局 select{width:100%}，
                否则筛选条里一个下拉会吃满整行（全站筛选条约定）。 -->
           <select v-model="stateFilter" class="filter filter-sel" aria-label="按状态筛选任务">
@@ -331,7 +346,13 @@ function isFailed(t: Task) { return t.state === 'failed' }
             </tr>
             </template>
             <tr v-if="!total"><td colspan="6">
-              <EmptyState v-if="stateFilter" :title="`没有「${stateText(stateFilter)}」状态的任务`"
+              <EmptyState v-if="q.trim()" :title="`没有匹配「${q.trim()}」的任务`"
+                hint="换个关键词，或清空搜索。">
+                <template #cta>
+                  <button class="btn-ghost" type="button" @click="q = ''">清空搜索</button>
+                </template>
+              </EmptyState>
+              <EmptyState v-else-if="stateFilter" :title="`没有「${stateText(stateFilter)}」状态的任务`"
                 hint="换个状态看看，或切回「全部状态」。">
                 <template #cta>
                   <button class="btn-ghost" type="button" @click="stateFilter = ''">查看全部状态</button>

@@ -45,15 +45,36 @@ const unread = computed(() => notifications.unread)
 const nextOffset = ref<number | null>(null)
 const loadingMore = ref(false)
 const allLoaded = ref(false)
+const unreadOnly = ref(false)
+const sourceFilter = ref('')
+const levelFilter = ref('')
 const { loading, error, run } = useAsync()
+
+const sourceOptions = computed(() => {
+  const seen = new Set<string>()
+  for (const n of items.value) { const v = (n.source || 'system').trim(); if (v) seen.add(v) }
+  return Array.from(seen).sort()
+})
+const levelOptions = [
+  { value: 'crit', label: '错误' },
+  { value: 'warn', label: '警告' },
+  { value: 'info', label: '信息' },
+]
+const filteredItems = computed(() => items.value.filter((n) => {
+  if (sourceFilter.value && n.source !== sourceFilter.value) return false
+  if (levelFilter.value && n.level !== levelFilter.value) return false
+  return true
+}))
 
 function routeOf(n: NotificationItem) { return notifSourceRoute(n.source) }
 
 async function load() {
   await run(async () => {
-    const page = (await api.get<NotificationItem[]>(API.notifications.list(), {
-      params: { limit: PAGE_SIZE, offset: 0 },
-    })) ?? []
+    const page = (await api.get<NotificationItem[]>(API.notifications.list({
+      unreadOnly: unreadOnly.value,
+      limit: PAGE_SIZE,
+      offset: 0,
+    }))) ?? []
     items.value = page
     nextOffset.value = page.length === PAGE_SIZE ? PAGE_SIZE : null
     allLoaded.value = page.length < PAGE_SIZE
@@ -67,9 +88,11 @@ async function loadMore() {
   const offset = nextOffset.value
   loadingMore.value = true
   try {
-    const more = (await api.get<NotificationItem[]>(API.notifications.list(), {
-      params: { limit: PAGE_SIZE, offset },
-    })) ?? []
+    const more = (await api.get<NotificationItem[]>(API.notifications.list({
+      unreadOnly: unreadOnly.value,
+      limit: PAGE_SIZE,
+      offset,
+    }))) ?? []
     // offset 分页在翻页期间来新通知时会整体后移一位，下一页可能重复上一页末尾那条。
     // 按 id 去重，否则 Vue 会因重复 key 复用错行、用户也会看到两条同样的通知。
     const seen = new Set(items.value.map((n) => n.id))
@@ -90,6 +113,9 @@ async function markRead(n: NotificationItem) {
     n.read = true
     // 乐观更新共享未读数（顶栏徽标同一帧消失），再向后端对账一次。
     notifications.setUnread(unread.value - 1)
+    if (unreadOnly.value) {
+      items.value = items.value.filter((x) => x.id !== n.id)
+    }
     void notifications.refresh()
   } catch (e) {
     error.value = errorText(e)
@@ -100,9 +126,15 @@ async function readAll() {
   try {
     await api.post(API.notifications.readAll())
     notifications.setUnread(0)
-    // 不重拉列表：会把已加载的更早页丢回第一页、滚动位置也回到顶部。
-    // 全读是幂等状态，本地把已加载项置已读即可，再向后端对账一次。
-    for (const n of items.value) n.read = true
+    if (unreadOnly.value) {
+      items.value = []
+      nextOffset.value = null
+      allLoaded.value = true
+    } else {
+      // 不重拉列表：会把已加载的更早页丢回第一页、滚动位置也回到顶部。
+      // 全读是幂等状态，本地把已加载项置已读即可，再向后端对账一次。
+      for (const n of items.value) n.read = true
+    }
     void notifications.refresh()
   } catch (e) {
     error.value = errorText(e)
@@ -130,6 +162,15 @@ onMounted(() => { if (canView.value) load() })
 <template>
   <section class="view">
     <div class="tools-row">
+      <label class="only-unread"><input v-model="unreadOnly" type="checkbox" @change="load()" /> 仅未读</label>
+      <select v-model="sourceFilter" class="filter filter-sel" aria-label="按来源筛选通知">
+        <option value="">全部来源</option>
+        <option v-for="s in sourceOptions" :key="s" :value="s">{{ notifSourceLabel(s) }}</option>
+      </select>
+      <select v-model="levelFilter" class="filter filter-sel" aria-label="按级别筛选通知">
+        <option value="">全部级别</option>
+        <option v-for="o in levelOptions" :key="o.value" :value="o.value">{{ o.label }}</option>
+      </select>
       <span class="spacer" />
       <span v-if="unread > 0" class="badge badge-danger">未读 {{ unread }}</span>
       <button v-if="canAck" class="btn-ghost btn-sm" :disabled="!unread" @click="readAll">全部已读</button>
@@ -142,11 +183,18 @@ onMounted(() => { if (canView.value) load() })
     <!-- 空态不再放「刷新」：右上角工具行已有同一个 load() 入口，
          两处并存只是重复按钮（与其它页空态只放「新建/清空搜索」不同）。 -->
     <EmptyState v-if="canView && !loading && !error && !items.length"
-      title="暂无通知"
-      hint="备份失败、恢复失败等需要人工处置的事件会出现在这里" />
+      :title="unreadOnly ? '暂无未读通知' : '暂无通知'"
+      :hint="unreadOnly ? '当前没有未读通知；取消勾选可查看全部通知。' : '备份失败、恢复失败等需要人工处置的事件会出现在这里'" />
+    <EmptyState v-else-if="canView && !loading && !error && items.length && !filteredItems.length"
+      title="没有匹配的通知"
+      hint="调整来源/级别筛选，或清空筛选条件。">
+      <template #cta>
+        <button class="btn-ghost" type="button" @click="sourceFilter = ''; levelFilter = ''">清空筛选</button>
+      </template>
+    </EmptyState>
 
     <ul v-if="canView" class="list">
-      <li v-for="n in items" :key="n.id" class="item" :class="['lv-' + n.level, { read: n.read }]">
+      <li v-for="n in filteredItems" :key="n.id" class="item" :class="['lv-' + n.level, { read: n.read }]">
         <div class="head">
           <RouterLink v-if="routeOf(n)" :to="routeOf(n)!" class="title-link">{{ n.title }}</RouterLink>
           <strong v-else>{{ n.title }}</strong>
@@ -166,13 +214,13 @@ onMounted(() => { if (canView.value) load() })
     </ul>
 
     <div v-if="canView && nextOffset !== null" class="list-more">
-      <span class="muted">已显示 {{ items.length }} 条，可加载更早通知</span>
+      <span class="muted">已显示 {{ items.length }} 条，可加载更早通知<span v-if="filteredItems.length !== items.length">（当前筛选显示 {{ filteredItems.length }} 条）</span></span>
       <button class="btn-ghost btn-sm" :disabled="loadingMore" @click="loadMore">
         {{ loadingMore ? '加载中…' : '加载更多' }}
       </button>
     </div>
     <p v-if="canView && allLoaded && nextOffset === null && items.length >= PAGE_SIZE" class="muted list-end">
-      已加载全部 {{ items.length }} 条通知
+      已加载全部 {{ items.length }} 条通知<span v-if="filteredItems.length !== items.length">（当前筛选显示 {{ filteredItems.length }} 条）</span>
     </p>
 
     <ConfirmDialog
@@ -215,4 +263,6 @@ onMounted(() => { if (canView.value) load() })
 .time { font-size: var(--fs-12); color: var(--c-text-dim); margin-left: auto; }
 .body { margin: 6px 0; white-space: pre-wrap; font-size: var(--fs-13);
   overflow-wrap: anywhere; word-break: break-word; }
+.only-unread { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-13); color: var(--c-text-dim); white-space: nowrap; }
+.filter-sel { width: auto; flex: 0 1 150px; min-width: 120px; }
 </style>

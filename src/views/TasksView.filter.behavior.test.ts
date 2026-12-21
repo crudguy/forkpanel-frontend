@@ -126,3 +126,28 @@ describe('任务中心 · 失败任务的退出码前置', () => {
     m.fake.assertClean(); m.cleanup()
   })
 })
+
+describe('任务中心 · 关键字搜索', () => {
+  it('按任务名/ID 过滤当前列表，并显示匹配计数', async () => {
+    const m = await mountView({
+      component: TasksView,
+      perms: PERMS,
+      caps: capsAllOk(),
+      routes: {
+        [API.tasks.list()]: [
+          task({ id: 10, key: 'backup.daily', state: 'ok' }),
+          task({ id: 11, key: 'restore.drill', state: 'failed', exit_code: 2 }),
+        ],
+      },
+    })
+    const input = m.host.querySelector('input[aria-label="搜索任务"]') as HTMLInputElement
+    expect(input, '搜索框必须渲染').toBeTruthy()
+    input.value = 'restore'
+    input.dispatchEvent(new Event('input'))
+    await m.flush()
+    expect(m.host.textContent).toContain('找到 1 / 共 2 个任务')
+    expect(m.host.textContent).toContain('restore.drill')
+    expect(m.host.textContent).not.toContain('backup.daily')
+    m.fake.assertClean(); m.cleanup()
+  })
+})

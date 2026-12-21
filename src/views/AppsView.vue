@@ -81,9 +81,15 @@ const appSortCols: SortColumn<AppInfo>[] = [
  * 全部纳入匹配。纯前端过滤，不发请求——应用是本机托管的有限集合，即时反馈更划算。
  */
 const q = ref('')
-const filteredApps = computed(() => apps.value.filter(a => matchFields(q.value, [
-  a.name, a.runtime_label, String(a.port ?? ''), ...(a.domains ?? []), a.unit, a.state,
-])))
+const statusFilter = ref<'all' | 'enabled' | 'disabled' | 'running' | 'stopped' | 'failed'>('all')
+const filteredApps = computed(() => apps.value.filter(a => {
+  if (statusFilter.value === 'enabled' && !a.enabled) return false
+  if (statusFilter.value === 'disabled' && a.enabled) return false
+  if (statusFilter.value === 'running' && a.state !== 'running') return false
+  if (statusFilter.value === 'stopped' && a.state !== 'stopped') return false
+  if (statusFilter.value === 'failed' && a.state !== 'failed') return false
+  return matchFields(q.value, [a.name, a.runtime_label, String(a.port ?? ''), ...(a.domains ?? []), a.unit, a.state])
+}))
 const { size, page, pageCount, pageRows, total, sortDir, toggleSort, changeSize, gotoPage, isSorted } =
   useTableControls<AppInfo>({
     rows: filteredApps, defaultSize: 100, defaultSort: { key: 'name', dir: 'asc' }, columns: appSortCols,
@@ -277,13 +283,21 @@ onMounted(() => { void load(); void loadCatalog(); void loadSystemUsers() })
     <div v-else-if="apps.length" class="card flush toolbar-card list-card">
       <div class="card-toolbar">
         <span class="count">
-          <template v-if="q.trim()">找到 {{ filteredApps.length }} / 共 {{ apps.length }} 个应用</template>
+          <template v-if="q.trim() || statusFilter !== 'all'">找到 {{ filteredApps.length }} / 共 {{ apps.length }} 个应用</template>
           <template v-else>共 {{ apps.length }} 个应用</template>
         </span>
         <span class="spacer" />
         <input v-model="q" class="filter" type="search" autocomplete="off" placeholder="搜索名称 / 域名 / 运行时…"
           aria-label="搜索应用" />
         <button v-if="q" class="btn-ghost btn-sm" type="button" title="清空搜索" @click="q = ''">清空</button>
+        <select v-model="statusFilter" class="filter filter-sel" aria-label="按状态筛选应用">
+          <option value="all">全部状态</option>
+          <option value="running">运行中</option>
+          <option value="stopped">已停止</option>
+          <option value="failed">失败</option>
+          <option value="enabled">已托管</option>
+          <option value="disabled">未托管</option>
+        </select>
         <HelpBtn title="应用说明" aria-label="应用说明" :expanded="helpOpen" @click="helpOpen = true" />
         <RefreshBtn :disabled="loading || anyBusy" @click="load()" />
         <button class="btn-primary" :disabled="(!canManage || !webSupported) || anyBusy"
@@ -347,14 +361,14 @@ onMounted(() => { void load(); void loadCatalog(); void loadSystemUsers() })
               </button>
             </td>
           </tr>
-          <tr v-if="!pageRows.length"><td colspan="8">
-            <EmptyState :title="`没有匹配「${q.trim()}」的应用`"
-              hint="换个关键词，或清空搜索查看全部应用。">
+                      <tr v-if="!pageRows.length"><td colspan="8">
+            <EmptyState :title="q.trim() ? `没有匹配「${q.trim()}」的应用` : (statusFilter !== 'all' ? '没有匹配状态的应用' : '暂无应用')"
+              :hint="(q.trim() || statusFilter !== 'all') ? '换个关键词或筛选条件，或清空后查看全部应用。' : undefined">
               <template #cta>
-                <button class="btn-ghost" type="button" @click="q = ''">清空搜索</button>
+                <button v-if="q.trim() || statusFilter !== 'all'" class="btn-ghost" type="button" @click="q = ''; statusFilter = 'all'">清空筛选</button>
               </template>
             </EmptyState>
-          </td></tr>
+            </td></tr>
         </tbody>
       </table>
       </div>
@@ -413,4 +427,5 @@ onMounted(() => { void load(); void loadCatalog(); void loadSystemUsers() })
 .app-en   { width: 70px; }
 .app-acts { width: 200px; }
 /* 字段说明已统一收进 HintTip（悬停展开）：此处不再有常驻的 .hint-inline。 */
+.filter-sel { width: auto; flex: 0 1 150px; min-width: 120px; }
 </style>

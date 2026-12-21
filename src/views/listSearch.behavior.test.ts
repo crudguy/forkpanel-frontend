@@ -41,9 +41,11 @@ function rowText(host: HTMLElement): string[] {
 }
 
 function clickClearCta(host: HTMLElement) {
+  // 应用页同时有状态筛选，CTA 文案为「清空筛选」；证书页只有搜索，为「清空搜索」。
+  const labels = ['清空搜索', '清空筛选']
   const b = [...host.querySelectorAll<HTMLButtonElement>('.empty .cta button')]
-    .find(x => x.textContent?.trim() === '清空搜索')
-  if (!b) throw new Error('无结果态里找不到「清空搜索」CTA')
+    .find(x => labels.includes(x.textContent?.trim() ?? ''))
+  if (!b) throw new Error(`无结果态里找不到「清空搜索/清空筛选」CTA（实际：${[...host.querySelectorAll('.empty .cta button')].map(x => x.textContent?.trim()).join('/') || '无'}）`)
   b.click()
 }
 

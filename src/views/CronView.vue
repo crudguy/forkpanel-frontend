@@ -58,16 +58,23 @@ const cronSortCols: SortColumn<Job>[] = [
 // 任务名（Job.id）/ 表达式 / 命令 / 执行用户都是表里可见的字段：
 // 搜「backup」找任务、搜「/opt/」找命令，比逐行扫表达式快得多。
 const q = ref('')
-const filteredJobs = computed(() => jobs.value.filter(j => matchFields(q.value, [
-  j.id, j.expr, j.command, j.user,
-])))
+const statusFilter = ref<'all' | 'enabled' | 'disabled' | 'failed'>('all')
+const filteredJobs = computed(() => jobs.value.filter(j => {
+  if (statusFilter.value === 'enabled' && !j.enabled) return false
+  if (statusFilter.value === 'disabled' && j.enabled) return false
+  if (statusFilter.value === 'failed') {
+    const s = j.last_status ?? ''
+    if (!(s.startsWith('exit ') || s.startsWith('killed'))) return false
+  }
+  return matchFields(q.value, [j.id, j.expr, j.command, j.user])
+}))
 const { size, page, pageCount, pageRows, total, sortDir, toggleSort, changeSize, gotoPage, isSorted } =
   useTableControls<Job>({
     rows: filteredJobs, defaultSize: 100, defaultSort: { key: 'id', dir: 'asc' }, columns: cronSortCols,
     persistKey: 'cron.jobs',
   })
-/** 改搜索词回第一页 */
-watch(q, () => { page.value = 1 })
+/** 改搜索词/筛选回第一页 */
+watch([q, statusFilter], () => { page.value = 1 })
 const { error, loading, run } = useAsync()
 const note = ref('')
 /**
@@ -105,6 +112,24 @@ const {
   webhookUrl: () => form.value.webhook_url.trim(),
   reload: load,
 })
+
+const toggleBusy = ref('')
+async function toggleEnabled(j: Job, enabled: boolean) {
+  if (!canManage.value || toggleBusy.value) return
+  const prev = j.enabled
+  toggleBusy.value = j.id
+  j.enabled = enabled
+  try {
+    await api.patch(API.cron.patch(j.id), { enabled })
+    toast(enabled ? `已启用 ${j.id}` : `已停用 ${j.id}`)
+    await load()
+  } catch (e) {
+    j.enabled = prev
+    toast(`切换失败：${errorText(e)}`, 'err')
+  } finally {
+    toggleBusy.value = ''
+  }
+}
 
 // 执行历史弹窗：错误落在弹窗内（页面级 error 会被遮罩挡住）。
 const {
@@ -406,13 +431,19 @@ const {
         <div class="card-toolbar">
           <Icon name="clock" :size="16" />
           <span class="count">
-            <template v-if="q.trim()">找到 {{ filteredJobs.length }} / 共 {{ jobs.length }} 个任务</template>
+            <template v-if="q.trim() || statusFilter !== 'all'">找到 {{ filteredJobs.length }} / 共 {{ jobs.length }} 个任务</template>
             <template v-else>共 {{ jobs.length }} 个任务</template>
           </span>
           <span class="spacer" />
           <input v-model="q" class="filter" type="search" autocomplete="off" placeholder="搜索名称 / 命令 / 表达式…"
             aria-label="搜索计划任务" />
           <button v-if="q" class="btn-ghost btn-sm" type="button" title="清空搜索" @click="q = ''">清空</button>
+          <select v-model="statusFilter" class="filter filter-sel" aria-label="按状态筛选计划任务">
+            <option value="all">全部状态</option>
+            <option value="enabled">仅启用</option>
+            <option value="disabled">仅停用</option>
+            <option value="failed">上次失败</option>
+          </select>
           <RefreshBtn sm @click="load" />
         </div>
         <div class="t-scroll">
@@ -427,6 +458,7 @@ const {
             <SortTh label="表达式" :active="isSorted('expr')" :dir="sortDir" @sort="toggleSort('expr')" />
             <SortTh label="命令" :active="isSorted('command')" :dir="sortDir" @sort="toggleSort('command')" />
             <SortTh class="col-opt" label="用户" :active="isSorted('user')" :dir="sortDir" @sort="toggleSort('user')" />
+            <th>启用</th>
             <SortTh label="上次执行" :active="isSorted('last_run_at')" :dir="sortDir" @sort="toggleSort('last_run_at')" />
             <SortTh class="col-next" label="下次预览" :active="isSorted('next')" :dir="sortDir" @sort="toggleSort('next')" />
             <th />
@@ -443,6 +475,13 @@ const {
               <td class="mono">{{ j.expr }}</td>
               <td class="mono dim ellipsis" :title="j.command">{{ j.command }}</td>
               <td class="col-opt">{{ j.user }}</td>
+              <td>
+                <label class="switch switch-sm" :title="j.enabled ? '已启用，点击停用' : '已停用，点击启用'">
+                  <input type="checkbox" :checked="j.enabled" :disabled="!canManage || toggleBusy === j.id"
+                    @change="toggleEnabled(j, ($event.target as HTMLInputElement).checked)" />
+                  <i />
+                </label>
+              </td>
               <!-- 「上次执行」必须带成败：此前只显示时间，用户看到「10-20 03:00」却不知道
                    那次成没成（`last_status` 在后端有回写、前端类型里也声明了，但从没渲染）。
                    取值来自后端 `run_outcome`：ok / exit N / killed：… -->
@@ -467,11 +506,12 @@ const {
           :title="canManage ? '' : '无 cron.manage 权限'" @click="del = j">删除</button>
               </td>
             </tr>
-            <tr v-if="!pageRows.length"><td colspan="7">
-              <EmptyState :title="`没有匹配「${q.trim()}」的任务`"
-                hint="换个关键词，或清空搜索查看全部任务。">
+            <tr v-if="!pageRows.length"><td colspan="8">
+              <EmptyState
+                :title="q.trim() ? `没有匹配「${q.trim()}」的任务` : (statusFilter === 'enabled' ? '没有启用中的任务' : statusFilter === 'disabled' ? '没有已停用的任务' : statusFilter === 'failed' ? '没有上次执行失败的任务' : '暂无任务')"
+                :hint="(q.trim() || statusFilter !== 'all') ? '换个关键词或筛选条件，或清空后查看全部任务。' : '创建一个计划任务后会显示在这里。'">
                 <template #cta>
-                  <button class="btn-ghost" type="button" @click="q = ''">清空搜索</button>
+                  <button v-if="q.trim() || statusFilter !== 'all'" class="btn-ghost" type="button" @click="q = ''; statusFilter = 'all'">清空筛选</button>
                 </template>
               </EmptyState>
             </td></tr>

@@ -287,3 +287,54 @@ describe('计划任务 · Webhook 测试入口', () => {
     m.fake.assertClean(); m.cleanup()
   })
 })
+
+describe('计划任务 · 列表行内启停', () => {
+  it('点击启用开关会 PATCH enabled，并刷新列表', async () => {
+    const routes: Record<string, any> = {
+      [API.system.capabilities()]: capsAllOk(),
+      [API.cron.jobs()]: [job({ id: 'backup-db', enabled: true })],
+      [API.cron.patch('backup-db')]: { ok: true },
+      [API.cron.templates()]: [],
+    }
+    const m = await mountView({ component: CronView, routes, perms: PERMS })
+    const sw = Array.from(m.host.querySelectorAll('tbody input[type="checkbox"]'))
+      .find((el) => (el as HTMLInputElement).checked === true) as HTMLInputElement | undefined
+    expect(sw, '行内启用开关未找到').toBeTruthy()
+    sw!.checked = false
+    sw!.dispatchEvent(new Event('change'))
+    await m.flush()
+    expect(m.fake.count(API.cron.patch('backup-db'), 'PATCH')).toBe(1)
+    expect(m.fake.lastBody(API.cron.patch('backup-db'), 'PATCH')).toEqual({ enabled: false })
+    m.fake.assertClean(); m.cleanup()
+  })
+})
+
+describe('计划任务 · 状态快捷筛选', () => {
+  it('可按启用/停用/上次失败筛选', async () => {
+    const routes: Record<string, any> = {
+      [API.system.capabilities()]: capsAllOk(),
+      [API.cron.jobs()]: [
+        job({ id: 'a-enabled', enabled: true, last_status: 'ok' }),
+        job({ id: 'b-disabled', enabled: false, last_status: null }),
+        job({ id: 'c-failed', enabled: true, last_status: 'exit 1' }),
+      ],
+      [API.cron.templates()]: [],
+    }
+    const m = await mountView({ component: CronView, routes, perms: PERMS })
+    const sel = m.host.querySelector('select[aria-label="按状态筛选计划任务"]') as HTMLSelectElement
+    expect(sel).toBeTruthy()
+
+    sel.value = 'disabled'
+    sel.dispatchEvent(new Event('change'))
+    await m.flush()
+    expect(m.host.textContent).toContain('b-disabled')
+    expect(m.host.textContent).not.toContain('a-enabled')
+
+    sel.value = 'failed'
+    sel.dispatchEvent(new Event('change'))
+    await m.flush()
+    expect(m.host.textContent).toContain('c-failed')
+    expect(m.host.textContent).not.toContain('a-enabled')
+    m.fake.assertClean(); m.cleanup()
+  })
+})

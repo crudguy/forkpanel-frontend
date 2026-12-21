@@ -44,6 +44,12 @@ import { useTableControls, type SortColumn } from '@/composables/useTableControl
 
 const auth = useAuthStore()
 const plans = ref<Plan[]>([])
+const planResultFilter = ref<'all' | 'failed' | 'partial' | 'ok' | 'never'>('all')
+const filteredPlans = computed(() => plans.value.filter((p) => {
+  if (planResultFilter.value === 'all') return true
+  if (planResultFilter.value === 'never') return !p.last_result
+  return p.last_result === planResultFilter.value
+}))
 // ── 计划表：分页 + 排序（全站表格约定）──
 // 文本按字段原文比较；保留份数是数值设置项、加密是布尔；上次执行按时间倒序最有用。
 const planSortCols: SortColumn<Plan>[] = [
@@ -62,9 +68,10 @@ const {
   total: planTotal, sortDir: planSortDir, toggleSort: planToggleSort,
   changeSize: planChangeSize, gotoPage: planGotoPage, isSorted: planIsSorted,
 } = useTableControls<Plan>({
-  rows: plans, defaultSize: 100, defaultSort: { key: 'id', dir: 'asc' }, columns: planSortCols,
+  rows: filteredPlans, defaultSize: 100, defaultSort: { key: 'id', dir: 'asc' }, columns: planSortCols,
   persistKey: 'backups.plans',
 })
+watch(planResultFilter, () => { planPage.value = 1 })
 /** 数据库连接（`kind=db` 的目标下拉）。无 DB 权限/不支持时保持空数组，UI 给提示。 */
 const dbConns = ref<{ id: number; name: string; engine: string }[]>([])
 async function loadDbConns() {
@@ -286,15 +293,25 @@ const {
          请求还在飞就渲染了「暂无…」空态（带 CTA），数据到达后整块跳变；
          且加载失败时列表区与空列表长得一样，用户分不清是"没有"还是"没加载出来"。 -->
       <div v-if="loading && !plans.length" class="skeleton box" />
-      <div v-else-if="planTotal" class="card flush toolbar-card list-card">
+      <div v-else-if="plans.length" class="card flush toolbar-card list-card">
         <div class="card-toolbar">
-          <span class="count">共 {{ plans.length }} 个计划</span>
+          <span class="count">
+            <template v-if="planResultFilter !== 'all'">找到 {{ filteredPlans.length }} / 共 {{ plans.length }} 个计划</template>
+            <template v-else>共 {{ plans.length }} 个计划</template>
+          </span>
           <span class="spacer" />
+          <select v-model="planResultFilter" class="filter filter-sel" aria-label="按上次结果筛选备份计划">
+            <option value="all">全部结果</option>
+            <option value="failed">上次失败</option>
+            <option value="partial">部分成功</option>
+            <option value="ok">上次成功</option>
+            <option value="never">从未执行</option>
+          </select>
           <RefreshBtn :disabled="busy" sm @click="load" />
         </div>
         <!-- 横滚只发生在表格上：卡片已改 overflow:hidden，否则窄屏横滚会把工具条一起带走 -->
         <div class="t-scroll">
-        <table class="fixed" v-table-nav>
+        <table v-if="planTotal" class="fixed" v-table-nav>
           <colgroup>
             <col class="w-bid" /><col class="w-bkind" /><col class="w-btarget" /><col class="w-bdest" /><col class="w-bkeep" /><col class="w-benc" /><col class="w-bremote" /><col class="w-brun" /><col class="w-bacts" />
           </colgroup>
@@ -343,6 +360,12 @@ const {
             </tr>
           </tbody>
         </table>
+        <EmptyState v-else :title="planResultFilter !== 'all' ? '没有匹配结果的备份计划' : '暂无备份计划'"
+          :hint="planResultFilter !== 'all' ? '换个筛选条件，或切回全部结果。' : undefined">
+          <template v-if="planResultFilter !== 'all'" #cta>
+            <button class="btn-ghost" type="button" @click="planResultFilter = 'all'">查看全部结果</button>
+          </template>
+        </EmptyState>
         </div>
         <TablePager :total="planTotal" :page="planPage" :size="planSize" :page-count="planPageCount"
           @update:page="planGotoPage" @update:size="planChangeSize" />
@@ -706,4 +729,5 @@ const {
    `th,td{text-align:left}`（显式声明优先）——这条规则曾静默失效很久。
    实际由公共 `th.num, td.num{text-align:right}` 承担，单元格上标 .num 即可。 */
 
+.filter-sel { width: auto; flex: 0 1 150px; min-width: 120px; }
 </style>

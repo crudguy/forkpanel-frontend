@@ -83,3 +83,30 @@ describe('命令面板动作直达 · 目标页接住 ?action=', () => {
     backup.cleanup()
   })
 })
+
+describe('备份计划 · 上次结果筛选', () => {
+  it('按上次结果过滤计划列表', async () => {
+    const m = await mountView({
+      component: BackupsView,
+      caps: capsAllOk(),
+      perms: PERMS,
+      routes: {
+        ...READS,
+        [API.backups.list()]: [
+          { id: 1, kind: 'panel', target: 'panel', cron_expr: '', keep_count: 7, dest_dir: 'plans', enabled: true, last_run_at: 1, last_result: 'ok', encrypt: true, remote_kind: null, remote_url: null, remote_bucket: null, remote_prefix: null, remote_region: null, remote_user: null, remote_has_secret: false },
+          { id: 2, kind: 'db', target: 'main', cron_expr: '', keep_count: 7, dest_dir: 'plans', enabled: true, last_run_at: 2, last_result: 'failed', encrypt: true, remote_kind: null, remote_url: null, remote_bucket: null, remote_prefix: null, remote_region: null, remote_user: null, remote_has_secret: false },
+          { id: 3, kind: 'site', target: 'a', cron_expr: '', keep_count: 7, dest_dir: 'plans', enabled: true, last_run_at: null, last_result: null, encrypt: false, remote_kind: null, remote_url: null, remote_bucket: null, remote_prefix: null, remote_region: null, remote_user: null, remote_has_secret: false },
+        ],
+      },
+    })
+    const sel = m.host.querySelector('select[aria-label="按上次结果筛选备份计划"]') as HTMLSelectElement
+    expect(sel).toBeTruthy()
+    sel.value = 'failed'
+    sel.dispatchEvent(new Event('change'))
+    await m.flush()
+    expect(m.host.textContent).toContain('找到 1 / 共 3 个计划')
+    expect(m.host.textContent).toContain('main')
+    expect(m.host.textContent).not.toContain('/var/www') // sanity; not present
+    m.fake.assertClean(); m.cleanup()
+  })
+})
