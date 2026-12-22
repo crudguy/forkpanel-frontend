@@ -26,7 +26,7 @@
  *    编辑并应用 WAF，但界面必须如实说明「改动会保存，启用站点后才下发」。
  *    ⚠ 应用前重拉站点现值做基线比对，避免本页旧草稿覆盖站点弹窗刚保存的新值。
  */
-import { ref, onMounted, computed, nextTick, watch } from 'vue'
+import { ref, onMounted, onUnmounted, computed, nextTick, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { api, errorText, isUnsupported } from '@/api/client'
 import { API } from '@/api/endpoints'
@@ -144,6 +144,22 @@ const isCaddy = computed(() => auth.webBackend === 'caddy')
 // ⚠ 站点表单 useSiteForm.ts 与本页面共用同一个 normIp——两页提交的是同一个后端
 //   ip_allow/ip_deny 字段，各写一份必然漂移（改了口径会有一处漏改）。
 
+// ── 离开守卫（P2-4）：草稿未应用时切走要提醒，避免静默丢失 ──────────────
+// 声明必须**在 load() 之前**：load 的末行会复位 leaveBlock，晚声明会落进
+// TDZ 抛 ReferenceError（onMounted 首次 load 即触发）。
+/** 未应用的站点总数（含 IP 访问控制）。 */
+const dirtyCount = computed(() => sites.value.filter((s) => dirty(s)).length)
+/**
+ * 离开开关：只拦「带未应用改动切走」的那一次，不反复打扰。
+ * 置位＝dirtyCount 从 0 变非 0（用户刚改了草稿）；复位＝load()（应用成功 /
+ * 站点重载后草稿被重置成生效值）。beforeunload 只能在浏览器原生弹窗提示，
+ * 路由级拦截会打断 v-show 保状态，故文案保持简短。
+ */
+const leaveBlock = ref(false)
+
+/** 暴露给行为测试：验证「改草稿 → 置位 / load → 复位 / 干净时不挡」的守卫语义。 */
+defineExpose({ getDirtyCount: () => dirtyCount.value, isLeaveBlock: () => leaveBlock.value })
+
 async function load(silent = false) {
   await run(async () => {
     // 站点与模板一并加载：模板 CRUD/套用都在本页，统一 error/loading 通道
@@ -155,6 +171,8 @@ async function load(silent = false) {
     templates.value = t ?? []
     // 每次加载都重置草稿：下拉/输入是"当前生效值"的镜像，不留上次未应用的脏值
     drafts.value = Object.fromEntries((s ?? []).map(x => [x.id, toDraft(x)]))
+    // 重新加载后草稿回到「当前生效值」，未改动集合清空——离开守卫据此不挡
+    leaveBlock.value = false
   }, undefined, { silent })
 }
 
@@ -165,6 +183,19 @@ async function load(silent = false) {
 function dirty(s: Site): boolean {
   return draftDirty(s, drafts.value[s.id])
 }
+
+/** 用户改了草稿（dirtyCount 0 → 非 0）即置位：关页 / 切走时 beforeunload 提醒。 */
+watch(dirtyCount, (n, prev) => {
+  if (n > 0 && (prev ?? 0) === 0) leaveBlock.value = true
+})
+
+function onBeforeUnload(e: BeforeUnloadEvent) {
+  if (!leaveBlock.value || dirtyCount.value === 0) return
+  e.preventDefault()
+  e.returnValue = ''
+}
+onMounted(() => { window.addEventListener('beforeunload', onBeforeUnload) })
+onUnmounted(() => { window.removeEventListener('beforeunload', onBeforeUnload) })
 
 /** ?site=<name>（站点编辑弹窗入口）：load 之后才有站点可匹配，故由 watch(sites) 触发。 */
 async function focusFromQuery() {

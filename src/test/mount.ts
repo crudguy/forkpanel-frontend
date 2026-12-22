@@ -8,7 +8,7 @@
  *   两次 `createPinia()` 会让用例往 A 写 capabilities、组件从 B 读（全是
  *   undefined），"全部可用"的用例静默通过、"置灰"的用例红得莫名其妙。
  */
-import { createApp, defineComponent, h, nextTick, type App, type Component } from 'vue'
+import { createApp, defineComponent, h, nextTick, type App, type Component, type Ref } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { CAP, type Capability, type CapabilityMap } from '@/api/types'
@@ -29,12 +29,16 @@ export interface MountOptions {
   tier?: 'nano' | 'small' | 'standard'
   /** 初始路由 query：验证 `?at=` 这类 URL 参数驱动的行为 */
   query?: Record<string, string>
+  /** 可选：把目标组件的 Vue ref 接到返回值上，用于读取 `defineExpose` 的实例。 */
+  componentRef?: Ref<unknown>
 }
 
 export interface Mounted {
   host: HTMLElement
   app: App
   auth: ReturnType<typeof useAuthStore>
+  /** 可选：传入 MountOptions.componentRef 后，这里可访问目标组件 defineExpose 出来的 API。 */
+  componentRef?: unknown
   fake: ApiFake
   flush: () => Promise<void>
   cleanup: () => void
@@ -87,7 +91,10 @@ export async function mountView(opts: MountOptions): Promise<Mounted> {
   const host = document.createElement('div')
   document.body.appendChild(host)
   const app = createApp(defineComponent({
-    render: () => h(opts.component, opts.props ?? {}),
+    render: () => h(opts.component, {
+      ref: opts.componentRef,
+      ...(opts.props ?? {}),
+    } as never),
   }))
   app.use(pinia)
   app.use(router)
@@ -101,7 +108,9 @@ export async function mountView(opts: MountOptions): Promise<Mounted> {
   await flushPromises()
 
   return {
-    host, app, auth, fake,
+    host, app, auth,
+    componentRef: opts.componentRef ? opts.componentRef.value : undefined,
+    fake,
     flush: flushPromises,
     cleanup: () => {
       app.unmount()
