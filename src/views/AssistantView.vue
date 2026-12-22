@@ -178,17 +178,13 @@ const llmStatusText: Record<LlmStatus, string> = {
 </template>
 
 <style scoped>
-/* 提问区是全页第一落点：顶部渐变细线 + 更实的底 + 阴影，让它从页面里"浮"出来，
+/* 提问区是全页第一落点：更实的底 + 阴影，让它从页面里"浮"出来，
    一眼就知道从这里开始。 */
 .ask {
   position: relative; overflow: hidden;
   padding: 18px; border: 1px solid var(--c-border-strong);
   border-radius: var(--radius-md); margin-bottom: 16px;
   background: var(--c-glass); box-shadow: var(--shadow);
-}
-.ask::before {
-  content: ''; position: absolute; inset: 0 0 auto 0; height: 2px;
-  background: var(--gradient);
 }
 /* 快捷提问做成"可点的引导按钮"，而非透明过滤器标签。 */
 .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
