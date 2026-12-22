@@ -330,6 +330,30 @@ function saveUriRules() {
   closeUriRules()
 }
 
+// ── 空闲连接超时（第一波⑤，049）：逐站草稿编辑，与路径规则同款「格下小按钮 + 弹窗」 ──
+// 同样不加列；保存回草稿、随「应用」恒下发（conn_idle_timeout，0 也发，确保可清空）。
+const idleSiteId = ref<number | null>(null)
+const idleSec = ref<number>(0)
+const idleError = ref('')
+const idleName = computed(() => sites.value.find(s => s.id === idleSiteId.value)?.name ?? '')
+const idleOpen = computed(() => idleSiteId.value !== null)
+function openIdle(s: Site) {
+  idleSiteId.value = s.id
+  idleSec.value = drafts.value[s.id]?.connIdle ?? 0
+  idleError.value = ''
+}
+function closeIdle() { idleSiteId.value = null }
+function saveIdle() {
+  const n = idleSec.value
+  if (!Number.isInteger(n) || n < 0 || n > 300) {
+    idleError.value = '空闲连接超时需在 0 ~ 300 秒之间（0 = 不覆盖，沿用默认 75s）'
+    return
+  }
+  const d = idleSiteId.value != null ? drafts.value[idleSiteId.value] : undefined
+  if (d) d.connIdle = n
+  closeIdle()
+}
+
 // ─────────────────────────── 策略模板（026） ───────────────────────────
 // 模板 CRUD / 套用的表单、弹窗与提交动作都在 useWafTemplates；
 // 视图只保留模板与这一处接线：assertFresh / reload 由本页注入（与逐站应用共用）。
@@ -497,6 +521,13 @@ onMounted(() => { void load(); void loadEvents(); void loadAlert() })
                   :disabled="!canApply" title="每 IP 同时存活的连接数上限；0 = 不限（与限速正交）" />
                 <span v-else-if="drafts[s.id].on && isCaddy" class="dim">—</span>
                 <span v-else class="dim">—</span>
+                <!-- 空闲连接超时（049）：不另加列，挂在连接数格下，随「应用」一起下发 -->
+                <button v-if="drafts[s.id].on && !isCaddy" type="button" class="ur-link idle-link"
+                  :aria-label="`${s.name} 空闲连接超时`" :disabled="!canApply"
+                  :title="drafts[s.id].connIdle ? `已设空闲连接超时 ${drafts[s.id].connIdle} 秒` : '设置空闲连接超时（秒，0 = 不覆盖；防慢速长连接占用 worker）'"
+                  @click="openIdle(s)">
+                  超时{{ drafts[s.id].connIdle ? ` ${drafts[s.id].connIdle}` : ' +' }}
+                </button>
               </td>
               <td class="col-opt ip-cell">
                 <input class="ip" v-model="drafts[s.id].ipAllow" placeholder="白名单" spellcheck="false"
@@ -698,6 +729,8 @@ onMounted(() => { void load(); void loadEvents(); void loadAlert() })
       <p>每秒请求数填 0 表示不限速；只有限速时突发量才有意义。超限请求返回 429。<code>/.well-known</code> 路径始终放行，避免影响证书自动续期。<b>部分站点暂不支持限速</b>，这类站点的限速项会置灰。</p>
       <h4>按路径限速</h4>
       <p>限速格下方的<b>「路径」</b>按钮可为单个 URI 前缀单独设限速（如 <code>/api</code> 放 500/s、<code>/download</code> 压到 10/s），每条规则独立计数、与整站限速互不挤占。前缀匹配（<code>/api</code> 覆盖 <code>/api</code> 及其子路径），同一前缀只能有一条规则。仅 nginx 后端支持；caddy 后端传非空规则会被拒绝。</p>
+      <h4>连接数与空闲超时</h4>
+      <p>限速与连接数互不依赖：<b>不限速也能限制每 IP 同时存活的连接数</b>。连接数格下方的<b>「超时」</b>按钮可设置空闲连接保留时长（0 = 不覆盖，沿用默认 75 秒；1~300 秒），用于回收响应完成后长期闲置的连接，防止慢速长连接占满处理配额。仅 nginx 后端支持；caddy 后端不支持站点级空闲超时。</p>
       <h4>访问控制（IP 白名单 / 黑名单）</h4>
       <ul>
         <li>填单个 IP 或网段（仅 IPv4），用逗号或空格分隔。</li>
@@ -861,6 +894,36 @@ onMounted(() => { void load(); void loadEvents(); void loadAlert() })
       </div>
     </div>
     </Teleport>
+
+    <!-- 空闲连接超时（049）：先存草稿，随站点「应用」一起下发 -->
+    <Teleport to="body">
+    <div v-if="idleOpen" class="mask" @click.self="closeIdle">
+      <div class="modal" role="dialog" aria-modal="true">
+        <div class="modal-head">
+          <h3 class="modal-title">空闲连接超时 · {{ idleName }}</h3>
+          <button class="modal-close" type="button" aria-label="关闭" @click="closeIdle">
+            <Icon name="close" :size="16" />
+          </button>
+        </div>
+        <p class="modal-lead">
+          设置响应完成后空闲连接的保留秒数，回收长期闲置的连接、防止慢速长连接占用处理配额。
+          0 表示不覆盖（沿用默认 75 秒），可填 1~300 秒；与限速、并发连接数互不依赖。
+          此处仅改草稿，点「保存」后还需在站点行点「应用」才会下发。
+        </p>
+        <p v-if="idleError" class="err-bar form-msg" role="alert">{{ idleError }}</p>
+        <label class="blk"><span class="blk-t">空闲连接超时（秒，0 = 不覆盖）</span>
+          <input v-model.number="idleSec" type="number" min="0" max="300"
+            class="num" aria-label="空闲连接超时秒数" />
+        </label>
+        <div class="modal-foot">
+          <div class="modal-actions">
+            <button class="btn-ghost" @click="closeIdle">取消</button>
+            <button class="btn-primary" @click="saveIdle">保存草稿</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    </Teleport>
   </div>
 </template>
 
@@ -1018,6 +1081,9 @@ col.w-etua { width: 150px; }
   color: var(--c-primary); font-size: var(--fs-12); cursor: pointer; white-space: nowrap; }
 .ur-link:hover { text-decoration: underline; }
 .ur-link:disabled { opacity: .5; cursor: default; text-decoration: none; }
+/* 空闲超时按钮挂在更窄的连接数列（70px，内容宽 44px）：真机实测「超时 300」=47px
+   会溢出，故限宽并省略，绝不撑破已定宽的表格；单位与完整值在 title / 弹窗里给出。 */
+.idle-link { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .ur-head, .ur-row { display: grid; grid-template-columns: 1.4fr 1fr 1fr 46px; gap: 8px; align-items: center; }
 .ur-head { font-size: var(--fs-12); color: var(--c-text-dim); margin: 10px 0 6px; }
 .ur-row { margin-bottom: 6px; }

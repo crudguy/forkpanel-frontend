@@ -4731,6 +4731,8 @@ export interface components {
             waf_observe?: boolean;
             /** @description 按 URI 路径的细粒度限速规则（048）；空数组 = 未配置 */
             waf_uri_rate_rules?: components["schemas"]["UriRateRule"][];
+            /** @description 空闲连接超时秒数（049）；null/0 = 不覆盖（沿用 nginx 默认 75s）；1~300 = 站点级 keepalive_timeout */
+            waf_conn_idle_timeout?: number | null;
             /** @description 反代后端列表（kind=proxy 时存在，如 ["http://127.0.0.1:3000"]）；其余为 null */
             upstreams?: string[] | null;
             /** @description php-fpm 目标（kind=php 时存在，unix:/path.sock | host:port）；其余为 null */
@@ -4943,11 +4945,13 @@ export interface components {
             rate_per_sec?: number;
             /** @description 突发桶容量；缺省 = rate * 2 */
             burst?: number;
-            /** @description 每 IP 并发连接数上限；0 / 缺省 = 不限。与 rate_per_sec 正交：不限速也可限制连接数（渲染 nginx limit_conn，超限 429）。防慢连接 / 长轮询挤占。⚠ 仅 nginx 支持：当前 Web 服务器为 Caddy 时传入非 0 会被拒绝（10001），因标准 Caddy 无并发连接限制指令 */
+            /** @description 每 IP 并发连接数上限；0 / 缺省 = 不限。与 rate_per_sec 正交：不限速也可限制连接数（渲染 nginx limit_conn，超限 429）。防慢连接 / 长轮询挤占。⚠ 仅 nginx 支持：当前 Web 服务器为 Caddy 时传入非 0 会被拒绝（10009），因标准 Caddy 无并发连接限制指令 */
             conn_max?: number;
-            /** @description 观察模式（P1-6a）：规则命中**只写日志、不返回 403**，用于上线前先看误杀情况再决定是否开启拦截。**省略 = 保留库中现值**（与 rate/burst/conn_max 同语义），只在 waf_enabled 为真时有意义。⚠ 作用范围仅限 WAF 关键词/UA/方法类规则：敏感文件与备份/版本库路径拦截、IP 白名单、限速与并发限制**不受影响**——它们要么是硬性硬化底线，要么与 WAF 规则无关。⚠ 仅 nginx 支持：Caddy 下观察语义不成立（会变成直接 403），传入 true 会被拒绝（10001） */
+            /** @description 空闲连接超时秒数（第一波⑤）：渲染 server 级 keepalive_timeout <n>s 覆盖 nginx 默认 75s，回收已完成响应后长期空闲的 keep-alive 连接，防慢速长连接挤占 worker 配额；与 rate_per_sec / conn_max 正交。**0 / 缺省 = 不覆盖**（PATCH 语义：省略沿用库中现值，显式 0 清空），上限 300 秒。⚠ 不替代 client_header_timeout 防 Slowloris。⚠ 仅 nginx 支持：Caddy 下传入非 0 会被拒绝（10009） */
+            conn_idle_timeout?: number;
+            /** @description 观察模式（P1-6a）：规则命中**只写日志、不返回 403**，用于上线前先看误杀情况再决定是否开启拦截。**省略 = 保留库中现值**（与 rate/burst/conn_max 同语义），只在 waf_enabled 为真时有意义。⚠ 作用范围仅限 WAF 关键词/UA/方法类规则：敏感文件与备份/版本库路径拦截、IP 白名单、限速与并发限制**不受影响**——它们要么是硬性硬化底线，要么与 WAF 规则无关。⚠ 仅 nginx 支持：Caddy 下观察语义不成立（会变成直接 403），传入 true 会被拒绝（10009） */
             observe?: boolean;
-            /** @description 按 URI 路径的细粒度限速规则（第一波④）。每条规则一个独立 limit_req zone，与整站限速互不挤占额度。**省略 = 保留库中现值**（PATCH 语义）；显式传空数组 = 清空全部规则。⚠ 仅 nginx 支持：Caddy 下传入非空数组会被拒绝（10001），因标准 Caddy 无 rate_limit 模块 */
+            /** @description 按 URI 路径的细粒度限速规则（第一波④）。每条规则一个独立 limit_req zone，与整站限速互不挤占额度。**省略 = 保留库中现值**（PATCH 语义）；显式传空数组 = 清空全部规则。⚠ 仅 nginx 支持：Caddy 下传入非空数组会被拒绝（10009），因标准 Caddy 无 rate_limit 模块 */
             uri_rate_rules?: components["schemas"]["UriRateRule"][];
         };
         UriRateRule: {

@@ -33,6 +33,12 @@ export interface Draft {
   observe: boolean
   /** 按 URI 路径的细粒度限速规则（048）：空数组 = 未配置。与整站 rate 正交。 */
   uriRules: UriRateRule[]
+  /**
+   * 空闲连接超时秒数（049）：0 = 不覆盖（沿用 nginx 默认 75s），1~300 = 站点级 keepalive_timeout。
+   * 与 rate / conn 正交：回收已完成响应后长期空闲的 keep-alive 连接，防慢速长连接占 worker 配额。
+   * 必须恒下发（0 也发），否则清空旧值会失效（后端 PATCH 语义"省略 = 保留"）。
+   */
+  connIdle: number
   ipAllow: string
   ipDeny: string
 }
@@ -110,6 +116,7 @@ export function toDraft(s: Site): Draft {
     conn: s.waf_conn_max ?? 0,
     observe: !!s.waf_observe,
     uriRules: normalizeUriRules(s.waf_uri_rate_rules),
+    connIdle: s.waf_conn_idle_timeout ?? 0,
     ipAllow: showIps(s.ip_allow ?? []),
     ipDeny: showIps(s.ip_deny ?? []),
   }
@@ -133,6 +140,7 @@ export function draftDirty(s: Site, d: Draft | undefined): boolean {
     || d.rate !== (s.waf_rate_per_sec ?? 0)
     || d.burst !== (s.waf_burst ?? 0)
     || d.conn !== (s.waf_conn_max ?? 0)
+    || d.connIdle !== (s.waf_conn_idle_timeout ?? 0)
     || d.observe !== !!s.waf_observe
     || JSON.stringify(normalizeUriRules(d.uriRules))
       !== JSON.stringify(normalizeUriRules(s.waf_uri_rate_rules)))
@@ -166,6 +174,7 @@ export function siteBase(s: Site) {
  * `observe` 同样恒下发：后端"省略 = 保留"，不下发就等于本页的开关是假控件。
  * `uri_rate_rules` 同样恒下发（空数组也要发）：后端 PATCH 语义"省略 = 保留、
  * 显式空数组 = 清空"，不下发空数组就无法清空已有路径规则——又是一个假控件。
+ * `conn_idle_timeout` 同理恒下发（0 也要发），否则无法清空已有空闲超时。
  */
 export function draftWafSeg(d: Draft) {
   if (!d.on) return { enabled: false }
@@ -177,6 +186,7 @@ export function draftWafSeg(d: Draft) {
     conn_max: d.conn || 0,
     observe: d.observe,
     uri_rate_rules: normalizeUriRules(d.uriRules),
+    conn_idle_timeout: d.connIdle || 0,
   }
 }
 
@@ -249,6 +259,7 @@ export function applyBaseline(s: Site): string {
     waf_conn_max: s.waf_conn_max ?? null,
     waf_observe: !!s.waf_observe,
     waf_uri_rate_rules: normalizeUriRules(s.waf_uri_rate_rules),
+    waf_conn_idle_timeout: s.waf_conn_idle_timeout ?? 0,
     ip_allow: [...(s.ip_allow ?? [])].sort(),
     ip_deny: [...(s.ip_deny ?? [])].sort(),
   })

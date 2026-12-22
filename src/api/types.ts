@@ -271,6 +271,8 @@ export interface Site {
   waf_observe: boolean
   /** 按 URI 路径的细粒度限速规则（048）；空数组 / null = 未配置 */
   waf_uri_rate_rules: UriRateRule[] | null
+  /** 空闲连接超时秒数（049）；null/0 = 不覆盖（沿用 nginx 默认 75s），1~300 = 站点级 keepalive_timeout */
+  waf_conn_idle_timeout: number | null
   /** 反代后端列表（kind=proxy 时存在）；static/php 为 null */
   upstreams: string[] | null
   /** php-fpm 目标（kind=php 时存在）；其余为 null */

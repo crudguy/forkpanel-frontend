@@ -11,12 +11,12 @@ const site = (p: Partial<Site> = {}): Site =>
     id: 1, name: 'a.com', domains: ['a.com'], root: '/var/www/a',
     kind: 'static', enabled: true, waf_enabled: false, waf_profile: 'basic',
     waf_rate_per_sec: 0, waf_burst: 0, waf_conn_max: 0, waf_observe: false,
-    waf_uri_rate_rules: [], upstreams: null, fpm: null, ip_allow: null, ip_deny: null,
+    waf_uri_rate_rules: [], waf_conn_idle_timeout: null, upstreams: null, fpm: null, ip_allow: null, ip_deny: null,
     ...p,
   }) as Site
 
 const draft = (p: Partial<Draft> = {}): Draft => ({
-  on: true, profile: 'basic', rate: 0, burst: 0, conn: 0, observe: false,
+  on: true, profile: 'basic', rate: 0, burst: 0, conn: 0, connIdle: 0, observe: false,
   uriRules: [], ipAllow: '', ipDeny: '', ...p,
 })
 

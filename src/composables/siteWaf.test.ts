@@ -85,6 +85,7 @@ const site = (p: Partial<Site> = {}): Site =>
     waf_conn_max: 0,
     waf_observe: false,
     waf_uri_rate_rules: [],
+    waf_conn_idle_timeout: null,
     upstreams: null,
     fpm: null,
     ip_allow: null,
@@ -98,6 +99,7 @@ const draft = (p: Partial<Draft> = {}): Draft => ({
   rate: 0,
   burst: 0,
   conn: 0,
+  connIdle: 0,
   observe: false,
   uriRules: [],
   ipAllow: '',
@@ -157,6 +159,7 @@ describe('toDraft：站点现值 → 草稿', () => {
       rate: 0,
       burst: 0,
       conn: 0,
+      connIdle: 0,
       observe: false,
       uriRules: [],
       ipAllow: '',
@@ -279,19 +282,19 @@ describe('draftWafSeg：草稿 → waf 段', () => {
   it('★ 不限速（rate=0）时不下发 burst，即使 burst 有值', () => {
     // 反例：不限速却带 burst 会被后端 400（那属于"配了但没生效"，后端刻意拒绝）。
     expect(draftWafSeg(draft({ rate: 0, burst: 20 }))).toEqual({
-      enabled: true, profile: 'basic', rate_per_sec: 0, conn_max: 0, observe: false, uri_rate_rules: [],
+      enabled: true, profile: 'basic', rate_per_sec: 0, conn_max: 0, observe: false, uri_rate_rules: [], conn_idle_timeout: 0,
     })
   })
 
   it('★ 限速且 burst>0 时下发 burst', () => {
     expect(draftWafSeg(draft({ rate: 50, burst: 100 }))).toEqual({
-      enabled: true, profile: 'basic', rate_per_sec: 50, burst: 100, conn_max: 0, observe: false, uri_rate_rules: [],
+      enabled: true, profile: 'basic', rate_per_sec: 50, burst: 100, conn_max: 0, observe: false, uri_rate_rules: [], conn_idle_timeout: 0,
     })
   })
 
   it('限速但 burst=0 时不发 burst（交后端按 rate×2 算）', () => {
     expect(draftWafSeg(draft({ rate: 50, burst: 0 }))).toEqual({
-      enabled: true, profile: 'basic', rate_per_sec: 50, conn_max: 0, observe: false, uri_rate_rules: [],
+      enabled: true, profile: 'basic', rate_per_sec: 50, conn_max: 0, observe: false, uri_rate_rules: [], conn_idle_timeout: 0,
     })
   })
 
@@ -432,5 +435,25 @@ describe('applyBaseline / hasConflict：应用前的草稿冲突检测', () => {
   it('活性自检：基线确实取了字段快照，且非基线字段不会改变它', () => {
     expect(applyBaseline(site())).not.toBe(applyBaseline(site({ waf_enabled: true })))
     expect(applyBaseline(site())).toBe(applyBaseline(site({ enabled: false })))
+  })
+})
+
+describe('connIdle：空闲连接超时（049）全链路', () => {
+  it('toDraft 把 null/数值落成 0/原值', () => {
+    expect(toDraft(site({ waf_conn_idle_timeout: null })).connIdle).toBe(0)
+    expect(toDraft(site({ waf_conn_idle_timeout: 20 })).connIdle).toBe(20)
+  })
+  it('★ 0 与 null 等价（都不覆盖），不判脏也不判冲突', () => {
+    const s = site({ waf_enabled: true, waf_conn_idle_timeout: null })
+    expect(draftDirty(s, toDraft(s))).toBe(false)
+    expect(hasConflict(s, site({ waf_enabled: true, waf_conn_idle_timeout: 0 }))).toBe(false)
+  })
+  it('★ 改了空闲超时必须判脏、进基线，且恒下发（0 也发，确保可清空）', () => {
+    const s = site({ waf_enabled: true, waf_conn_idle_timeout: 20 })
+    expect(draftDirty(s, draft({ connIdle: 0 }))).toBe(true)
+    expect(draftDirty(s, draft({ connIdle: 20 }))).toBe(false)
+    expect(hasConflict(s, site({ waf_enabled: true, waf_conn_idle_timeout: 0 }))).toBe(true)
+    expect(draftWafSeg(draft({ connIdle: 0 }))).toMatchObject({ conn_idle_timeout: 0 })
+    expect(draftWafSeg(draft({ connIdle: 20 }))).toMatchObject({ conn_idle_timeout: 20 })
   })
 })
