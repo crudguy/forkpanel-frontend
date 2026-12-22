@@ -14,6 +14,25 @@
 
 import type { Site, UriRateRule, WafTemplate } from '@/api/types'
 
+/** 方法白名单可选方法全集（050）：顺序与后端 `WAF_METHODS` 一致（规范化排序口径）。 */
+export const WAF_METHODS = ['GET', 'HEAD', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'] as const
+
+/**
+ * 方法白名单规范化：trim + 大写 + 过滤非法值 + 去重 + 按固定顺序排序。
+ *
+ * 与后端 `normalize_method_allow` 同一口径：只换输入顺序 / 大小写不算改动，
+ * 否则「应用」按钮会为无意义差异亮起、基线比对误报冲突。过滤非法值同时
+ * 保证前端不会把未知字符串发出去（后端仍会 400 兜底）。
+ */
+export function normalizeMethods(list: readonly string[] | null | undefined): string[] {
+  const set = new Set<string>()
+  for (const raw of list ?? []) {
+    const up = raw.trim().toUpperCase()
+    if ((WAF_METHODS as readonly string[]).includes(up)) set.add(up)
+  }
+  return WAF_METHODS.filter(m => set.has(m))
+}
+
 /** 每站点一份草稿：就地编辑，点「应用」才下发。 */
 export interface Draft {
   on: boolean
@@ -39,6 +58,12 @@ export interface Draft {
    * 必须恒下发（0 也发），否则清空旧值会失效（后端 PATCH 语义"省略 = 保留"）。
    */
   connIdle: number
+  /**
+   * 方法白名单（050）：空数组 = 未配置（按档位默认：严格档 7 方法 / 基础档不限制）。
+   * 非空 = 仅放行列表内方法，其余 405。基础档也可配（第一波⑦）。
+   * 必须恒下发（空数组也发），否则清空旧值会失效（后端 PATCH 语义"省略 = 保留"）。
+   */
+  methodAllow: string[]
   ipAllow: string
   ipDeny: string
 }
@@ -117,6 +142,7 @@ export function toDraft(s: Site): Draft {
     observe: !!s.waf_observe,
     uriRules: normalizeUriRules(s.waf_uri_rate_rules),
     connIdle: s.waf_conn_idle_timeout ?? 0,
+    methodAllow: normalizeMethods(s.waf_method_allow),
     ipAllow: showIps(s.ip_allow ?? []),
     ipDeny: showIps(s.ip_deny ?? []),
   }
@@ -143,7 +169,9 @@ export function draftDirty(s: Site, d: Draft | undefined): boolean {
     || d.connIdle !== (s.waf_conn_idle_timeout ?? 0)
     || d.observe !== !!s.waf_observe
     || JSON.stringify(normalizeUriRules(d.uriRules))
-      !== JSON.stringify(normalizeUriRules(s.waf_uri_rate_rules)))
+      !== JSON.stringify(normalizeUriRules(s.waf_uri_rate_rules))
+    || JSON.stringify(normalizeMethods(d.methodAllow))
+      !== JSON.stringify(normalizeMethods(s.waf_method_allow)))
 }
 
 /**
@@ -187,6 +215,7 @@ export function draftWafSeg(d: Draft) {
     observe: d.observe,
     uri_rate_rules: normalizeUriRules(d.uriRules),
     conn_idle_timeout: d.connIdle || 0,
+    method_allow: normalizeMethods(d.methodAllow),
   }
 }
 
@@ -260,6 +289,7 @@ export function applyBaseline(s: Site): string {
     waf_observe: !!s.waf_observe,
     waf_uri_rate_rules: normalizeUriRules(s.waf_uri_rate_rules),
     waf_conn_idle_timeout: s.waf_conn_idle_timeout ?? 0,
+    waf_method_allow: normalizeMethods(s.waf_method_allow),
     ip_allow: [...(s.ip_allow ?? [])].sort(),
     ip_deny: [...(s.ip_deny ?? [])].sort(),
   })

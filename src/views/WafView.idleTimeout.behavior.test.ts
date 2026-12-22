@@ -28,7 +28,7 @@ function makeSite(over: Partial<Site> = {}): Site {
     id: 7, name: 'demo-site', domains: ['demo.example.com'], root: '/www/demo',
     kind: 'static', enabled: true, deployed: true, tls: false,
     waf_enabled: true, waf_profile: 'basic', waf_rate_per_sec: 0, waf_burst: 0,
-    waf_conn_max: 0, waf_observe: false, waf_uri_rate_rules: [], waf_conn_idle_timeout: null,
+    waf_conn_max: 0, waf_observe: false, waf_uri_rate_rules: [], waf_conn_idle_timeout: null, waf_method_allow: [],
     upstreams: null, fpm: null, spa: false, redirect_target: null, redirect_code: null,
     routes: [], manual_conf: false, conf_stale: false, custom_conf: null,
     www_redirect: 'off', tls_profile: 'modern', tls_min: 'TLSv1.2',

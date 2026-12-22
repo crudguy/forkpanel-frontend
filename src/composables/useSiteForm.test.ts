@@ -204,7 +204,7 @@ describe('formFromSite（编辑弹窗预填，漏回填=保存时清空库中真
     id: 1, name: 'demo', domains: ['demo.com'], root: '/srv/demo',
     kind: 'proxy', enabled: true, deployed: true, tls: false,
     waf_enabled: true, waf_profile: 'strict', waf_rate_per_sec: 20, waf_burst: 40,
-    waf_conn_max: 8, waf_observe: true, waf_uri_rate_rules: [], waf_conn_idle_timeout: null,
+    waf_conn_max: 8, waf_observe: true, waf_uri_rate_rules: [], waf_conn_idle_timeout: null, waf_method_allow: [],
     upstreams: ['http://10.0.0.5:9000', 'http://10.0.0.6:9000'], fpm: null,
     spa: false, redirect_target: null, redirect_code: null, routes: [],
     manual_conf: false, conf_stale: false, custom_conf: null,

@@ -4733,6 +4733,8 @@ export interface components {
             waf_uri_rate_rules?: components["schemas"]["UriRateRule"][];
             /** @description 空闲连接超时秒数（049）；null/0 = 不覆盖（沿用 nginx 默认 75s）；1~300 = 站点级 keepalive_timeout */
             waf_conn_idle_timeout?: number | null;
+            /** @description 方法白名单（050）；空数组 = 未配置（按档位默认：严格档 7 方法 / 基础档不限制）；非空 = 仅放行列表内方法，其余 405 */
+            waf_method_allow?: ("GET" | "HEAD" | "POST" | "PUT" | "DELETE" | "PATCH" | "OPTIONS")[];
             /** @description 反代后端列表（kind=proxy 时存在，如 ["http://127.0.0.1:3000"]）；其余为 null */
             upstreams?: string[] | null;
             /** @description php-fpm 目标（kind=php 时存在，unix:/path.sock | host:port）；其余为 null */
@@ -4929,8 +4931,9 @@ export interface components {
          *       未必都知道有 `waf` 这个字段。要关请显式 `{"enabled": false}`。
          *     - `rate_per_sec: 0` 与缺省等价（不限速）。**若此时给了 `burst` 会被 400 拒绝**：
          *       "配了但没生效"的静默失败比直接报错糟糕得多。
-         *     - 开启严格档会额外拦空 UA 与非白名单方法（405）。基础档不拦，因为
-         *       空 UA 也可能是正常脚本——默认值应当"够用且不误伤"。
+         *     - 开启严格档会额外拦空 UA 与非白名单方法（405）。基础档默认不拦，因为
+         *       空 UA 也可能是正常脚本——默认值应当"够用且不误伤"；但基础档可通过
+         *       `method_allow` 显式配置方法白名单（第一波⑦），无需为此切到严格档。
          */
         SiteWaf: {
             /** @description 显式 false 才关闭；缺省按上面的规则保留 */
@@ -4953,6 +4956,8 @@ export interface components {
             observe?: boolean;
             /** @description 按 URI 路径的细粒度限速规则（第一波④）。每条规则一个独立 limit_req zone，与整站限速互不挤占额度。**省略 = 保留库中现值**（PATCH 语义）；显式传空数组 = 清空全部规则。⚠ 仅 nginx 支持：Caddy 下传入非空数组会被拒绝（10009），因标准 Caddy 无 rate_limit 模块 */
             uri_rate_rules?: components["schemas"]["UriRateRule"][];
+            /** @description 方法白名单（第一波⑦）。**省略 = 保留库中现值**（PATCH 语义）；显式空数组 = 清空（回到档位默认：严格档 7 方法 / 基础档不限制）；非空 = 仅放行列表内方法，其余返回 405。基础档也可配置——不必为收紧方法切到严格档。方法名大小写不敏感（统一大写）、去重并按固定顺序规范化；不在枚举内的值会被 400 拒绝（方法名直接进 Web 服务器配置，属注入面）。nginx 与 Caddy 均支持 */
+            method_allow?: ("GET" | "HEAD" | "POST" | "PUT" | "DELETE" | "PATCH" | "OPTIONS")[];
         };
         UriRateRule: {
             /** @description URI 路径前缀（以 / 开头，尾斜杠已去除）。前缀匹配（location ^~）：/api 覆盖 /api 与 /api/… 全部子路径。只允许 URL 路径安全字符（字母数字 / - _ . ~ 与 /） */

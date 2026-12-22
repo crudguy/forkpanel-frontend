@@ -35,6 +35,7 @@ import { CAP, fmtDateTime, wafProfileLabel, type Site, type UriRateRule, type Wa
 import EmptyState from '@/components/EmptyState.vue'
 import MetricCard from '@/components/MetricCard.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
+import WafMethodDialog from '@/components/WafMethodDialog.vue'
 import HelpDrawer from '@/components/HelpDrawer.vue'
 import Icon from '@/components/Icon.vue'
 import HelpBtn from '@/components/HelpBtn.vue'
@@ -50,7 +51,8 @@ import { ALL_PAGES_MAX_ROWS } from '@/composables/fetchAllPages'
 // WAF 段 / apply 体 / 草稿比对的纯逻辑在 .ts 里（SFC 内 vitest 收不到）
 import {
   normIp, showIps, toDraft, draftDirty, siteBase, draftWafSeg, templateWafSeg,
-  applyBody, kindLabel, hasConflict, normalizeUriRules, validateUriRulesInput, type Draft,
+  applyBody, kindLabel, hasConflict, normalizeUriRules, validateUriRulesInput,
+  type Draft,
 } from '@/composables/siteWaf'
 import { wafSummaryCards } from '@/composables/wafPresentation'
 import { useWafEvents } from '@/composables/useWafEvents'
@@ -354,6 +356,23 @@ function saveIdle() {
   closeIdle()
 }
 
+// ── 方法白名单（第一波⑦，050）：逐站草稿编辑 ──
+// 基础档也能配：想收紧请求方法时不必切到误杀率更高的严格档。
+// 全不选 = 清空（回到档位默认：严格档 7 方法 / 基础档不限制）。
+// 勾选状态与弹窗行为在 WafMethodDialog 内，这里只做「打开哪个站 / 保存回草稿」的接线。
+const mSiteId = ref<number | null>(null)
+const mName = computed(() => sites.value.find(s => s.id === mSiteId.value)?.name ?? '')
+const mSelected = computed(() =>
+  mSiteId.value != null ? drafts.value[mSiteId.value]?.methodAllow ?? [] : [])
+const mOpen = computed(() => mSiteId.value !== null)
+function openMethods(s: Site) { mSiteId.value = s.id }
+function closeMethods() { mSiteId.value = null }
+function saveMethods(methods: string[]) {
+  const d = mSiteId.value != null ? drafts.value[mSiteId.value] : undefined
+  if (d) d.methodAllow = methods
+  closeMethods()
+}
+
 // ─────────────────────────── 策略模板（026） ───────────────────────────
 // 模板 CRUD / 套用的表单、弹窗与提交动作都在 useWafTemplates；
 // 视图只保留模板与这一处接线：assertFresh / reload 由本页注入（与逐站应用共用）。
@@ -491,6 +510,13 @@ onMounted(() => { void load(); void loadEvents(); void loadAlert() })
                 <span v-if="drafts[s.id].on && drafts[s.id].observe" class="badge badge-warn"
                   :title="`${s.name} 处于观察模式：命中只记入威胁日志，不返回 403`">观察</span>
                 <span v-else-if="!drafts[s.id].on" class="dim">—</span>
+                <!-- 方法白名单（050）：不另加列，挂在档位格下（基础档也可配），随「应用」一起下发 -->
+                <button v-if="drafts[s.id].on" type="button" class="ur-link"
+                  :aria-label="`${s.name} 方法白名单`" :disabled="!canApply"
+                  :title="drafts[s.id].methodAllow.length ? `仅放行 ${drafts[s.id].methodAllow.join(' / ')}，其余方法返回 405` : '设置方法白名单（基础档未配置 = 不限制；严格档未配置 = 默认 7 方法）'"
+                  @click="openMethods(s)">
+                  方法{{ drafts[s.id].methodAllow.length ? ` ${drafts[s.id].methodAllow.length}` : ' +' }}
+                </button>
               </td>
               <td>
                 <input v-if="drafts[s.id].on && !isCaddy" v-model.number="drafts[s.id].rate"
@@ -725,6 +751,8 @@ onMounted(() => { void load(); void loadEvents(); void loadAlert() })
       </ul>
       <h4>观察模式</h4>
       <p>档位旁的<b>观察</b>标记表示该站处于观察模式：命中 WAF 规则时<b>只记入威胁日志、不拦截</b>（不返回 403 / 405），用于上线新档位前先观察几天、确认不误杀正常访问。观察期间 <b>CC 限速与并发连接上限仍然生效</b>，敏感文件（<code>.env</code> / <code>*.sql</code> / <code>.git</code> 等）也照旧拒绝。开关在「网站 → 编辑站点」的 WAF 段。</p>
+      <h4>方法白名单</h4>
+      <p>档位格下方的<b>「方法」</b>按钮可限定该站只放行哪些 HTTP 方法（GET / HEAD / POST / PUT / DELETE / PATCH / OPTIONS），其余方法返回 405。<b>基础档也能配置</b>，不必为了收紧方法切到误杀率更高的严格档。全不选表示清空：严格档回到默认的 7 种方法，基础档不限制方法。</p>
       <h4>访问频率限制</h4>
       <p>每秒请求数填 0 表示不限速；只有限速时突发量才有意义。超限请求返回 429。<code>/.well-known</code> 路径始终放行，避免影响证书自动续期。<b>部分站点暂不支持限速</b>，这类站点的限速项会置灰。</p>
       <h4>按路径限速</h4>
@@ -924,6 +952,10 @@ onMounted(() => { void load(); void loadEvents(); void loadAlert() })
       </div>
     </div>
     </Teleport>
+
+    <!-- 方法白名单（050）：先存草稿，随站点「应用」一起下发（弹窗组件自管勾选与 Esc/焦点陷阱） -->
+    <WafMethodDialog :open="mOpen" :site-name="mName" :selected="mSelected"
+      @close="closeMethods" @save="saveMethods" />
   </div>
 </template>
 

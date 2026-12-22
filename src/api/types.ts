@@ -273,6 +273,8 @@ export interface Site {
   waf_uri_rate_rules: UriRateRule[] | null
   /** 空闲连接超时秒数（049）；null/0 = 不覆盖（沿用 nginx 默认 75s），1~300 = 站点级 keepalive_timeout */
   waf_conn_idle_timeout: number | null
+  /** 方法白名单（050）；空数组 / null = 未配置（按档位默认：严格档 7 方法 / 基础档不限制） */
+  waf_method_allow: string[] | null
   /** 反代后端列表（kind=proxy 时存在）；static/php 为 null */
   upstreams: string[] | null
   /** php-fpm 目标（kind=php 时存在）；其余为 null */
