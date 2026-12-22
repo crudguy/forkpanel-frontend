@@ -4729,6 +4729,8 @@ export interface components {
             waf_conn_max?: number | null;
             /** @description WAF 观察模式（P1-6a）：命中只记日志不拦截；未启用 WAF 恒 false */
             waf_observe?: boolean;
+            /** @description 按 URI 路径的细粒度限速规则（048）；空数组 = 未配置 */
+            waf_uri_rate_rules?: components["schemas"]["UriRateRule"][];
             /** @description 反代后端列表（kind=proxy 时存在，如 ["http://127.0.0.1:3000"]）；其余为 null */
             upstreams?: string[] | null;
             /** @description php-fpm 目标（kind=php 时存在，unix:/path.sock | host:port）；其余为 null */
@@ -4945,6 +4947,19 @@ export interface components {
             conn_max?: number;
             /** @description 观察模式（P1-6a）：规则命中**只写日志、不返回 403**，用于上线前先看误杀情况再决定是否开启拦截。**省略 = 保留库中现值**（与 rate/burst/conn_max 同语义），只在 waf_enabled 为真时有意义。⚠ 作用范围仅限 WAF 关键词/UA/方法类规则：敏感文件与备份/版本库路径拦截、IP 白名单、限速与并发限制**不受影响**——它们要么是硬性硬化底线，要么与 WAF 规则无关。⚠ 仅 nginx 支持：Caddy 下观察语义不成立（会变成直接 403），传入 true 会被拒绝（10001） */
             observe?: boolean;
+            /** @description 按 URI 路径的细粒度限速规则（第一波④）。每条规则一个独立 limit_req zone，与整站限速互不挤占额度。**省略 = 保留库中现值**（PATCH 语义）；显式传空数组 = 清空全部规则。⚠ 仅 nginx 支持：Caddy 下传入非空数组会被拒绝（10001），因标准 Caddy 无 rate_limit 模块 */
+            uri_rate_rules?: components["schemas"]["UriRateRule"][];
+        };
+        UriRateRule: {
+            /** @description URI 路径前缀（以 / 开头，尾斜杠已去除）。前缀匹配（location ^~）：/api 覆盖 /api 与 /api/… 全部子路径。只允许 URL 路径安全字符（字母数字 / - _ . ~ 与 /） */
+            prefix: string;
+            /** @description 每秒请求数上限（与整站限速同一上限常量） */
+            rate_per_sec: number;
+            /**
+             * @description 突发桶容量；0 = 无突发桶（同上限常量）
+             * @default 0
+             */
+            burst: number;
         };
         SiteCreate: {
             /** @description 站点名称（用户可见的虚拟主机标识）。白名单：字母数字开头，后可接字母数字与 . _ -，长度 1~63；不得含空格、/、以点开头或仅为 .。非法值返回 400 */

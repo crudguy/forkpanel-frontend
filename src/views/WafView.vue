@@ -31,7 +31,7 @@ import { useRoute } from 'vue-router'
 import { api, errorText, isUnsupported } from '@/api/client'
 import { API } from '@/api/endpoints'
 import { useAuthStore } from '@/stores/auth'
-import { CAP, fmtDateTime, wafProfileLabel, type Site, type WafTemplate } from '@/api/types'
+import { CAP, fmtDateTime, wafProfileLabel, type Site, type UriRateRule, type WafTemplate } from '@/api/types'
 import EmptyState from '@/components/EmptyState.vue'
 import MetricCard from '@/components/MetricCard.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
@@ -50,7 +50,7 @@ import { ALL_PAGES_MAX_ROWS } from '@/composables/fetchAllPages'
 // WAF 段 / apply 体 / 草稿比对的纯逻辑在 .ts 里（SFC 内 vitest 收不到）
 import {
   normIp, showIps, toDraft, draftDirty, siteBase, draftWafSeg, templateWafSeg,
-  applyBody, kindLabel, hasConflict, type Draft,
+  applyBody, kindLabel, hasConflict, normalizeUriRules, validateUriRulesInput, type Draft,
 } from '@/composables/siteWaf'
 import { wafSummaryCards } from '@/composables/wafPresentation'
 import { useWafEvents } from '@/composables/useWafEvents'
@@ -306,6 +306,30 @@ function applyHint(s: Site): string {
   return ''
 }
 
+// ── 按 URI 路径的细粒度限速（第一波④，048）：逐站草稿规则编辑 ──
+// 表格列宽已按控件实宽定死（见下方 col.w-wf*），不再加列；路径规则经「CC 限速」格
+// 下的小按钮打开弹窗编辑，保存回草稿、随「应用」一起下发（uri_rate_rules 恒下发）。
+const urSiteId = ref<number | null>(null)
+const urRows = ref<UriRateRule[]>([])
+const urError = ref('')
+const urName = computed(() => sites.value.find(s => s.id === urSiteId.value)?.name ?? '')
+const urOpen = computed(() => urSiteId.value !== null)
+function openUriRules(s: Site) {
+  urSiteId.value = s.id
+  urRows.value = normalizeUriRules(drafts.value[s.id]?.uriRules).map(r => ({ ...r }))
+  urError.value = ''
+}
+function closeUriRules() { urSiteId.value = null }
+function addUriRow() { urRows.value.push({ prefix: '', rate_per_sec: 10, burst: 0 }) }
+function delUriRow(i: number) { urRows.value.splice(i, 1) }
+function saveUriRules() {
+  const err = validateUriRulesInput(urRows.value)
+  if (err) { urError.value = err; return }
+  const d = urSiteId.value != null ? drafts.value[urSiteId.value] : undefined
+  if (d) d.uriRules = normalizeUriRules(urRows.value)
+  closeUriRules()
+}
+
 // ─────────────────────────── 策略模板（026） ───────────────────────────
 // 模板 CRUD / 套用的表单、弹窗与提交动作都在 useWafTemplates；
 // 视图只保留模板与这一处接线：assertFresh / reload 由本页注入（与逐站应用共用）。
@@ -451,6 +475,13 @@ onMounted(() => { void load(); void loadEvents(); void loadAlert() })
                   :disabled="!canApply" />
                 <span v-else-if="drafts[s.id].on && isCaddy" class="dim tiny" title="标准 caddy 无 rate_limit 指令，限速在 caddy 后端被忽略">不支持</span>
                 <span v-else class="dim">—</span>
+                <!-- 按路径细粒度限速（048）：不另加列，挂在限速格下，随「应用」一起下发 -->
+                <button v-if="drafts[s.id].on && !isCaddy" type="button" class="ur-link"
+                  :aria-label="`${s.name} 按路径限速`" :disabled="!canApply"
+                  :title="drafts[s.id].uriRules.length ? `已配 ${drafts[s.id].uriRules.length} 条路径限速规则` : '按 URI 路径单独设置限速'"
+                  @click="openUriRules(s)">
+                  路径{{ drafts[s.id].uriRules.length ? ` ${drafts[s.id].uriRules.length}` : ' +' }}
+                </button>
               </td>
               <td class="col-opt">
                 <input v-if="drafts[s.id].on && !isCaddy" v-model.number="drafts[s.id].burst"
@@ -665,6 +696,8 @@ onMounted(() => { void load(); void loadEvents(); void loadAlert() })
       <p>档位旁的<b>观察</b>标记表示该站处于观察模式：命中 WAF 规则时<b>只记入威胁日志、不拦截</b>（不返回 403 / 405），用于上线新档位前先观察几天、确认不误杀正常访问。观察期间 <b>CC 限速与并发连接上限仍然生效</b>，敏感文件（<code>.env</code> / <code>*.sql</code> / <code>.git</code> 等）也照旧拒绝。开关在「网站 → 编辑站点」的 WAF 段。</p>
       <h4>访问频率限制</h4>
       <p>每秒请求数填 0 表示不限速；只有限速时突发量才有意义。超限请求返回 429。<code>/.well-known</code> 路径始终放行，避免影响证书自动续期。<b>部分站点暂不支持限速</b>，这类站点的限速项会置灰。</p>
+      <h4>按路径限速</h4>
+      <p>限速格下方的<b>「路径」</b>按钮可为单个 URI 前缀单独设限速（如 <code>/api</code> 放 500/s、<code>/download</code> 压到 10/s），每条规则独立计数、与整站限速互不挤占。前缀匹配（<code>/api</code> 覆盖 <code>/api</code> 及其子路径），同一前缀只能有一条规则。仅 nginx 后端支持；caddy 后端传非空规则会被拒绝。</p>
       <h4>访问控制（IP 白名单 / 黑名单）</h4>
       <ul>
         <li>填单个 IP 或网段（仅 IPv4），用逗号或空格分隔。</li>
@@ -786,6 +819,48 @@ onMounted(() => { void load(); void loadEvents(); void loadAlert() })
     <ConfirmDialog v-if="delTpl" :open="!!delTpl" danger title="删除策略模板"
       :detail="`将删除模板「${delTpl.name}」。已套用该模板的站点不受影响（其 WAF / 访问控制设置保留）。`"
       @confirm="doDelTpl" @cancel="delTpl = null" />
+
+    <!-- 按 URI 路径的细粒度限速（048）：先存草稿，随站点「应用」一起下发 -->
+    <Teleport to="body">
+    <div v-if="urOpen" class="mask" @click.self="closeUriRules">
+      <div class="modal wide" role="dialog" aria-modal="true">
+        <div class="modal-head">
+          <h3 class="modal-title">按路径限速 · {{ urName }}</h3>
+          <button class="modal-close" type="button" aria-label="关闭" @click="closeUriRules">
+            <Icon name="close" :size="16" />
+          </button>
+        </div>
+        <p class="modal-lead">
+          为单个 URI 前缀单独设每秒请求上限，每条规则独立计数、与整站限速互不挤占。
+          前缀匹配（<code>/api</code> 覆盖 <code>/api</code> 及其子路径），同一前缀只能有一条规则。
+          此处仅改草稿，点「保存」后还需在站点行点「应用」才会下发。
+        </p>
+        <p v-if="urError" class="err-bar form-msg" role="alert">{{ urError }}</p>
+        <div class="ur-head">
+          <span>路径前缀</span><span>限速（次/秒，1~1000）</span><span>突发桶（0~10000）</span><span />
+        </div>
+        <div v-for="(r, i) in urRows" :key="i" class="ur-row">
+          <input v-model="r.prefix" class="mono" placeholder="/api" spellcheck="false"
+            :aria-label="`第 ${i + 1} 条路径前缀`" />
+          <input v-model.number="r.rate_per_sec" type="number" min="1" max="1000"
+            :aria-label="`第 ${i + 1} 条路径限速`" />
+          <input v-model.number="r.burst" type="number" min="0" max="10000"
+            :aria-label="`第 ${i + 1} 条路径突发桶`" title="0 = 无突发桶" />
+          <button class="btn-ghost btn-sm danger" type="button" :aria-label="`删除第 ${i + 1} 条规则`" @click="delUriRow(i)">删</button>
+        </div>
+        <p v-if="!urRows.length" class="hint-note"><span>暂无路径规则；整站限速在表格的「CC 限速」列设置。</span></p>
+        <button class="btn-ghost btn-sm ur-add" type="button" @click="addUriRow">
+          <Icon name="plus" :size="14" /> 添加规则
+        </button>
+        <div class="modal-foot">
+          <div class="modal-actions">
+            <button class="btn-ghost" @click="closeUriRules">取消</button>
+            <button class="btn-primary" @click="saveUriRules">保存草稿</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    </Teleport>
   </div>
 </template>
 
@@ -937,5 +1012,15 @@ col.w-etua { width: 150px; }
 .waf-preview-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
   padding: 6px 0; border-top: 1px dashed var(--c-border); font-size: var(--fs-12); }
 .waf-preview-row code { overflow-wrap: anywhere; color: var(--c-text-dim); }
+/* 按路径限速：限速格下的小入口按钮（不新增列，避免撑破已定宽的 10 列）；
+   弹窗内规则行用 4 列网格，末列放删除按钮。 */
+.ur-link { display: block; margin-top: 3px; padding: 0; border: 0; background: none;
+  color: var(--c-primary); font-size: var(--fs-12); cursor: pointer; white-space: nowrap; }
+.ur-link:hover { text-decoration: underline; }
+.ur-link:disabled { opacity: .5; cursor: default; text-decoration: none; }
+.ur-head, .ur-row { display: grid; grid-template-columns: 1.4fr 1fr 1fr 46px; gap: 8px; align-items: center; }
+.ur-head { font-size: var(--fs-12); color: var(--c-text-dim); margin: 10px 0 6px; }
+.ur-row { margin-bottom: 6px; }
+.ur-add { margin-top: 8px; }
 .waf-preview-row ul { flex: 1 1 100%; margin: 2px 0 0; padding-left: 18px; color: var(--c-text-dim); }
 </style>

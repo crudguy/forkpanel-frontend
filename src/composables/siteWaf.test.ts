@@ -83,6 +83,8 @@ const site = (p: Partial<Site> = {}): Site =>
     waf_rate_per_sec: 0,
     waf_burst: 0,
     waf_conn_max: 0,
+    waf_observe: false,
+    waf_uri_rate_rules: [],
     upstreams: null,
     fpm: null,
     ip_allow: null,
@@ -97,6 +99,7 @@ const draft = (p: Partial<Draft> = {}): Draft => ({
   burst: 0,
   conn: 0,
   observe: false,
+  uriRules: [],
   ipAllow: '',
   ipDeny: '',
   ...p,
@@ -155,6 +158,7 @@ describe('toDraft：站点现值 → 草稿', () => {
       burst: 0,
       conn: 0,
       observe: false,
+      uriRules: [],
       ipAllow: '',
       ipDeny: '',
     })
@@ -275,19 +279,19 @@ describe('draftWafSeg：草稿 → waf 段', () => {
   it('★ 不限速（rate=0）时不下发 burst，即使 burst 有值', () => {
     // 反例：不限速却带 burst 会被后端 400（那属于"配了但没生效"，后端刻意拒绝）。
     expect(draftWafSeg(draft({ rate: 0, burst: 20 }))).toEqual({
-      enabled: true, profile: 'basic', rate_per_sec: 0, conn_max: 0, observe: false,
+      enabled: true, profile: 'basic', rate_per_sec: 0, conn_max: 0, observe: false, uri_rate_rules: [],
     })
   })
 
   it('★ 限速且 burst>0 时下发 burst', () => {
     expect(draftWafSeg(draft({ rate: 50, burst: 100 }))).toEqual({
-      enabled: true, profile: 'basic', rate_per_sec: 50, burst: 100, conn_max: 0, observe: false,
+      enabled: true, profile: 'basic', rate_per_sec: 50, burst: 100, conn_max: 0, observe: false, uri_rate_rules: [],
     })
   })
 
   it('限速但 burst=0 时不发 burst（交后端按 rate×2 算）', () => {
     expect(draftWafSeg(draft({ rate: 50, burst: 0 }))).toEqual({
-      enabled: true, profile: 'basic', rate_per_sec: 50, conn_max: 0, observe: false,
+      enabled: true, profile: 'basic', rate_per_sec: 50, conn_max: 0, observe: false, uri_rate_rules: [],
     })
   })
 

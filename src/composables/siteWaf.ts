@@ -12,7 +12,7 @@
  *   · IP 名单提交口径：逗号分隔字符串；展示口径：逗号空格分隔
  */
 
-import type { Site, WafTemplate } from '@/api/types'
+import type { Site, UriRateRule, WafTemplate } from '@/api/types'
 
 /** 每站点一份草稿：就地编辑，点「应用」才下发。 */
 export interface Draft {
@@ -31,8 +31,57 @@ export interface Draft {
    * 就成了**只看不改的假控件**——改了没生效，比没有这个开关更糟。
    */
   observe: boolean
+  /** 按 URI 路径的细粒度限速规则（048）：空数组 = 未配置。与整站 rate 正交。 */
+  uriRules: UriRateRule[]
   ipAllow: string
   ipDeny: string
+}
+
+/**
+ * URI 路径限速规则的规范化（排序 + 按 prefix 去重），供「保存草稿」「判脏」「基线」共用。
+ *
+ * 后端 `validate_uri_rate_rules` 会对规则按 prefix 排序并去重，故前端比较两张列表
+ * 前也走同一规范化口径，否则「只换了行顺序」会被判成改动/冲突、逼用户白点应用。
+ * 注入白名单校验只在后端做（同 SiteRoute 纪律：同约束放两处必漂移），前端输入框
+ * 仅做 min/max 即时提示。
+ */
+export function normalizeUriRules(list: readonly UriRateRule[] | null | undefined): UriRateRule[] {
+  const byPrefix = new Map<string, UriRateRule>()
+  for (const r of list ?? []) {
+    const prefix = r.prefix.trim()
+    if (!prefix || byPrefix.has(prefix)) continue
+    byPrefix.set(prefix, {
+      prefix,
+      rate_per_sec: Number(r.rate_per_sec) || 0,
+      burst: Number(r.burst) || 0,
+    })
+  }
+  return [...byPrefix.values()].sort((a, b) => a.prefix.localeCompare(b.prefix))
+}
+
+/**
+ * 路径限速表单的即时校验（返回错误文案；空串 = 通过）。
+ *
+ * 只做「用户输入即时提示」：以 / 开头、数值范围、同前缀不重复。字符白名单与
+ * 注入防护只在后端做（同 SiteRoute 纪律，同约束放两处必漂移）——后端返回 400
+ * 后错误会落到页面错误条，不会静默下发非法配置。
+ */
+export function validateUriRulesInput(list: readonly UriRateRule[]): string {
+  const seen = new Set<string>()
+  for (const r of list) {
+    const raw = r.prefix.trim()
+    if (!raw.startsWith('/')) return `路径「${r.prefix}」必须以 / 开头`
+    const prefix = raw.length > 1 ? raw.replace(/\/+$/, '') : '/'
+    if (!Number.isInteger(r.rate_per_sec) || r.rate_per_sec < 1 || r.rate_per_sec > 1000) {
+      return `路径「${prefix}」的限速需在 1 ~ 1000 之间`
+    }
+    if (!Number.isInteger(r.burst) || r.burst < 0 || r.burst > 10000) {
+      return `路径「${prefix}」的突发桶需在 0 ~ 10000 之间`
+    }
+    if (seen.has(prefix)) return `路径「${prefix}」重复（同一前缀只能有一条规则）`
+    seen.add(prefix)
+  }
+  return ''
 }
 
 /**
@@ -60,6 +109,7 @@ export function toDraft(s: Site): Draft {
     burst: s.waf_burst ?? 0,
     conn: s.waf_conn_max ?? 0,
     observe: !!s.waf_observe,
+    uriRules: normalizeUriRules(s.waf_uri_rate_rules),
     ipAllow: showIps(s.ip_allow ?? []),
     ipDeny: showIps(s.ip_deny ?? []),
   }
@@ -83,7 +133,9 @@ export function draftDirty(s: Site, d: Draft | undefined): boolean {
     || d.rate !== (s.waf_rate_per_sec ?? 0)
     || d.burst !== (s.waf_burst ?? 0)
     || d.conn !== (s.waf_conn_max ?? 0)
-    || d.observe !== !!s.waf_observe)
+    || d.observe !== !!s.waf_observe
+    || JSON.stringify(normalizeUriRules(d.uriRules))
+      !== JSON.stringify(normalizeUriRules(s.waf_uri_rate_rules)))
 }
 
 /**
@@ -112,6 +164,8 @@ export function siteBase(s: Site) {
  * `burst` 仅在限速时下发：不限速却带 burst 会被后端 400。
  * `conn_max` 恒下发（正交于 rate）：0 也要发，否则清空旧值会失效。
  * `observe` 同样恒下发：后端"省略 = 保留"，不下发就等于本页的开关是假控件。
+ * `uri_rate_rules` 同样恒下发（空数组也要发）：后端 PATCH 语义"省略 = 保留、
+ * 显式空数组 = 清空"，不下发空数组就无法清空已有路径规则——又是一个假控件。
  */
 export function draftWafSeg(d: Draft) {
   if (!d.on) return { enabled: false }
@@ -122,6 +176,7 @@ export function draftWafSeg(d: Draft) {
     ...(d.rate > 0 && d.burst > 0 ? { burst: d.burst } : {}),
     conn_max: d.conn || 0,
     observe: d.observe,
+    uri_rate_rules: normalizeUriRules(d.uriRules),
   }
 }
 
@@ -193,6 +248,7 @@ export function applyBaseline(s: Site): string {
     waf_burst: s.waf_burst ?? null,
     waf_conn_max: s.waf_conn_max ?? null,
     waf_observe: !!s.waf_observe,
+    waf_uri_rate_rules: normalizeUriRules(s.waf_uri_rate_rules),
     ip_allow: [...(s.ip_allow ?? [])].sort(),
     ip_deny: [...(s.ip_deny ?? [])].sort(),
   })

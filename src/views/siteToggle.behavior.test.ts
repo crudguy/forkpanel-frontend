@@ -26,7 +26,7 @@ function makeSite(enabled: boolean): Site {
     id: 7, name: 'demo-site', domains: ['demo.example.com'], root: '/www/demo',
     kind: 'static', enabled, deployed: enabled, tls: false,
     waf_enabled: false, waf_profile: null, waf_rate_per_sec: null, waf_burst: null,
-    waf_conn_max: null, waf_observe: false, upstreams: null, fpm: null, spa: false,
+    waf_conn_max: null, waf_observe: false, waf_uri_rate_rules: [], upstreams: null, fpm: null, spa: false,
     redirect_target: null, redirect_code: null, routes: [], manual_conf: false,
     conf_stale: false, custom_conf: null, www_redirect: 'off', tls_profile: 'modern',
     tls_min: 'TLSv1.2', hsts: false, hsts_max_age: 0, hsts_include_sub: false,

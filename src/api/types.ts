@@ -269,6 +269,8 @@ export interface Site {
   waf_conn_max: number | null
   /** WAF 观察模式（P1-6a）：命中只记日志不拦截；未启用 WAF 时恒 false */
   waf_observe: boolean
+  /** 按 URI 路径的细粒度限速规则（048）；空数组 / null = 未配置 */
+  waf_uri_rate_rules: UriRateRule[] | null
   /** 反代后端列表（kind=proxy 时存在）；static/php 为 null */
   upstreams: string[] | null
   /** php-fpm 目标（kind=php 时存在）；其余为 null */
@@ -411,6 +413,22 @@ export interface SiteRoute {
    * 后端会约束其落在 site_root 之内，防路径穿越。
    */
   root?: string
+}
+
+/**
+ * 单条 URI 路径限速规则（对应后端 panel_os::UriRateRule，048 迁移）。
+ *
+ * `prefix` 会**直接进 nginx 配置文本**（`location ^~`），后端已做路径安全字符白名单
+ * 校验；前端只做即时提示，不复制注入规则（同约束放两处必漂移）。
+ * 前缀匹配：`/api` 覆盖 `/api` 与 `/api/…` 全部子路径。每条规则一个独立 limit_req zone。
+ */
+export interface UriRateRule {
+  /** 以 / 开头，尾斜杠已去（/ 兜底除外） */
+  prefix: string
+  /** 每秒请求数上限，1~1000 */
+  rate_per_sec: number
+  /** 突发桶容量，0~10000；0 = 无突发桶 */
+  burst: number
 }
 
 // ── 专业监控页：完整系统快照（对应后端 panel_os::SystemSnapshot）──
