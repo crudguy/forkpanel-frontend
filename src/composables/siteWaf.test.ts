@@ -223,6 +223,31 @@ describe('siteBase：apply 体公共字段（漏传会清空反代/PHP 后端）
     expect(siteBase(site()).force_https).toBe(true)
   })
 
+  it('★ 多路由必须整表带上 routes（漏了后端 400 → 本页应用永不落库）', () => {
+    const routes: Site['routes'] = [{ prefix: '/', kind: 'static', spa: true }]
+    const b = siteBase(site({ kind: 'routed', routes }))
+    expect(b.routes).toEqual(routes)
+    expect(b.redirect_target).toBeUndefined()
+  })
+
+  it('★ 整站重定向必须带上 target / code（漏了后端 400）', () => {
+    const b = siteBase(site({ kind: 'redirect', redirect_target: 'https://b.com', redirect_code: 302 }))
+    expect(b.redirect_target).toBe('https://b.com')
+    expect(b.redirect_code).toBe(302)
+  })
+
+  it('★ static 必须回传 spa（漏了后端缺省 false → SPA 回退被静默关掉）', () => {
+    expect(siteBase(site({ kind: 'static', spa: true })).spa).toBe(true)
+    expect(siteBase(site({ kind: 'static', spa: false })).spa).toBe(false)
+  })
+
+  it('与类型无关的字段不往无关类型里塞（避免误导后端）', () => {
+    const b = siteBase(site({ kind: 'proxy', upstreams: ['127.0.0.1:3000'], spa: true }))
+    expect(b.spa).toBeUndefined()
+    expect(b.routes).toBeUndefined()
+    expect(b.redirect_target).toBeUndefined()
+  })
+
   it('name/domains/root/kind 原样透传', () => {
     const b = siteBase(site({ name: 'x.com', domains: ['x.com', 'www.x.com'], root: '/srv/x', kind: 'proxy' }))
     expect(b).toMatchObject({ name: 'x.com', domains: ['x.com', 'www.x.com'], root: '/srv/x', kind: 'proxy' })
@@ -377,6 +402,16 @@ describe('applyBaseline / hasConflict：应用前的草稿冲突检测', () => {
   it('★ 别处改了观察模式要判冲突（拿旧 s 去 apply 会把它覆盖回去）', () => {
     const base = site({ waf_observe: false })
     expect(hasConflict(base, site({ waf_observe: true }))).toBe(true)
+  })
+
+  it('★ kind 专属字段被别处改过也判冲突（旧 s 会把 spa / 路由 / 重定向覆盖回去）', () => {
+    const routes: Site['routes'] = [{ prefix: '/', kind: 'static', spa: true }]
+    expect(hasConflict(site({ kind: 'routed', routes }), site({ kind: 'routed', routes: [] }))).toBe(true)
+    expect(hasConflict(
+      site({ kind: 'redirect', redirect_target: 'https://a.com' }),
+      site({ kind: 'redirect', redirect_target: 'https://b.com' }),
+    )).toBe(true)
+    expect(hasConflict(site({ kind: 'static', spa: true }), site({ kind: 'static', spa: false }))).toBe(true)
   })
 
   it('IP 名单只换顺序不算冲突（语义未变，不该逼用户刷新）', () => {

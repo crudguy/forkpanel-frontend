@@ -177,8 +177,12 @@ export function draftDirty(s: Site, d: Draft | undefined): boolean {
 /**
  * apply 体的公共字段——**逐站应用与模板套用共用**。
  *
- * ⚠️ 抽成函数而不是各写一份的实打实理由：apply 是「期望状态」**覆盖**，
- * 漏传 upstreams / fpm 会把反代 / PHP 站的后端地址**清空**（站点直接 502）。
+ * ⚠️ 抽成函数而不是各写一份的实打实理由：apply 是「期望状态」**覆盖**，kind 专属
+ * 字段漏传的代价分三种，都很贵：
+ * - upstreams / fpm：后端按空值处理 → 反代 / PHP 站后端地址被**清空**（站点 502）；
+ * - spa：后端缺省 false → 静态 SPA 站的回退被**静默关掉**（深层链接 404）；
+ * - redirect_target / routes：后端**直接 400**（重定向 / 多路由站点必须整表下发），
+ *   于是本页「应用」永远失败、WAF 设置不落库，勾选框看着取消了、库里其实没变。
  * 两条路径共用同一出处才不会漏配。
  * `root` 是后端必填 String（非 Option），恒有值；不兜底成站点名（那会静默改根目录）。
  */
@@ -189,8 +193,13 @@ export function siteBase(s: Site) {
     root: s.root,
     force_https: true,
     kind: s.kind,
+    // SPA 回退只有 static 有意义；其余类型的后端本就强制 false（省略无害）。
+    spa: s.kind === 'static' ? !!s.spa : undefined,
     upstreams: s.kind === 'proxy' ? (s.upstreams ?? []) : undefined,
     fpm: s.kind === 'php' ? (s.fpm ?? '') : undefined,
+    redirect_target: s.kind === 'redirect' ? (s.redirect_target ?? undefined) : undefined,
+    redirect_code: s.kind === 'redirect' ? (s.redirect_code ?? 301) : undefined,
+    routes: s.kind === 'routed' ? s.routes : undefined,
   }
 }
 
@@ -289,8 +298,9 @@ export function kindLabel(k: string): string {
  *
  * 为什么不是整对象 JSON：`last_applied_at` / `conf_snapshot` / `enabled` 等会在每次
  * apply 后被后端改写，算进基线会让**紧接着的第二次应用永远被判冲突**。反过来，
- * name / domains / root / upstreams / fpm 若在站点弹窗里被改过，本页持有的是旧 s，
- * 直接 apply 会把新值覆盖回去 —— 这些字段必须算进基线。
+ * name / domains / root / kind 专属字段（upstreams / fpm / spa / redirect_target /
+ * routes）若在站点弹窗里被改过，本页持有的是旧 s，直接 apply 会把新值覆盖回去
+ * —— 这些字段必须算进基线（口径与 `siteBase` 逐项对齐，漏一个就是静默覆盖）。
  * IP 名单排序后再比：只调顺序不改变语义，不该误报成冲突逼用户刷新。
  */
 export function applyBaseline(s: Site): string {
@@ -299,8 +309,12 @@ export function applyBaseline(s: Site): string {
     domains: s.domains,
     root: s.root,
     kind: s.kind,
+    spa: s.kind === 'static' ? !!s.spa : null,
     upstreams: s.kind === 'proxy' ? (s.upstreams ?? []) : null,
     fpm: s.kind === 'php' ? (s.fpm ?? '') : null,
+    redirect_target: s.kind === 'redirect' ? (s.redirect_target ?? null) : null,
+    redirect_code: s.kind === 'redirect' ? (s.redirect_code ?? 301) : null,
+    routes: s.kind === 'routed' ? s.routes : null,
     waf_enabled: s.waf_enabled,
     waf_profile: s.waf_profile ?? null,
     waf_rate_per_sec: s.waf_rate_per_sec ?? null,
