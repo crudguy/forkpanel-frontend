@@ -370,9 +370,8 @@ defineExpose({ form, busy, canManage })
           <template v-if="!isLocalEngine(form.engine)">
             <label>端口<input v-model="form.port" inputmode="numeric"
               :placeholder="engineOpt(form.engine)?.default_port?.toString()" /></label>
-            <label>用户名
-              <span v-if="engineOpt(form.engine)?.user_required" style="color:var(--c-danger);margin-left:2px"
-                :title="`${engineLabel(form.engine)} 连接必须指定账号`">*</span>
+            <label><span class="lbl-line">用户名<span v-if="engineOpt(form.engine)?.user_required"
+                class="req-star" :title="`${engineLabel(form.engine)} 连接必须指定账号`">*</span></span>
               <input v-model="form.user" autocomplete="off"
                 :placeholder="engineOpt(form.engine)?.default_user ?? undefined" /></label>
             <label>口令<input v-model="form.password" type="password" autocomplete="new-password" /></label>
@@ -781,6 +780,11 @@ defineExpose({ form, busy, canManage })
 .path-row > label select { min-width: 150px; max-width: 300px; }
 /* 「表」是最长、最常看的一层，给它更宽的余量 */
 .path-row:last-child > label select { min-width: 220px; max-width: 380px; }
+/* 字段名与必填星号必须同行：`.row > label` 是 column 方向的 flex 容器，裸文本节点
+   与星号 `<span>` 会各成一个 flex item，被排成「用户名」上、「*」下两行。
+   包一层 .lbl-line 收成同一个 flex item，再禁止折行兜住极窄宽度。 */
+.row > label .lbl-line { white-space: nowrap; }
+.req-star { color: var(--c-danger); margin-left: 2px; }
 /* 遮罩 / 弹窗框 / 标题行 / 关闭按钮 / 字段 / 操作条 / 后果预警一律取 main.css 的公共式样。
    此前这里私有复刻了 .restore-warn（硬编码 #FF5A36）、.modal-actions、.danger-btn（#C73E1F）。 */
 /* 连接表列宽（站点表范式）：库/文件为唯一弹性列；操作列 480px 容下
