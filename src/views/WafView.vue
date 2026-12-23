@@ -493,39 +493,43 @@ onMounted(() => { void load(); void loadEvents(); void loadAlert() })
                 <input type="checkbox" v-model="drafts[s.id].on" :aria-label="`${s.name} 启用 WAF`"
                   :disabled="!canApply" :title="applyHint(s)" />
               </td>
-              <td class="prof-cell" :class="{ 'is-observe': drafts[s.id].on && drafts[s.id].observe }">
-                <select v-if="drafts[s.id].on" v-model="drafts[s.id].profile" :aria-label="`${s.name} 防护档位`"
-                  :disabled="!canApply">
-                  <option value="basic">基础</option>
-                  <option value="strict">严格</option>
-                </select>
-                <!-- 观察模式标记：只读展示当前档位的生效方式（拦截 / 只记日志）。
-                     不在这里改——切换观察模式要配合看威胁日志，入口在站点弹窗。 -->
-                <span v-if="drafts[s.id].on && drafts[s.id].observe" class="badge badge-warn"
-                  :title="`${s.name} 处于观察模式：命中只记入威胁日志，不返回 403`">观察</span>
-                <span v-else-if="!drafts[s.id].on" class="dim">—</span>
-                <!-- 方法白名单（050）：不另加列，挂在档位格下（基础档也可配），随「应用」一起下发 -->
-                <button v-if="drafts[s.id].on" type="button" class="ur-link"
-                  :aria-label="`${s.name} 方法白名单`" :disabled="!canApply"
-                  :title="drafts[s.id].methodAllow.length ? `仅放行 ${drafts[s.id].methodAllow.join(' / ')}，其余方法返回 405` : '设置方法白名单（基础档未配置 = 不限制；严格档未配置 = 默认 7 方法）'"
-                  @click="openMethods(s)">
-                  方法{{ drafts[s.id].methodAllow.length ? ` ${drafts[s.id].methodAllow.length}` : ' +' }}
-                </button>
+              <td class="prof-cell">
+                <div v-if="drafts[s.id].on" class="cell-inline">
+                  <select v-model="drafts[s.id].profile" :aria-label="`${s.name} 防护档位`"
+                    :disabled="!canApply">
+                    <option value="basic">基础</option>
+                    <option value="strict">严格</option>
+                  </select>
+                  <!-- 观察模式标记：只读展示当前档位的生效方式（拦截 / 只记日志）。
+                       不在这里改——切换观察模式要配合看威胁日志，入口在站点弹窗。 -->
+                  <span v-if="drafts[s.id].observe" class="badge badge-warn"
+                    :title="`${s.name} 处于观察模式：命中只记入威胁日志，不返回 403`">观察</span>
+                  <!-- 方法白名单（050）：不另加列，与档位同行（基础档也可配），随「应用」一起下发 -->
+                  <button type="button" class="ur-link"
+                    :aria-label="`${s.name} 方法白名单`" :disabled="!canApply"
+                    :title="drafts[s.id].methodAllow.length ? `仅放行 ${drafts[s.id].methodAllow.join(' / ')}，其余方法返回 405` : '设置方法白名单（基础档未配置 = 不限制；严格档未配置 = 默认 7 方法）'"
+                    @click="openMethods(s)">
+                    方法{{ drafts[s.id].methodAllow.length ? '' : ' +' }}
+                  </button>
+                </div>
+                <span v-else class="dim">—</span>
               </td>
               <td>
-                <input v-if="drafts[s.id].on && !isCaddy" v-model.number="drafts[s.id].rate"
-                  type="number" min="0" max="1000" class="num" :aria-label="`${s.name} CC 限速（每秒请求数）`"
-                  :title="`每 IP 每秒请求上限；0 = 不限速。超限返回 429`"
-                  :disabled="!canApply" />
+                <div v-if="drafts[s.id].on && !isCaddy" class="cell-inline">
+                  <input v-model.number="drafts[s.id].rate"
+                    type="number" min="0" max="1000" class="num" :aria-label="`${s.name} CC 限速（每秒请求数）`"
+                    :title="`每 IP 每秒请求上限；0 = 不限速。超限返回 429`"
+                    :disabled="!canApply" />
+                  <!-- 按路径细粒度限速（048）：不另加列，与限速框同行，随「应用」一起下发 -->
+                  <button type="button" class="ur-link"
+                    :aria-label="`${s.name} 按路径限速`" :disabled="!canApply"
+                    :title="drafts[s.id].uriRules.length ? `已配 ${drafts[s.id].uriRules.length} 条路径限速规则` : '按 URI 路径单独设置限速'"
+                    @click="openUriRules(s)">
+                    路径{{ drafts[s.id].uriRules.length ? '' : ' +' }}
+                  </button>
+                </div>
                 <span v-else-if="drafts[s.id].on && isCaddy" class="dim tiny" title="标准 caddy 无 rate_limit 指令，限速在 caddy 后端被忽略">不支持</span>
                 <span v-else class="dim">—</span>
-                <!-- 按路径细粒度限速（048）：不另加列，挂在限速格下，随「应用」一起下发 -->
-                <button v-if="drafts[s.id].on && !isCaddy" type="button" class="ur-link"
-                  :aria-label="`${s.name} 按路径限速`" :disabled="!canApply"
-                  :title="drafts[s.id].uriRules.length ? `已配 ${drafts[s.id].uriRules.length} 条路径限速规则` : '按 URI 路径单独设置限速'"
-                  @click="openUriRules(s)">
-                  路径{{ drafts[s.id].uriRules.length ? ` ${drafts[s.id].uriRules.length}` : ' +' }}
-                </button>
               </td>
               <td class="col-opt">
                 <input v-if="drafts[s.id].on && !isCaddy" v-model.number="drafts[s.id].burst"
@@ -536,18 +540,20 @@ onMounted(() => { void load(); void loadEvents(); void loadAlert() })
                 <span v-else class="dim">—</span>
               </td>
               <td class="col-opt">
-                <input v-if="drafts[s.id].on && !isCaddy" v-model.number="drafts[s.id].conn"
-                  type="number" min="0" max="10000" class="num" :aria-label="`${s.name} 并发连接数上限`"
-                  :disabled="!canApply" title="每 IP 同时存活的连接数上限；0 = 不限（与限速正交）" />
+                <div v-if="drafts[s.id].on && !isCaddy" class="cell-inline">
+                  <input v-model.number="drafts[s.id].conn"
+                    type="number" min="0" max="10000" class="num" :aria-label="`${s.name} 并发连接数上限`"
+                    :disabled="!canApply" title="每 IP 同时存活的连接数上限；0 = 不限（与限速正交）" />
+                  <!-- 空闲连接超时（049）：不另加列，与连接数框同行，随「应用」一起下发 -->
+                  <button type="button" class="ur-link"
+                    :aria-label="`${s.name} 空闲连接超时`" :disabled="!canApply"
+                    :title="drafts[s.id].connIdle ? `已设空闲连接超时 ${drafts[s.id].connIdle} 秒` : '设置空闲连接超时（秒，0 = 不覆盖；防慢速长连接占用 worker）'"
+                    @click="openIdle(s)">
+                    超时{{ drafts[s.id].connIdle ? '' : ' +' }}
+                  </button>
+                </div>
                 <span v-else-if="drafts[s.id].on && isCaddy" class="dim">—</span>
                 <span v-else class="dim">—</span>
-                <!-- 空闲连接超时（049）：不另加列，挂在连接数格下，随「应用」一起下发 -->
-                <button v-if="drafts[s.id].on && !isCaddy" type="button" class="ur-link idle-link"
-                  :aria-label="`${s.name} 空闲连接超时`" :disabled="!canApply"
-                  :title="drafts[s.id].connIdle ? `已设空闲连接超时 ${drafts[s.id].connIdle} 秒` : '设置空闲连接超时（秒，0 = 不覆盖；防慢速长连接占用 worker）'"
-                  @click="openIdle(s)">
-                  超时{{ drafts[s.id].connIdle ? ` ${drafts[s.id].connIdle}` : ' +' }}
-                </button>
               </td>
               <td class="col-opt ip-cell">
                 <input class="ip" v-model="drafts[s.id].ipAllow" placeholder="白名单" spellcheck="false"
@@ -746,13 +752,13 @@ onMounted(() => { void load(); void loadEvents(); void loadAlert() })
       <h4>观察模式</h4>
       <p>档位旁的<b>观察</b>标记表示该站处于观察模式：命中 WAF 规则时<b>只记入威胁日志、不拦截</b>（不返回 403 / 405），用于上线新档位前先观察几天、确认不误杀正常访问。观察期间 <b>CC 限速与并发连接上限仍然生效</b>，敏感文件（<code>.env</code> / <code>*.sql</code> / <code>.git</code> 等）也照旧拒绝。开关在「网站 → 编辑站点」的 WAF 段。</p>
       <h4>方法白名单</h4>
-      <p>档位格下方的<b>「方法」</b>按钮可限定该站只放行哪些 HTTP 方法（GET / HEAD / POST / PUT / DELETE / PATCH / OPTIONS），其余方法返回 405。<b>基础档也能配置</b>，不必为了收紧方法切到误杀率更高的严格档。全不选表示清空：严格档回到默认的 7 种方法，基础档不限制方法。</p>
+      <p>档位格内、档位下拉右侧的<b>「方法」</b>按钮可限定该站只放行哪些 HTTP 方法（GET / HEAD / POST / PUT / DELETE / PATCH / OPTIONS），其余方法返回 405。<b>基础档也能配置</b>，不必为了收紧方法切到误杀率更高的严格档。全不选表示清空：严格档回到默认的 7 种方法，基础档不限制方法。</p>
       <h4>访问频率限制</h4>
       <p>每秒请求数填 0 表示不限速；只有限速时突发量才有意义。超限请求返回 429。<code>/.well-known</code> 路径始终放行，避免影响证书自动续期。<b>部分站点暂不支持限速</b>，这类站点的限速项会置灰。</p>
       <h4>按路径限速</h4>
-      <p>限速格下方的<b>「路径」</b>按钮可为单个 URI 前缀单独设限速（如 <code>/api</code> 放 500/s、<code>/download</code> 压到 10/s），每条规则独立计数、与整站限速互不挤占。前缀匹配（<code>/api</code> 覆盖 <code>/api</code> 及其子路径），同一前缀只能有一条规则。仅 nginx 后端支持；caddy 后端传非空规则会被拒绝。</p>
+      <p>限速框右侧的<b>「路径」</b>按钮可为单个 URI 前缀单独设限速（如 <code>/api</code> 放 500/s、<code>/download</code> 压到 10/s），每条规则独立计数、与整站限速互不挤占。前缀匹配（<code>/api</code> 覆盖 <code>/api</code> 及其子路径），同一前缀只能有一条规则。仅 nginx 后端支持；caddy 后端传非空规则会被拒绝。</p>
       <h4>连接数与空闲超时</h4>
-      <p>限速与连接数互不依赖：<b>不限速也能限制每 IP 同时存活的连接数</b>。连接数格下方的<b>「超时」</b>按钮可设置空闲连接保留时长（0 = 不覆盖，沿用默认 75 秒；1~300 秒），用于回收响应完成后长期闲置的连接，防止慢速长连接占满处理配额。仅 nginx 后端支持；caddy 后端不支持站点级空闲超时。</p>
+      <p>限速与连接数互不依赖：<b>不限速也能限制每 IP 同时存活的连接数</b>。连接数框右侧的<b>「超时」</b>按钮可设置空闲连接保留时长（0 = 不覆盖，沿用默认 75 秒；1~300 秒），用于回收响应完成后长期闲置的连接，防止慢速长连接占满处理配额。仅 nginx 后端支持；caddy 后端不支持站点级空闲超时。</p>
       <h4>访问控制（IP 白名单 / 黑名单）</h4>
       <ul>
         <li>填单个 IP 或网段（仅 IPv4），用逗号或空格分隔。</li>
@@ -967,18 +973,23 @@ input.num::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 .ip { width: calc((100% - 6px) / 2); }
 .ip-cell { white-space: nowrap; }
 .ip-cell > input + input { margin-left: 6px; }
-/* 档位格：select + 观察标记并排。**不能用 flex**——td 失去 table-cell 身份后
-   行高与弹性列会一起塌（同 main.css 里那条 td 禁 flex 的纪律），用 nowrap + margin。 */
+/* 档位 / 限速 / 连接数三格的共同形态：控件 + 小入口（方法 / 路径 / 超时）同行。
+   td 自身绝不能改成 display:flex（会失去 table-cell 身份，行高与弹性列一起塌，
+   见 main.css 同条纪律），故由 td 内的 .cell-inline 承担 flex：小入口 flex:none
+   保住字形、永不折行，输入框 / 下拉 flex:1 + min-width:0 吸收压缩——列被压窄时
+   先窄数字框，而不是把小入口挤到第二行（那样整行会被撑高）。
+   ⚠ 数值框左右内边距收到 5px：全局的 11px 是给弹窗表单的，在这种 40px 上下的
+   窄格里会吃掉一半宽度，1000 只显示成 100。 */
+.cell-inline { display: flex; align-items: center; gap: 4px; }
+/* [type=number] 不是装饰：全局 `input:not([type=checkbox])...{padding:0 11px}` 同为
+   (0,2,1)，靠"组件样式后注入"才赢；加上属性选择器把特异性抬到 (0,3,1)，别再赌注入顺序。 */
+.cell-inline > input.num[type='number'] { flex: 1 1 auto; width: auto; min-width: 0; padding: 0 5px; }
+.cell-inline > select { flex: 1 1 auto; width: auto; min-width: 0; }
 .prof-cell { white-space: nowrap; }
-/* 无观察标记时 select 用满整格；有标记才让出 badge 的宽（否则最常见的「无标记」
-   形态反被恒定预留 34px 压成只显示一个「基」字）。 */
-.prof-cell > select { width: 100%; }
-/* 观察徽章实测占 40px（「观察」24 + 左右 padding 10 + margin-left 6）——
-   此前按 34 预留，徽章与 select 一起把单元格撑出 8px（td scrollWidth > clientWidth）。 */
-.prof-cell.is-observe > select { width: calc(100% - 40px); }
 /* 观察标记复用全局 badge-warn 药丸：不另造一套配色，跨页观感才一致。
-   字号用 --fs-12（全站最小字号档，没有 --fs-11）。 */
-.prof-cell > .badge { margin-left: 6px; vertical-align: middle; font-size: var(--fs-12); padding: 0 5px; }
+   字号用 --fs-12（全站最小字号档，没有 --fs-11）；左右 padding 收到 4px（徽章宽
+   32px），把余量让给同行的 select 与「方法」按钮。 */
+.cell-inline > .badge { flex: none; font-size: var(--fs-12); padding: 0 4px; }
 /* ?site=<name> 定位行：编辑弹窗跳过来时给出落点，避免在一长串站点里找 */
 .row-focus > td { background: var(--c-primary-soft); }
 .row-focus > td:first-child { box-shadow: inset 3px 0 0 var(--c-primary); }
@@ -1012,20 +1023,22 @@ input.num::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 col.w-wfname { width: auto; }
 /* 固定列总和按「控件实宽 + 单元格内边距 26px」定，务必留够余量给唯一的
    弹性列（站点名）：此前总和 1044px > 1280 视口容器 1000px，弹性列被压成 0，
-   站点名整列不可见。现总和 892px，1280 下站点名可拿 ~108px。
-   宽度分配口径（2026-12 调宽）：访问控制列是两个 IP 输入并排，全表唯一「要往里
-   打字」的列，故优先给它 226px（每个输入 ~97px，够显示 192.168.100.200/24）；
-   域名 / 限速 / 突发 / 连接数相应收窄——它们是只读文本或 1~5 位数字。
-   ⚠ 类型列 56px 不能再压：实测 46px 时「反代 / 静态」折成两行，整行行高 41→64。
+   站点名整列不可见。现总和 898px，1280 下站点名可拿 ~100px。
+   宽度分配口径（2026-12 第二次调宽）：档位 / 限速 / 连接数三列改为「控件 + 小入口
+   同行」，比原来各宽 27~37px（see .cell-inline）；这笔钱从域名与访问控制里挪——
+   两者都是可截断、带 title 的只读/输入列，而把入口挤到第二行会撑高**每一行**。
+   ⚠ 类型列 52px 不能再压：实测 46px 时「反代 / 静态」折成两行，整行行高 41→64。
+   ⚠ 限速列 109px 是真机量出来的下限：未配置时按钮文案「路径 +」占 35px，数字框
+   只剩 43px（内边距 5px + 边框）才刚好完整显示 1000；再窄就退回 3 位。
    ⚠ 再加列/加宽前先按此口径重算：1280 视口容器 1000px 是硬上限。 */
-col.w-wfdom { width: 134px; }
+col.w-wfdom { width: 98px; }
 col.w-wfkind { width: 52px; }
 col.w-wfon { width: 50px; }
-col.w-wfprof { width: 120px; }
-col.w-wfrate { width: 82px; }
-col.w-wfburst { width: 80px; }
-col.w-wfconn { width: 70px; }
-col.w-wfip { width: 226px; }
+col.w-wfprof { width: 154px; }
+col.w-wfrate { width: 109px; }
+col.w-wfburst { width: 74px; }
+col.w-wfconn { width: 107px; }
+col.w-wfip { width: 170px; }
 col.w-wfacts { width: 84px; }
 /* 模板表列宽（中小屏 <1440）：名称为唯一弹性列；IP 列等宽；操作列容 3 个文字按钮。
    宽屏走下方媒体档的 7 条定宽，避免名称列独吞 898px。
@@ -1041,24 +1054,25 @@ col.w-tipd { width: 112px; }
 col.w-tacts { width: 170px; }
 /* ── 宽屏列宽（>=1440）：站点表 9 列、模板表 7 列全按「内容 / 控件实宽」给定宽 ──
    table-layout:fixed 下 Chrome 会把容器余量按这些宽度**等比**分给每一列
-   （实测 1920 视口表宽 1640：站点表 1640/1092=1.50 倍，站点名 132→198、域名 122→183；
-   模板表同理）。不再像旧版那样把余量全塞给唯一的弹性列（站点名 758px、模板名 898px），
+   （实测 1920 视口表宽 1640：站点表 1640/1146=1.43 倍；模板表同理）。
+   不再像旧版那样把余量全塞给唯一的弹性列（站点名 758px、模板名 898px），
    域名反被 160px 截断。
-   宽度口径：访问控制占 252px（1920 下放大到 ~378px，两个 IP 输入各 ~173px，长 CIDR
-   也能整段读全）；域名 / 限速 / 突发 / 连接数比旧版收窄，把余量让给 IP 输入。
+   宽度口径：档位 / 限速 / 连接数三列含格内小入口（方法 / 路径 / 超时），
+   比只有控件时各宽 18~38px；访问控制仍占 250px（两个 IP 输入各 ~160px），
+   域名收窄到 120px（只读 + title）。
    ⚠ 断点与列宽绑定（同 SitesView 的 1799 例外，不是通用视口档位）：两张表总和
-   分别 1092 / 1140px，均 <= 1440 视口下实测容器 1160px，否则这一档就会横向滚动；
+   分别 1146 / 1072px，均 <= 1440 视口下实测容器 1160px，否则这一档就会横向滚动；
    <1440 沿用上面的「唯一弹性列」布局——中小屏余量本就少，硬铺理想宽反而撑出横滚。 */
 @media (min-width: 1440px) {
-  col.w-wfname { width: 132px; }
-  col.w-wfdom { width: 140px; }
+  col.w-wfname { width: 124px; }
+  col.w-wfdom { width: 120px; }
   col.w-wfkind { width: 56px; }
   col.w-wfon { width: 52px; }
-  col.w-wfprof { width: 138px; }
-  col.w-wfrate { width: 82px; }
-  col.w-wfburst { width: 82px; }
-  col.w-wfconn { width: 74px; }
-  col.w-wfip { width: 252px; }
+  col.w-wfprof { width: 156px; }
+  col.w-wfrate { width: 112px; }
+  col.w-wfburst { width: 80px; }
+  col.w-wfconn { width: 112px; }
+  col.w-wfip { width: 250px; }
   col.w-wfacts { width: 84px; }
 
   /* 策略模板表同档 7 列全定宽：与站点表共用同一断点和同一套等比放大逻辑，
@@ -1101,15 +1115,15 @@ col.w-etua { width: 150px; }
 .waf-preview-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
   padding: 6px 0; border-top: 1px dashed var(--c-border); font-size: var(--fs-12); }
 .waf-preview-row code { overflow-wrap: anywhere; color: var(--c-text-dim); }
-/* 按路径限速：限速格下的小入口按钮（不新增列，避免撑破已定宽的 10 列）；
+/* 三个格内小入口（方法 / 路径 / 超时）：与所在格的控件同行，见上方 .cell-inline。
+   不新增列——列数已定死 10 列，再加一列必然撑破 1280 下的定宽。
+   已配置时只显示名称，条数 / 秒数走 title：这三列只有 100~150px，挂上数字会把
+   同行的输入框挤到只剩两三个字符，得不偿失。
    弹窗内规则行用 4 列网格，末列放删除按钮。 */
-.ur-link { display: block; margin-top: 3px; padding: 0; border: 0; background: none;
+.ur-link { flex: none; margin: 0; padding: 0; border: 0; background: none;
   color: var(--c-primary); font-size: var(--fs-12); cursor: pointer; white-space: nowrap; }
 .ur-link:hover { text-decoration: underline; }
 .ur-link:disabled { opacity: .5; cursor: default; text-decoration: none; }
-/* 空闲超时按钮挂在更窄的连接数列（70px，内容宽 44px）：真机实测「超时 300」=47px
-   会溢出，故限宽并省略，绝不撑破已定宽的表格；单位与完整值在 title / 弹窗里给出。 */
-.idle-link { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .ur-head, .ur-row { display: grid; grid-template-columns: 1.4fr 1fr 1fr 46px; gap: 8px; align-items: center; }
 .ur-head { font-size: var(--fs-12); color: var(--c-text-dim); margin: 10px 0 6px; }
 .ur-row { margin-bottom: 6px; }
