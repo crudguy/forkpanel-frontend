@@ -535,9 +535,9 @@ async function batchDelete() {
               <span v-if="!s.auth_basic && !s.log_access && !s.log_error
                 && !(s.ip_allow ?? []).length && !(s.ip_deny ?? []).length" class="dim">—</span>
             </td>
+            <!-- 单元格只放档位徽标：限速等细节留在 title（wafDetail），否则文案把行撑开 -->
             <td v-if="shown('waf')" :title="wafDetail(s)">
               <span class="badge" :class="wafBadge(s).cls">{{ wafBadge(s).label }}</span>
-              <span v-if="s.waf_enabled && s.waf_rate_per_sec" class="dim tiny">· {{ s.waf_rate_per_sec }}/s</span>
             </td>
             <!-- .st-cell：单格最多 3 个徽章（状态 + 未同步 + 外部改动），6% 列宽放不下会
                  参差不齐地换行；改 flex 换行并给列加下限，行高才稳定。 -->
