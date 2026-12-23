@@ -237,6 +237,26 @@ export function templateWafSeg(t: WafTemplate) {
   }
 }
 
+/**
+ * 模板 → 站点弹窗表单里的 WAF / IP 字段。
+ *
+ * 与 WAF 页「套用」共用 `templateWafSeg`（强制开启、observe 恒 false、不限速不带
+ * burst），避免弹窗另写一份映射后与 WAF 页口径漂移。弹窗只预填，不直接下发。
+ */
+export function formWafFromTemplate(t: WafTemplate) {
+  const seg = templateWafSeg(t)
+  return {
+    wafOn: true,
+    wafProfile: seg.profile,
+    wafRate: seg.rate_per_sec,
+    wafBurst: seg.burst ?? 0,
+    wafConnMax: seg.conn_max,
+    wafObserve: seg.observe,
+    ipAllow: showIps(t.ip_allow ?? []),
+    ipDeny: showIps(t.ip_deny ?? []),
+  }
+}
+
 /** 逐站「应用」体：站点自身草稿的 waf + ip。 */
 export function applyBody(s: Site, d: Draft) {
   return {

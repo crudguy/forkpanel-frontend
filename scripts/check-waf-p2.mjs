@@ -25,16 +25,26 @@ const dlg = strip(read('src/components/SiteFormDialog.vue'))
 const waf = strip(read('src/views/WafView.vue'))
 const pure = strip(read('src/composables/siteWaf.ts'))
 const tpl = strip(read('src/composables/useWafTemplates.ts'))
-check(dlg.length > 1000 && waf.length > 1000 && pure.length > 1000 && tpl.length > 1000,
-  '活性自检：四份被检查文件都取到内容（取不到即判红）')
+const siteTpl = strip(read('src/composables/useSiteWafTemplate.ts'))
+check(dlg.length > 1000 && waf.length > 1000 && pure.length > 1000 && tpl.length > 1000
+  && siteTpl.length > 300,
+  '活性自检：被检查文件都取到内容（取不到即判红）')
 
 // ── P2-1：站点编辑弹窗 → WAF 页定位 ───────────────────────────────
-check(count(dlg, ':to="{ path: \'/waf\', query: { site: editing.name } }"') === 1,
-  '编辑弹窗 WAF 区块有带站点名的 /waf 入口')
-check(count(dlg, 'v-if="editing" class="waf-goto-row"') === 1,
+// 入口已收进 WAF 标题行（与「WAF 防护」标题同一行右侧），不再单独占一行网格。
+const wafHead = /<div class="waf-head">([\s\S]*?)<\/div>/.exec(dlg)?.[1] ?? ''
+check(!!wafHead && wafHead.includes('<h5 class="sub-h">WAF 防护</h5>')
+  && count(wafHead, ':to="{ path: \'/waf\', query: { site: editing.name } }"') === 1,
+  '编辑弹窗 WAF 标题行内有带站点名的 /waf 入口')
+check(count(wafHead, 'v-if="editing" class="waf-goto"') === 1,
   '入口仅编辑态可见（新建站点无可定位对象）')
-check(count(dlg, '.modal-body .sector > .waf-goto-row { grid-column: 1 / -1;') === 1,
-  '入口行跨两列（防 scoped 跨列规则失效）')
+check(count(dlg, 'waf-goto-row') === 0,
+  '入口不再独占整行网格（旧 .waf-goto-row 样式已移除）')
+check(count(dlg, 'v-if="wafTpls.length" class="waf-tpl"') === 1
+  && count(dlg, '@change="pickWafTpl"') === 1,
+  'WAF 标题行有策略模板选择器（模板列表非空时才显示）')
+check(count(siteTpl, 'formWafFromTemplate(') === 1,
+  '模板预填复用 siteWaf.formWafFromTemplate（不另写一套字段映射）')
 check(count(waf, 'route.query.site') === 2, 'WAF 页读取 ?site= 参数')
 check(count(waf, 'focusFromQuery') === 2, '定位函数定义 + watch(sites) 触发各一处')
 check(count(waf, 'watch(sites,') === 1, '站点列表加载完成后才定位')

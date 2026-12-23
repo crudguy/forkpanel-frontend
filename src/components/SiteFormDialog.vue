@@ -47,6 +47,8 @@ import SiteConfPanel from '@/components/SiteConfPanel.vue'
 import SiteSslSection from '@/components/SiteSslSection.vue'
 import SiteSaveAskDialog from '@/components/SiteSaveAskDialog.vue'
 import { useSiteCaps } from '@/composables/useSiteCaps'
+import { useSiteDirPickers } from '@/composables/useSiteDirPickers'
+import { useSiteWafTemplate } from '@/composables/useSiteWafTemplate'
 import {
   APP_TEMPLATES, confSpecNow, emptyForm, formFromSite, useSiteForm,
 } from '@/composables/useSiteForm'
@@ -124,6 +126,7 @@ function initForm(s: Site | null) {
   formError.value = ''
   fieldErrs.value = {}
   saveAsk.value = false
+  void loadWafTpls()
   if (!s) {
     form.value = emptyForm()
     resetTemplate()
@@ -150,25 +153,11 @@ function sweepSummary(): string {
   return `上次 ${fmt(s.last_at)} · 下次约 ${fmt(s.next_at)}${queued}`
 }
 // ── 新建 / 编辑弹窗 ──
-/** 根目录选择器（复用 /files/list 在服务器浏览目录树）。 */
-const pickerOpen = ref(false)
-function onPickRoot(p: string) {
-  form.value.root = p
-  pickerOpen.value = false
-}
-// 路由级根目录选择器：记录当前编辑的路由下标（站点级用 pickerOpen/onPickRoot）。
-// 同一时刻只能开一个 DirectoryPickerDialog，站点级与路由级互斥（不会同时开）。
-const routePickerIdx = ref(-1)
-const routePickerOpen = ref(false)
-function openRouteRootPicker(i: number) {
-  routePickerIdx.value = i
-  routePickerOpen.value = true
-}
-function onPickRouteRoot(p: string) {
-  if (routePickerIdx.value >= 0) form.value.routes[routePickerIdx.value].root = p
-  routePickerOpen.value = false
-  routePickerIdx.value = -1
-}
+// 目录选择器（站点根目录 + 路由级）：状态与回调在 useSiteDirPickers。
+const { pickerOpen, routePickerIdx, routePickerOpen, openRootPicker, onPickRoot,
+  openRouteRootPicker, onPickRouteRoot } = useSiteDirPickers(form)
+// WAF 策略模板（选择器在 WAF 标题行）：打开弹窗拉列表，选中即预填表单字段。
+const { wafTpls, loadWafTpls, pickWafTpl } = useSiteWafTemplate({ form, onFieldChanged: clearFieldErr })
 // 站点编辑弹窗统一行为：Esc 关闭 + 焦点陷阱（审计 U1）
 const modalBox = ref<HTMLElement | null>(null)
 // 编辑弹窗全屏 + 左侧分段导航（2026-10-11，B 方案）：导航 rail 平滑滚动到对应分区，
@@ -321,7 +310,7 @@ function onSslNotice(msg: string) { toast(msg, 'info') }
         <div class="dir-row">
           <input v-model="form.root" placeholder="留空则用站点名" :aria-invalid="!!fieldErrs.root"
             @input="clearFieldErr('root')" />
-          <button type="button" class="btn-ghost btn-sm" @click="pickerOpen = true">
+          <button type="button" class="btn-ghost btn-sm" @click="openRootPicker">
             <Icon name="folder" :size="13" /> 浏览…
           </button>
         </div>
@@ -468,9 +457,15 @@ function onSslNotice(msg: string) { toast(msg, 'info') }
       </section>
       <section class="sector" id="sec-secure">
         <h4 class="sector-h">安全与高级</h4>
-      <h5 class="sub-h">WAF 防护</h5>
-      <div v-if="editing" class="waf-goto-row">
-        <RouterLink class="btn-ghost btn-sm" :to="{ path: '/waf', query: { site: editing.name } }">在 WAF 页统一配置</RouterLink>
+      <div class="waf-head">
+        <h5 class="sub-h">WAF 防护</h5>
+        <select v-if="wafTpls.length" class="waf-tpl" :value="0" :disabled="!webSupported" @change="pickWafTpl"
+          aria-label="套用 WAF 策略模板" title="套用策略模板：覆盖档位、限速、并发与 IP 名单并开启 WAF（不含观察模式、URI 限速、空闲超时与方法白名单）">
+          <option :value="0">套用策略模板…</option>
+          <option v-for="t in wafTpls" :key="t.id" :value="t.id">{{ t.name }}</option>
+        </select>
+        <RouterLink v-if="editing" class="waf-goto" :to="{ path: '/waf', query: { site: editing.name } }"
+          title="到 WAF 页配置 URI 路径限速、空闲超时与方法白名单">在 WAF 页统一配置</RouterLink>
       </div>
       <div class="waf">
         <label class="inline" title="在被管理站点前生成拦截规则；规则集由系统内置，此处只能选档位与数值">
@@ -984,13 +979,17 @@ function onSslNotice(msg: string) { toast(msg, 'info') }
 .modal-body .sector > .waf,
 .modal-body .sector > .cc,
 .modal-body .sector > .adv,
-.modal-body .sector > .hint-note,
-.modal-body .sector > .sub-h { grid-column: 1 / -1; }
+.modal-body .sector > .hint-note { grid-column: 1 / -1; }
 /* 网格子项一律由 row-gap 控距：.hint-note 自带 14px 下边距，与 row-gap 叠加成 28px，
    比字段之间的 14px 多一倍。 */
 .modal-body .sector > .hint-note { margin-bottom: 0; }
-.modal-body .sector > .waf-goto-row { grid-column: 1 / -1; display: flex; justify-content: flex-end; margin: 0; }
-.modal-body .sector > .sub-h { margin: 4px 0 0; font-size: var(--fs-13); font-weight: 600; color: var(--c-text); }
+/* WAF 标题行：标题 + 策略模板选择 + /waf 入口同处一行，不再为入口单占一行网格 */
+.modal-body .sector > .waf-head { grid-column: 1 / -1; display: flex; align-items: center;
+  gap: 6px 12px; flex-wrap: wrap; }
+.waf-head .sub-h { margin: 0 auto 0 0; font-size: var(--fs-13); font-weight: 600; color: var(--c-text); }
+.waf-tpl { width: auto; max-width: 170px; height: 28px; padding: 0 8px; font-size: var(--fs-12); }
+.waf-goto { font-size: var(--fs-12); white-space: nowrap; }
+.waf-goto:hover { text-decoration: underline; }
 /* 标题与首个字段之间就是 row-gap 的 14px：此前额外加了 2px 下边距，同一份表单里
    第一段是 16px、其余段是 14px（量出来的 2px 差，肉眼就是「标题下留白不一致」）。 */
 .modal-body .sector-h { grid-column: 1 / -1; font-size: var(--fs-14); font-weight: 700; margin: 0; color: var(--c-text); }

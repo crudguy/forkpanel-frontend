@@ -30,6 +30,8 @@ beforeAll(() => {
 
 const ROUTES = {
   [API.sites.conf(7)]: { path: '/etc/nginx/conf.d/demo.conf', content: '', manual: false, stale: false },
+  // 打开弹窗会顺带拉 WAF 策略模板（用例不关心选择器，给空列表即可）。
+  [API.waf.templates.list()]: [],
 }
 
 const SITE = {

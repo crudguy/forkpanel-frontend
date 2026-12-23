@@ -55,8 +55,8 @@ check(count(dlg, '<h4 class="sector-h">安全与高级</h4>') === 1, '正文安�
 check(count(siteNav, "label: '日志 · 证书 · 原文'") === 1, 'rail 日志分区名存在')
 check(count(dlg, '<h4 class="sector-h">日志 · 证书 · 原文</h4>') === 1, '正文日志分区名与 rail 一致')
 check(count(dlg, 'class="sub-h"') === 1, 'WAF 区块有独立小节标题')
-check(count(dlg, '.modal-body .sector > .sub-h { grid-column: 1 / -1; }') === 1,
-  '小节标题跨两列（防 scoped 跨列规则失效）')
+check(count(dlg, '.modal-body .sector > .waf-head { grid-column: 1 / -1;') === 1,
+  'WAF 标题行跨两列（防 scoped 跨列规则失效）')
 
 // P1：IP 名单从「访问控制与反代」搬进 WAF 区块，但**不能**放进 wafOn 条件里。
 // 后端 ip_allow / ip_deny 独立于 waf_enabled 渲染；放进 v-if 会让未开 WAF 的站点
