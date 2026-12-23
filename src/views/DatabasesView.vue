@@ -144,6 +144,9 @@ const form = ref(emptyForm())
 /** 成功类提示走独立通道（此前备份成功却写 error，被渲染成红色错误条）。 */
 
 async function load() {
+  // 能力位早退（FirewallView load() 同款）：DBMS_MANAGE=no 意味着连内建 SQLite 都不可用，
+  // 此时发 /db/connections 或 /db/engines 只会吃 501(10009)；整页 EmptyState 已给出原因。
+  if (!auth.supported(CAP.DBMS_MANAGE)) return
   await run(
     async () => {
       // 引擎元数据与连接列表同源加载：下拉、默认端口/账号、能力位全部来自后端，

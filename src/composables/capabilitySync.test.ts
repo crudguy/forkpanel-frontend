@@ -68,8 +68,10 @@ describe('整页置灰点（P1-22：后端无同口径 501 时置灰即单方面
     exactly(prod('../views/ProcessesView.vue'), 'supported(CAP.PROCESS_LIST)', 1, 'ProcessesView')
   })
 
-  it('DatabasesView 整页置灰读 DBMS_MANAGE（后端 14 个 handler 已补门）', () => {
-    exactly(prod('../views/DatabasesView.vue'), 'supported(CAP.DBMS_MANAGE)', 1, 'DatabasesView')
+  it('DatabasesView 两处（load 早退 + 整页置灰）都读 DBMS_MANAGE（后端 14 个 handler 已补门）', () => {
+    // 第二处来自 load() 的能力位早退（与 FirewallView load() 同款）：能力位 no 时
+    // 连 /db/connections 与 /db/engines 都不发，避免吃 501(10009)。
+    exactly(prod('../views/DatabasesView.vue'), 'supported(CAP.DBMS_MANAGE)', 2, 'DatabasesView')
   })
 
   it('ContainersView 两处（整页 + 进容器终端 canExec）都读 CONTAINER_MANAGE', () => {
