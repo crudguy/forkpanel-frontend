@@ -330,6 +330,10 @@ function startBrowseFromPicker() {
   void openBrowse(c)
 }
 
+// 行为测试需要直接读取新增卡表单的实时值与提交按钮门控（jsdom 里驱动 v-model
+// 的回写不可靠，改走组件实例而非 DOM value）。
+defineExpose({ form, busy, canManage })
+
 </script>
 
 <template>

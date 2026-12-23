@@ -166,7 +166,7 @@ async function act(a: AppInfo, action: AppAction) {
   }
 }
 
-async function toggleEnabled(a: AppInfo, val: boolean) {
+async function toggleEnabled(a: AppInfo, val: boolean, el?: HTMLInputElement) {
   beginOp(a.id, 'enable')
   try {
     await api.patch(API.apps.patch(a.id), { enabled: val })
@@ -175,6 +175,11 @@ async function toggleEnabled(a: AppInfo, val: boolean) {
   } catch (e) {
     toastError(e)
     await load(true) // 失败时回滚开关的真实状态，不靠前端猜
+    // 用户点 checkbox 已把 DOM checked 翻成 val；load(true) 重设 apps.value 后
+    // :checked="a.enabled" 的绑定值 true→true 未变，Vue patch 会跳过写回 DOM，
+    // 于是开关滞留在乐观值上撒谎。这里显式把 DOM 同步回后端真实状态。
+    const cur = apps.value.find((x) => x.id === a.id)
+    if (cur && el) el.checked = cur.enabled
   } finally {
     endOp(a.id, 'enable')
   }
@@ -340,7 +345,7 @@ onMounted(() => { void load(); void loadCatalog(); void loadSystemUsers() })
             <td>
               <label class="switch" :title="a.enabled ? '点击停止托管（撤站点 + 删单元）' : '点击托管（装单元 + 建站点）'">
                 <input type="checkbox" :checked="a.enabled" :disabled="!canManage || rowBusy(a.id)"
-                  @change="toggleEnabled(a, ($event.target as HTMLInputElement).checked)" />
+                  @change="toggleEnabled(a, ($event.target as HTMLInputElement).checked, $event.target as HTMLInputElement)" />
                 <i />
               </label>
             </td>
