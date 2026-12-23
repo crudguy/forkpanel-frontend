@@ -577,7 +577,7 @@ const { close: modalClose } = useModal(() => props.open, modalBox, close)
                   <span>面板<b>不加密</b>存储环境变量，<b>请勿放密码 / 密钥</b>。敏感配置请在应用代码里读自己的配置文件。</span>
                 </p>
                 <div v-for="(row, i) in form.env" :key="i" class="env-row" :data-f="'env' + i">
-                  <input v-model="row.k" placeholder="KEY" @input="clearFieldErr(`env${i}`)" />
+                  <input v-model="row.k" placeholder="键" @input="clearFieldErr(`env${i}`)" />
                   <input v-model="row.v" placeholder="值" @input="clearFieldErr(`env${i}`)" />
                   <button class="btn-ghost btn-sm" :aria-label="`删除第 ${i + 1} 行环境变量`" title="删除该行" @click="removeEnvRow(i)">
                     <Icon name="trash" :size="13" />
