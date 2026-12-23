@@ -1006,7 +1006,7 @@ input.num::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 /* 套用弹窗的站点勾选列表 */
 .pick-list { display: flex; flex-direction: column; gap: 6px; max-height: 240px; overflow-y: auto; margin: 4px 0 8px; }
 .pick { display: flex; align-items: center; gap: 8px; font-size: var(--fs-13); }
-.pick .ellipsis { min-width: 0; }
+.pick .ellipsis { flex: 1 1 auto; min-width: 0; max-width: none; } /* 公共 .ellipsis 的 max-width:0 是表格列专用；flex 行里会把站点名压成 0 宽——套用弹窗只剩复选框、看着像列表空白 */
 .is-dim { opacity: .55; }
 /* 站点表列宽（中小屏 <1440）：名称为唯一弹性列（吸收剩余）；其余按实测控件宽定宽——
    此前名称/类型用百分比（10%/7%），同 SitesView 注释所述会把弹性列挤成 0，统一改 px。 */

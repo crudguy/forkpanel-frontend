@@ -126,6 +126,16 @@ const selRule = ruleFor(wafCss, /^\.evt-filters select$/)
 check(!!selRule && /width\s*:\s*auto/.test(selRule.body ?? ''), '[11] .evt-filters select 覆盖全局 width:100%')
 check(!!selRule && /flex\s*:\s*0\s+1\s+\d+px/.test(selRule.body ?? ''), '[12] .evt-filters select 用有限 flex-basis 保持同排')
 
+// ── 套用模板弹窗的站点勾选行：名称在 flex 行里，必须放开公共 .ellipsis 的 max-width:0 ──
+// main.css 的 `.ellipsis { max-width: 0 }` 是给「定宽表格列」截断用的；放进 flex 行
+// 会把元素压成 **0 宽**——站点名整段看不见，只剩复选框（用户反馈的"站点列表空白"）。
+// 与 SiteConfPanel 的 .conf-path 同坑，故在这里钉死「放开 + 吃满剩余宽度」两件事。
+const pickEllipsis = ruleFor(wafCss, /^\.pick \.ellipsis$/)
+check(!!pickEllipsis && /max-width\s*:\s*none/.test(pickEllipsis.body ?? ''),
+  '[12b] .pick .ellipsis 放开 max-width:0（否则套用弹窗站点名 0 宽、列表看着空白）')
+check(!!pickEllipsis && /flex\s*:\s*1/.test(pickEllipsis.body ?? ''),
+  '[12c] .pick .ellipsis 吃满剩余宽度（长站点名再走省略号）')
+
 // ── 站点表列宽：中小屏基础档与宽屏档必须分开判定 ──
 // ⚠ 宽屏档是 @media 嵌套块，里面的 9 条 col 定义与基础档同名。不分块的话
 //   [13]「恰好 8 条」会把宽屏定义一起数进来（假红），或两档混算成恒绿。
