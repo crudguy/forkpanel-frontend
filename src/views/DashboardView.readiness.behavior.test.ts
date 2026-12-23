@@ -158,3 +158,78 @@ describe('仪表盘 · 部署就绪勾选就地反馈（不弹冗余 toast）', 
     expect(toastTexts()).toContain('标记保存失败')
   })
 })
+
+function readinessToggle(host: HTMLElement): HTMLButtonElement {
+  const b = host.querySelector<HTMLButtonElement>('.readiness-toggle')
+  if (!b) throw new Error('找不到「部署就绪」展开/收起按钮')
+  return b
+}
+
+function readinessList(host: HTMLElement): HTMLElement | null {
+  return host.querySelector<HTMLElement>('.readiness-list')
+}
+
+const ALL_DONE: Record<ReadinessCheckId, boolean> = {
+  owner_created: true,
+  reverse_proxy: true,
+  tls: true,
+  mfa: true,
+  restore_drill: true,
+  alert_watch: true,
+}
+
+describe('仪表盘 · 部署就绪展开/收起（受单一 readinessOpen 控制）', () => {
+  it('未就绪默认展开，点「收起」真收起、再点「展开」真展开；无「去完成」文案', async () => {
+    const mm = await mountDashboard()
+    expect(readinessCount(mm.host)).toBe('1/6')
+    expect(readinessList(mm.host), '未就绪应先摊开待办清单').toBeTruthy()
+    expect(readinessToggle(mm.host).textContent?.trim()).toBe('收起')
+    expect(readinessToggle(mm.host).getAttribute('aria-expanded')).toBe('true')
+    expect(readinessToggle(mm.host).textContent).not.toContain('去完成')
+
+    readinessToggle(mm.host).click()
+    await mm.flush()
+    expect(readinessList(mm.host), '点收起后清单必须消失').toBeNull()
+    expect(readinessToggle(mm.host).textContent?.trim()).toBe('展开')
+    expect(readinessToggle(mm.host).getAttribute('aria-expanded')).toBe('false')
+
+    readinessToggle(mm.host).click()
+    await mm.flush()
+    expect(readinessList(mm.host), '再点展开后清单必须回来').toBeTruthy()
+    expect(readinessToggle(mm.host).textContent?.trim()).toBe('收起')
+    expect(readinessToggle(mm.host).getAttribute('aria-expanded')).toBe('true')
+  })
+
+  it('已就绪默认收起，点「展开」可查看清单、点「收起」再收起', async () => {
+    const mm = await mountDashboard(undefined, ALL_DONE)
+    expect(readinessCount(mm.host)).toBe('6/6')
+    expect(readinessList(mm.host), '已就绪应默认收起').toBeNull()
+    expect(readinessToggle(mm.host).textContent?.trim()).toBe('展开')
+
+    readinessToggle(mm.host).click()
+    await mm.flush()
+    expect(readinessList(mm.host)?.querySelectorAll('.readiness-item').length).toBe(6)
+    expect(readinessToggle(mm.host).textContent?.trim()).toBe('收起')
+
+    readinessToggle(mm.host).click()
+    await mm.flush()
+    expect(readinessList(mm.host)).toBeNull()
+  })
+
+  it('勾选跨过「已就绪」阈值后，展开态不被自动改写（只受用户操作控制）', async () => {
+    const mm = await mountDashboard(undefined, { ...ALL_DONE, alert_watch: false })
+    expect(readinessCount(mm.host)).toBe('5/6')
+    expect(readinessList(mm.host)).toBeTruthy()
+    expect(readinessToggle(mm.host).textContent?.trim()).toBe('收起')
+
+    toggleCheck(readinessCheck('告警通道已配置并确认有人盯守'), true)
+    await mm.flush()
+    expect(readinessCount(mm.host)).toBe('6/6')
+    expect(readinessList(mm.host), '变已就绪不该自动把清单收起').toBeTruthy()
+    expect(readinessToggle(mm.host).textContent?.trim()).toBe('收起')
+
+    readinessToggle(mm.host).click()
+    await mm.flush()
+    expect(readinessList(mm.host)).toBeNull()
+  })
+})

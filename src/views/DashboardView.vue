@@ -267,6 +267,7 @@ const readiness = ref<ReadinessPayload | null>(null)
 const readinessOpen = ref(false)
 const readinessErr = ref('')
 const readinessBusy = ref<ReadinessCheckId | null>(null)
+const readinessInit = ref(false)
 const readinessDone = computed(() => readiness.value?.ready === true)
 const readinessCount = computed(() => {
   const r = readiness.value
@@ -277,8 +278,16 @@ const readinessCount = computed(() => {
 
 async function loadReadiness() {
   readinessErr.value = ''
-  try { readiness.value = await api.get<ReadinessPayload>(API.settings.readiness()) }
-  catch (e) { readinessErr.value = (e as { message?: string })?.message || '加载失败' }
+  try {
+    const r = await api.get<ReadinessPayload>(API.settings.readiness())
+    readiness.value = r
+    // 首次加载按就绪状态给默认展开态：未就绪摊开待办，已就绪先收起；
+    // 此后勾选/重试都不覆盖用户手动的展开/收起。
+    if (!readinessInit.value) {
+      readinessInit.value = true
+      readinessOpen.value = !r.ready
+    }
+  } catch (e) { readinessErr.value = (e as { message?: string })?.message || '加载失败' }
 }
 
 async function toggleReadiness(id: ReadinessCheckId) {
@@ -451,14 +460,14 @@ onUnmounted(() => { es?.close() })
           <button class="btn-ghost btn-sm readiness-toggle" type="button"
             :aria-expanded="readinessOpen ? 'true' : 'false'"
             @click="readinessOpen = !readinessOpen">
-            {{ readinessOpen ? '收起' : (readinessDone ? '查看' : '去完成') }}
+            {{ readinessOpen ? '收起' : '展开' }}
           </button>
         </div>
         <p class="muted readiness-lead">
           面向单机公网部署的最小硬约束清单；勾选表示你已确认完成（状态跨浏览器持久保存）。
         </p>
         <p v-if="readinessErr" class="err" role="alert">{{ readinessErr }}<button class="btn-ghost btn-sm err-retry" type="button" @click="loadReadiness">重试</button></p>
-        <ul v-if="(readinessOpen || !readinessDone) && readiness" class="readiness-list">
+        <ul v-if="readinessOpen && readiness" class="readiness-list">
           <li v-for="it in READINESS_ITEMS" :key="it.id" class="readiness-item">
             <label class="readiness-row">
               <input type="checkbox" :checked="!!readiness.checks[it.id]"
@@ -473,7 +482,6 @@ onUnmounted(() => { es?.close() })
             <RouterLink v-if="it.action" class="readiness-link muted" :to="it.action.to">{{ it.action.label }}</RouterLink>
           </li>
         </ul>
-        <p v-else-if="!readiness && !readinessErr" class="muted">正在加载…</p>
       </section>
 
 <!-- 运行状态总览（侧边栏已承担导航职能，这里只呈现真实状态） -->
