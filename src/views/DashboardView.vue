@@ -286,8 +286,10 @@ async function toggleReadiness(id: ReadinessCheckId) {
   const next = { ...readiness.value.checks, [id]: !readiness.value.checks[id] }
   readinessBusy.value = id
   try {
+    // 勾选结果就地由复选框 + readiness-count（x/6）+ 已就绪徽章表达，
+    // 不再弹「已记录 / 已取消标记」这类冗余 toast（2026-12-23 裁决）。
+    // 失败仍由下方 toastError 可见提示，不静默。
     readiness.value = await api.put<ReadinessPayload>(API.settings.readiness(), { checks: next })
-    toast(next[id] ? '已记录' : '已取消标记')
   } catch (e) { toastError(e, 'warn') }
   finally { readinessBusy.value = null }
 }
