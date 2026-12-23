@@ -49,6 +49,9 @@ const SITE = {
 const TPL: WafTemplate = {
   id: 3, name: '严格防护', waf_profile: 'strict',
   rate_per_sec: 50, burst: 100, conn_max: 20,
+  uri_rate_rules: [{ prefix: '/api', rate_per_sec: 5, burst: 10 }],
+  conn_idle_timeout: 30,
+  method_allow: ['GET', 'POST'],
   ip_allow: ['192.168.1.10', '10.0.0.0/24'], ip_deny: ['1.2.3.4'],
   created_at: 1, updated_at: 1,
 }
@@ -154,6 +157,8 @@ describe('网站编辑弹窗 · 套用 WAF 策略模板', () => {
     expect(ips[0]?.value).toBe('192.168.1.10, 10.0.0.0/24')
     expect(ips[1]?.value).toBe('1.2.3.4')
     expect(chkByText(root, '观察模式').checked).toBe(false)
+    // 细项（051）：模板带下来的方法/路径/超时以摘要形式可见，提示会随保存下发
+    expect(root.textContent).toContain('已带方法白名单 2 项 / 路径限速 1 条 / 空闲超时 30')
 
     chkByText(root, '观察模式').click()
     await mm.flush()

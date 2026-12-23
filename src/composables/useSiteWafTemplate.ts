@@ -2,8 +2,9 @@
  * 站点弹窗的「套用 WAF 策略模板」：打开弹窗时拉模板列表，选中即预填表单字段。
  *
  * 模板是 WAF 页维护的同一批数据（策略模板）；这里只预填、不直接下发——真正生效
- * 仍走弹窗底部「保存并应用」。模板不含观察模式 / URI 限速 / 空闲超时 / 方法白名单；
- * 观察模式按 WAF 页套用同口径置回 false（模板只描述拦截强度）。
+ * 仍走弹窗底部「保存并应用」。模板覆盖 WAF 页每行的全部配置项（051）：档位 /
+ * 限速 / 连接数 / 方法白名单 / 路径限速 / 空闲超时 / IP 名单；唯一不随模板的是
+ * 观察模式，按 WAF 页套用同口径置回 false（模板不描述调试意图）。
  */
 import { ref, type Ref } from 'vue'
 import { api } from '@/api/client'
@@ -38,7 +39,9 @@ export function useSiteWafTemplate(deps: {
     const t = wafTpls.value.find(x => x.id === id)
     if (!t) return
     Object.assign(form.value, formWafFromTemplate(t))
-    for (const k of ['wafProfile', 'wafRate', 'wafBurst', 'wafConnMax']) onFieldChanged?.(k)
+    for (const k of [
+      'wafProfile', 'wafRate', 'wafBurst', 'wafConnMax', 'wafConnIdle', 'wafUriRules', 'wafMethods',
+    ]) onFieldChanged?.(k)
   }
 
   return { wafTpls, loadWafTpls, pickWafTpl }

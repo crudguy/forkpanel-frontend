@@ -94,7 +94,8 @@ describe('WafView · 按路径限速真挂载行为', () => {
     await m.flush()
 
     // 保存草稿后按钮显示条数，且站点行「应用」按钮由灰变亮
-    expect(buttonByText(m.host, '路径 1'), '应回显 1 条规则').toBeTruthy()
+    // 86ff298 起入口与限速框同行，按钮文本只留「路径」（条数在悬浮提示与弹窗里）
+    expect(buttonByText(m.host, '路径'), '已有规则仍应保留入口').toBeTruthy()
     const applyBtn = buttonByText(m.host, '应用')
     expect(applyBtn).toBeTruthy()
     expect(applyBtn!.disabled, '有未应用路径规则时「应用」应可点').toBe(false)
@@ -108,8 +109,8 @@ describe('WafView · 按路径限速真挂载行为', () => {
   it('★ 清空已有路径规则时下发空数组 uri_rate_rules（不能省掉导致清空失效）', async () => {
     const rule = { prefix: '/api', rate_per_sec: 5, burst: 10 }
     const m = await mountWaf({ site: makeSite({ waf_uri_rate_rules: [rule] }) })
-    const pathBtn = buttonByText(m.host, '路径 1')
-    expect(pathBtn, '已有规则应回显条数').toBeTruthy()
+    const pathBtn = buttonByText(m.host, '路径')
+    expect(pathBtn, '已有规则应保留入口').toBeTruthy()
 
     pathBtn!.click()
     await m.flush()

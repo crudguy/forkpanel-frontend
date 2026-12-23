@@ -10,7 +10,7 @@ import { computed, ref, type Ref } from 'vue'
 import { api, errorText } from '@/api/client'
 import { API } from '@/api/endpoints'
 import type { Site, WafTemplate } from '@/api/types'
-import { applyTemplateBody } from '@/composables/siteWaf'
+import { applyTemplateBody, validateUriRulesInput } from '@/composables/siteWaf'
 import { useModal } from '@/composables/useModal'
 import { toast } from '@/composables/useToast'
 import {
@@ -64,6 +64,9 @@ export function useWafTemplates(deps: WafTemplatesDeps) {
     const nameErr = tplNameError(tplForm.value.name)
     if (nameErr) { tplNameErr.value = nameErr; return }
     tplNameErr.value = ''
+    // 路径规则先做即时校验：与站点 WAF 页共用同一判据，避免只把 400 甩到顶部错误条
+    const uriErr = validateUriRulesInput(tplForm.value.uriRules ?? [])
+    if (uriErr) { tplError.value = uriErr; return }
     const body = tplFormToBody(tplForm.value)
     tplSaving.value = true; tplError.value = ''
     try {

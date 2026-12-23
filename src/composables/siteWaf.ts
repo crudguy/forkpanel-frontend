@@ -231,8 +231,13 @@ export function draftWafSeg(d: Draft) {
 /**
  * 模板 → `waf` 段。套用即**强制开启**并把该站设成模板值。`rate` 空值当 0。
  *
- * `observe` 恒 false：模板只存"拦截强度"，观察模式是**该站当下**的调试意图；
- * 跟着模板套用会把某次调试状态复制到之后所有站点，静默降低它们的防护。
+ * 模板覆盖 WAF 页每行的全部配置项（051）：档位 / CC 限速 / 并发连接数 /
+ * 路径限速 / 空闲超时 / 方法白名单。三组细项都**恒下发**（空数组 / 0 也发）：
+ * 后端 PATCH 语义是「省略 = 保留现值」，不下发就等于模板里那一项对站点无效
+ * ——清不掉的旧路径规则、旧方法白名单会继续生效。
+ *
+ * `observe` 恒 false：观察模式是**该站当下**的调试意图；跟着模板套用会把某次
+ * 调试状态复制到之后所有站点，静默降低它们的防护。
  */
 export function templateWafSeg(t: WafTemplate) {
   const rate = t.rate_per_sec || 0
@@ -243,6 +248,9 @@ export function templateWafSeg(t: WafTemplate) {
     ...(rate > 0 && t.burst > 0 ? { burst: t.burst } : {}),
     conn_max: t.conn_max || 0,
     observe: false,
+    uri_rate_rules: normalizeUriRules(t.uri_rate_rules),
+    conn_idle_timeout: t.conn_idle_timeout || 0,
+    method_allow: normalizeMethods(t.method_allow),
   }
 }
 
@@ -261,6 +269,9 @@ export function formWafFromTemplate(t: WafTemplate) {
     wafBurst: seg.burst ?? 0,
     wafConnMax: seg.conn_max,
     wafObserve: seg.observe,
+    wafConnIdle: seg.conn_idle_timeout,
+    wafUriRules: seg.uri_rate_rules,
+    wafMethods: seg.method_allow,
     ipAllow: showIps(t.ip_allow ?? []),
     ipDeny: showIps(t.ip_deny ?? []),
   }

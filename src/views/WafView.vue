@@ -36,6 +36,7 @@ import EmptyState from '@/components/EmptyState.vue'
 import MetricCard from '@/components/MetricCard.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import WafMethodDialog from '@/components/WafMethodDialog.vue'
+import WafTemplateDetailFields from '@/components/WafTemplateDetailFields.vue'
 import HelpDrawer from '@/components/HelpDrawer.vue'
 import Icon from '@/components/Icon.vue'
 import HelpBtn from '@/components/HelpBtn.vue'
@@ -623,7 +624,7 @@ onMounted(() => { void load(); void loadEvents(); void loadAlert() })
           </thead>
           <tbody>
             <tr v-for="t in tplPageRows" :key="t.id">
-              <td class="ellipsis" :title="t.name">{{ t.name }}</td>
+              <td class="ellipsis" :title="`${t.name}${(t.method_allow ?? []).length ? `｜方法 ${(t.method_allow ?? []).length} 项` : ''}${(t.uri_rate_rules ?? []).length ? `｜路径 ${(t.uri_rate_rules ?? []).length} 条` : ''}${t.conn_idle_timeout ? `｜超时 ${t.conn_idle_timeout}s` : ''}`">{{ t.name }}</td>
               <td>{{ wafProfileLabel(t.waf_profile) }}</td>
               <td class="num">{{ t.rate_per_sec || '不限速' }}</td>
               <td class="num col-opt">{{ t.rate_per_sec ? (t.burst || 'rate×2') : '—' }}</td>
@@ -810,22 +811,8 @@ onMounted(() => { void load(); void loadEvents(); void loadAlert() })
               title="每 IP 同时存活的连接数上限；与限速正交" />
           </label>
         </div>
-        <div class="tpl-row r2">
-          <label class="blk"><span class="blk-t">IP 白名单</span>
-            <input v-model="tplForm.ipAllow" class="mono" placeholder="192.168.1.10, 10.0.0.0/24" spellcheck="false"
-              :disabled="tplSaving || !!tplForm.ipDeny.trim()"
-              title="单 IP 或 CIDR（IPv4），逗号/空格分隔。非空即只放行名单内、其余拒绝" />
-          </label>
-          <label class="blk" :class="{ 'is-dim': !!tplForm.ipAllow.trim() }"><span class="blk-t">IP 黑名单</span>
-            <input v-model="tplForm.ipDeny" class="mono" placeholder="1.2.3.4, 5.6.7.0/24" spellcheck="false"
-              :disabled="tplSaving || !!tplForm.ipAllow.trim()"
-              :title="tplForm.ipAllow.trim() ? '白名单优先：黑名单被忽略' : '单 IP 或 CIDR（IPv4），逗号/空格分隔'" />
-          </label>
-        </div>
-        <p v-if="tplForm.ipAllow.trim()" class="hint-note">
-          <Icon name="info" :size="14" class="ic" />
-          <span>已设白名单：黑名单将被忽略（只放行名单内，其余拒绝）。</span>
-        </p>
+        <!-- 细项（051）：空闲超时 / 方法白名单 / 路径限速 / IP 名单，与站点行同名设置同口径 -->
+        <WafTemplateDetailFields :form="tplForm" :disabled="tplSaving" />
         <div class="modal-foot">
           <div class="modal-actions">
             <button class="btn-ghost" @click="closeTpl" :disabled="tplSaving">取消</button>
@@ -852,10 +839,13 @@ onMounted(() => { void load(); void loadEvents(); void loadAlert() })
         </div>
         <p class="modal-lead">
           将把所选站点的 WAF 与访问控制设为该模板的值：档位 <b>{{ wafProfileLabel(applyTpl.waf_profile) }}</b>、
-          限速 <b>{{ applyTpl.rate_per_sec || '不限速' }}</b>、IP 白 <b>{{ (applyTpl.ip_allow ?? []).length }}</b> 项 /
+          限速 <b>{{ applyTpl.rate_per_sec || '不限速' }}</b>、连接数 <b>{{ applyTpl.conn_max || '不限' }}</b>、
+          路径限速 <b>{{ (applyTpl.uri_rate_rules ?? []).length }}</b> 条、方法白名单
+          <b>{{ (applyTpl.method_allow ?? []).length || '按档位默认' }}</b>、空闲超时
+          <b>{{ applyTpl.conn_idle_timeout || '不覆盖' }}</b>、IP 白 <b>{{ (applyTpl.ip_allow ?? []).length }}</b> 项 /
           黑 <b>{{ (applyTpl.ip_deny ?? []).length }}</b> 项。
         </p>
-        <p v-if="isCaddy && applyTpl.rate_per_sec" class="warn">当前为 caddy 后端，暂不支持限速——该模板的限速设置不会生效。</p>
+        <p v-if="isCaddy && (applyTpl.rate_per_sec || applyTpl.conn_max || applyTpl.conn_idle_timeout || (applyTpl.uri_rate_rules ?? []).length)" class="warn">当前为 caddy 后端：限速 / 连接数 / 路径限速 / 空闲超时不受支持——套用含这些项的模板会被拒绝或忽略。</p>
         <div class="pick-list">
           <label v-for="s in sites" :key="s.id" class="pick">
             <input type="checkbox" :checked="applyPicks.has(s.id)" @change="togglePick(s.id)" :disabled="applyBusy" />

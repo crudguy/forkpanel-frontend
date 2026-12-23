@@ -20,10 +20,10 @@
 import { computed, ref } from 'vue'
 import { api } from '@/api/client'
 import { API } from '@/api/endpoints'
-import { CAP, type PackageInfo, type Site, type SiteRoute } from '@/api/types'
+import { CAP, type PackageInfo, type Site, type SiteRoute, type UriRateRule } from '@/api/types'
 import { useAuthStore } from '@/stores/auth'
 // IP 名单提交口径与 WafView 共用同一出处：两页提交的是同一个后端 ip_allow/ip_deny
-import { normIp } from './siteWaf'
+import { normIp, normalizeMethods, normalizeUriRules } from './siteWaf'
 
 // ── 应用模板（仅反向代理） ──
 //
@@ -126,6 +126,8 @@ export function emptyForm() {
     wafOn: false, wafProfile: 'basic', wafRate: 0, wafBurst: 0, wafConnMax: 0,
     // 观察模式（P1-6a）：命中只记日志不拦截。默认关闭——默认值不替用户放宽防护。
     wafObserve: false,
+    // WAF 细项（051）：路径限速 / 空闲超时 / 方法白名单，随表单往返以免保存时被清空
+    wafConnIdle: 0 as number, wafUriRules: [] as UriRateRule[], wafMethods: [] as string[],
     // 自定义配置片段（019）：插在主 server 块尾部（所有 location 之后），随保存并应用
     // 重新渲染下发；仅 owner 可改（后端 403 + 64KiB 双护栏）。空串 = 不使用。
     customConf: '',
@@ -189,6 +191,9 @@ export function formFromSite(s: Site): SiteForm {
     wafBurst: s.waf_burst ?? 0,
     wafConnMax: s.waf_conn_max ?? 0,
     wafObserve: !!s.waf_observe,
+    wafConnIdle: s.waf_conn_idle_timeout ?? 0,
+    wafUriRules: normalizeUriRules(s.waf_uri_rate_rules),
+    wafMethods: normalizeMethods(s.waf_method_allow),
     // 自定义片段回填（019）：null / 缺失一律落空串，textarea 里就是干净的空白。
     customConf: s.custom_conf ?? '',
     // 高级配置回填（020）：库里都有 DEFAULT，缺失时回落到与后端相同的默认值
@@ -234,6 +239,10 @@ export function wafPayload(f: SiteForm) {
   p.conn_max = f.wafConnMax
   // 观察模式必须**显式下发**：后端"省略 = 保留现值"，不下发等于用户关不掉它。
   p.observe = f.wafObserve
+  // 细项（051）同样恒下发：空数组 / 0 也发，否则清不掉旧配置（PATCH 省略 = 保留）。
+  p.conn_idle_timeout = f.wafConnIdle || 0
+  p.uri_rate_rules = normalizeUriRules(f.wafUriRules)
+  p.method_allow = normalizeMethods(f.wafMethods)
   return p
 }
 
@@ -327,6 +336,8 @@ export function confSpecNow(f: SiteForm): string {
     f.wafBurst,
     f.wafConnMax,
     f.wafObserve,
+    f.wafConnIdle, // 051：WAF 细项同样改变 render 输出
+    normalizeUriRules(f.wafUriRules), normalizeMethods(f.wafMethods),
     f.routes.map(rowToRoute),
     // 019：片段也是渲染输出的一部分（插在 server 块尾）——不进指纹的话，手动站点
     // 只改片段后保存不会弹二选一、磁盘文件静默不动（后端 018 起指纹同款含它）。

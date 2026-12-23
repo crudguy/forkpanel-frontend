@@ -32,7 +32,8 @@ const site = (p: Partial<Site> = {}): Site => ({
 }) as Site
 const tpl = (p: Partial<WafTemplate> = {}): WafTemplate => ({
   id: 7, name: '标准防护', waf_profile: 'strict', rate_per_sec: 20, burst: 40,
-  conn_max: 100, ip_allow: ['1.2.3.4'], ip_deny: [], created_at: 0, updated_at: 0, ...p,
+  conn_max: 100, uri_rate_rules: [], conn_idle_timeout: 0, method_allow: [],
+  ip_allow: ['1.2.3.4'], ip_deny: [], created_at: 0, updated_at: 0, ...p,
 })
 
 function deps(sitesIn: Site[] = [site()]) {
@@ -56,6 +57,7 @@ describe('useWafTemplates · 新建 / 编辑', () => {
     expect(w.editingTplId.value).toBeNull()
     w.tplForm.value = {
       name: '  博客防护  ', profile: 'strict', rate: 10, burst: 20, conn: 30,
+      connIdle: 0, uriRules: [], methods: [],
       ipAllow: '1.2.3.4', ipDeny: '5.6.7.8',
     }
     await w.saveTpl()
@@ -86,6 +88,18 @@ describe('useWafTemplates · 新建 / 编辑', () => {
     w.tplForm.value.name = '   '
     await w.saveTpl()
     expect(w.tplNameErr.value).toBe('模板名不能为空')
+    expect(api.post).not.toHaveBeenCalled()
+    expect(api.patch).not.toHaveBeenCalled()
+  })
+
+  it('路径规则非法：拦在提交前（与站点 WAF 页同一校验），不发请求', async () => {
+    const d = deps()
+    const w = useWafTemplates(d)
+    w.openCreateTpl()
+    w.tplForm.value.name = 'x'
+    w.tplForm.value.uriRules = [{ prefix: 'api', rate_per_sec: 5, burst: 0 }]
+    await w.saveTpl()
+    expect(w.tplError.value).toContain('必须以 / 开头')
     expect(api.post).not.toHaveBeenCalled()
     expect(api.patch).not.toHaveBeenCalled()
   })

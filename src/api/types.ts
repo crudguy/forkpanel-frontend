@@ -216,7 +216,8 @@ export function unsupportedReason(caps: CapabilityMap, key: string): string | nu
 export const wafProfileLabel = enumLabel({ basic: '基础', strict: '严格' })
 
 /** WAF 策略模板（026）：一套 WAF + 访问控制预设，可套用到站点（套用 = 把该站 waf/ip 列设成模板值）。
- *  rate_per_sec=0 表示不限速、burst=0 表示由 rate×2 计算；ip_allow/ip_deny 空数组表示不设。 */
+ *  rate_per_sec=0 表示不限速、burst=0 表示由 rate×2 计算；ip_allow/ip_deny 空数组表示不设。
+ *  051 起模板覆盖 WAF 页每行的全部配置项：路径限速 / 空闲超时 / 方法白名单也在其中。 */
 export interface WafTemplate {
   id: number
   name: string
@@ -225,6 +226,12 @@ export interface WafTemplate {
   burst: number
   /** 每 IP 并发连接数上限；0 = 不限 */
   conn_max: number
+  /** 按 URI 路径的细粒度限速规则（051）；空数组 = 未配置 */
+  uri_rate_rules: UriRateRule[]
+  /** 空闲连接超时秒数（051）；0 = 不覆盖（沿用 nginx 默认 75s） */
+  conn_idle_timeout: number
+  /** 方法白名单（051）；空数组 = 按档位默认（严格档 7 方法 / 基础档不限制） */
+  method_allow: string[]
   ip_allow: string[]
   ip_deny: string[]
   created_at: number

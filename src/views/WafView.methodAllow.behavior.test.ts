@@ -84,7 +84,8 @@ describe('WafView · 方法白名单真挂载行为', () => {
     buttonByText(document.body, '保存草稿')!.click()
     await m.flush()
 
-    expect(buttonByText(m.host, '方法 2'), '应回显已选 2 种方法').toBeTruthy()
+    // 86ff298 起入口与档位下拉同行，按钮文本只留「方法」（条数在悬浮提示与弹窗里）
+    expect(buttonByText(m.host, '方法'), '应有方法白名单入口').toBeTruthy()
     const applyBtn = buttonByText(m.host, '应用')!
     expect(applyBtn.disabled).toBe(false)
     applyBtn.click()
@@ -95,7 +96,7 @@ describe('WafView · 方法白名单真挂载行为', () => {
 
   it('★ 清空已有方法白名单时恒下发空数组 method_allow（不能省掉导致清空失效）', async () => {
     const m = await mountWaf({ site: makeSite({ waf_method_allow: ['GET', 'POST'] }) })
-    const btn = buttonByText(m.host, '方法 2')
+    const btn = buttonByText(m.host, '方法')
     expect(btn, '已有白名单应回显数量').toBeTruthy()
 
     btn!.click()

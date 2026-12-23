@@ -460,12 +460,12 @@ function onSslNotice(msg: string) { toast(msg, 'info') }
       <div class="waf-head">
         <h5 class="sub-h">WAF 防护</h5>
         <select v-if="wafTpls.length" class="waf-tpl" :value="0" :disabled="!webSupported" @change="pickWafTpl"
-          aria-label="套用 WAF 策略模板" title="套用策略模板：覆盖档位、限速、并发与 IP 名单并开启 WAF（不含观察模式、URI 限速、空闲超时与方法白名单）">
+          aria-label="套用 WAF 策略模板" title="套用策略模板：覆盖档位、限速、连接数、方法白名单、路径限速、空闲超时与 IP 名单并开启 WAF（不含观察模式）">
           <option :value="0">套用策略模板…</option>
           <option v-for="t in wafTpls" :key="t.id" :value="t.id">{{ t.name }}</option>
         </select>
         <RouterLink v-if="editing" class="waf-goto" :to="{ path: '/waf', query: { site: editing.name } }"
-          title="到 WAF 页配置 URI 路径限速、空闲超时与方法白名单">在 WAF 页统一配置</RouterLink>
+          title="到 WAF 页细调方法白名单、路径限速与空闲超时">在 WAF 页统一配置</RouterLink>
       </div>
       <div class="waf">
         <label class="inline" title="在被管理站点前生成拦截规则；规则集由系统内置，此处只能选档位与数值">
@@ -527,6 +527,10 @@ function onSslNotice(msg: string) { toast(msg, 'info') }
         <p class="hint-note adv-note waf-ip" v-if="form.ipAllow.trim()">
           <Icon name="info" :size="14" class="ic" />
           <span>已启用白名单：黑名单被忽略（白名单优先，名单外全部拒绝）。</span>
+        </p>
+        <p class="hint-note adv-note waf-ip" v-if="form.wafOn && (form.wafMethods.length || form.wafUriRules.length || form.wafConnIdle)">
+          <Icon name="info" :size="14" class="ic" />
+          <span>已带方法白名单 {{ form.wafMethods.length }} 项 / 路径限速 {{ form.wafUriRules.length }} 条 / 空闲超时 {{ form.wafConnIdle || '不覆盖' }}，随「保存并应用」一并下发（细项在 WAF 页调整）。</span>
         </p>
       </div>
       <!-- caddy：WAF **规则集档位生效、限速不生效**（标准版无 rate_limit 指令，

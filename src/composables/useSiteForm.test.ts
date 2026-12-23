@@ -85,6 +85,23 @@ describe('wafPayload（后端四条对齐语义）', () => {
     f.wafBurst = 20
     expect(wafPayload(f).burst).toBe(20)
   })
+
+  it('细项恒下发（051）：空数组 / 0 也发，否则清不掉站点旧规则', () => {
+    const f = form()
+    f.wafOn = true
+    const empty = wafPayload(f)
+    expect(empty.conn_idle_timeout).toBe(0)
+    expect(empty.uri_rate_rules).toEqual([])
+    expect(empty.method_allow).toEqual([])
+
+    f.wafConnIdle = 30
+    f.wafUriRules = [{ prefix: '/api', rate_per_sec: 5, burst: 10 }]
+    f.wafMethods = ['post', 'GET']
+    const p = wafPayload(f)
+    expect(p.conn_idle_timeout).toBe(30)
+    expect(p.uri_rate_rules).toEqual([{ prefix: '/api', rate_per_sec: 5, burst: 10 }])
+    expect(p.method_allow, '方法名按固定顺序规范化').toEqual(['GET', 'POST'])
+  })
 })
 
 describe('applyBody', () => {
@@ -162,6 +179,10 @@ describe('confSpecNow（「哪些字段影响配置」的指纹）', () => {
     ['logAccess', true],
     ['logError', true],
     ['logErrorLevel', 'warn'],
+    // 051：模板带下来的 WAF 细项同样改变 render 输出，漏一个就静默不更新
+    ['wafConnIdle', 30],
+    ['wafUriRules', [{ prefix: '/api', rate_per_sec: 5, burst: 0 }]],
+    ['wafMethods', ['GET']],
   ])('改 021 字段 %s 会变指纹（否则手动站点的磁盘配置不会更新）', (field, value) => {
     const a = form()
     const b = form()
@@ -229,6 +250,10 @@ describe('formFromSite（编辑弹窗预填，漏回填=保存时清空库中真
     expect(f.wafBurst).toBe(40)
     expect(f.wafConnMax).toBe(8)
     expect(f.wafObserve).toBe(true)
+    // 051 细项同样回填：漏回填会在保存时把库里的路径/方法规则清空
+    expect(f.wafConnIdle).toBe(0)
+    expect(f.wafUriRules).toEqual([])
+    expect(f.wafMethods).toEqual([])
     expect(f.ipAllow).toBe('10.0.0.0/8')
     expect(f.authBasic).toBe(true)
     expect(f.authUser).toBe('ops')

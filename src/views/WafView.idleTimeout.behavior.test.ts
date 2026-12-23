@@ -80,7 +80,8 @@ describe('WafView · 空闲连接超时真挂载行为', () => {
     buttonByText(document.body, '保存草稿')!.click()
     await m.flush()
 
-    expect(buttonByText(m.host, '超时 20'), '应回显已设秒数').toBeTruthy()
+    // 86ff298 起入口与连接数框同行，按钮文本只留「超时」（秒数在悬浮提示与弹窗里）
+    expect(buttonByText(m.host, '超时'), '已有超时应保留入口').toBeTruthy()
     const applyBtn = buttonByText(m.host, '应用')!
     expect(applyBtn.disabled).toBe(false)
     applyBtn.click()
@@ -91,8 +92,8 @@ describe('WafView · 空闲连接超时真挂载行为', () => {
 
   it('★ 清空已有空闲超时时恒下发 conn_idle_timeout: 0（不能省掉导致清空失效）', async () => {
     const m = await mountWaf({ site: makeSite({ waf_conn_idle_timeout: 20 }) })
-    const idleBtn = buttonByText(m.host, '超时 20')
-    expect(idleBtn, '已有超时应回显秒数').toBeTruthy()
+    const idleBtn = buttonByText(m.host, '超时')
+    expect(idleBtn, '已有超时应保留入口').toBeTruthy()
 
     idleBtn!.click()
     await m.flush()

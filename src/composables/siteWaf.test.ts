@@ -69,6 +69,9 @@ const tpl = (p: Partial<WafTemplate> = {}): WafTemplate => ({
   rate_per_sec: 0,
   burst: 0,
   conn_max: 0,
+  uri_rate_rules: [],
+  conn_idle_timeout: 0,
+  method_allow: [],
   ip_allow: [],
   ip_deny: [],
   created_at: 0,
@@ -290,15 +293,29 @@ describe('draftWafSeg：草稿 → waf 段', () => {
 })
 
 describe('templateWafSeg：模板 → waf 段（套用即强制开启）', () => {
-  it('恒为 enabled:true（套用就是"把该站设成模板值"）', () => {
+  it('恒为 enabled:true（套用就是"把该站设成模板值"），并带上全部细项', () => {
     expect(templateWafSeg(tpl({ waf_profile: 'strict', rate_per_sec: 10, burst: 20 }))).toEqual({
       enabled: true, profile: 'strict', rate_per_sec: 10, burst: 20, conn_max: 0, observe: false,
+      uri_rate_rules: [], conn_idle_timeout: 0, method_allow: [],
     })
   })
 
   it('★ 不限速时不发 burst', () => {
     expect(templateWafSeg(tpl({ rate_per_sec: 0, burst: 30 }))).toEqual({
       enabled: true, profile: 'basic', rate_per_sec: 0, conn_max: 0, observe: false,
+      uri_rate_rules: [], conn_idle_timeout: 0, method_allow: [],
+    })
+  })
+
+  it('★ 051 细项随模板下发（路径限速 / 空闲超时 / 方法白名单）', () => {
+    expect(templateWafSeg(tpl({
+      conn_idle_timeout: 30,
+      uri_rate_rules: [{ prefix: '/api', rate_per_sec: 5, burst: 10 }],
+      method_allow: ['GET', 'POST'],
+    }))).toMatchObject({
+      uri_rate_rules: [{ prefix: '/api', rate_per_sec: 5, burst: 10 }],
+      conn_idle_timeout: 30,
+      method_allow: ['GET', 'POST'],
     })
   })
 
@@ -310,14 +327,21 @@ describe('templateWafSeg：模板 → waf 段（套用即强制开启）', () =>
 })
 
 describe('formWafFromTemplate：模板 → 站点弹窗表单字段', () => {
-  it('强制开启 WAF，档位/限速/并发/IP 名单全部预填（IP 用展示口径）', () => {
+  it('强制开启 WAF，档位/限速/并发/细项/IP 名单全部预填（IP 用展示口径）', () => {
     const f = formWafFromTemplate(tpl({
       waf_profile: 'strict', rate_per_sec: 10, burst: 20, conn_max: 30,
+      conn_idle_timeout: 30,
+      uri_rate_rules: [{ prefix: '/api', rate_per_sec: 5, burst: 10 }],
+      method_allow: ['POST', 'GET'],
       ip_allow: ['1.2.3.4', '5.6.7.8'], ip_deny: ['9.9.9.9'],
     }))
     expect(f).toEqual({
       wafOn: true, wafProfile: 'strict', wafRate: 10, wafBurst: 20, wafConnMax: 30,
-      wafObserve: false, ipAllow: '1.2.3.4, 5.6.7.8', ipDeny: '9.9.9.9',
+      wafObserve: false,
+      wafConnIdle: 30,
+      wafUriRules: [{ prefix: '/api', rate_per_sec: 5, burst: 10 }],
+      wafMethods: ['GET', 'POST'],
+      ipAllow: '1.2.3.4, 5.6.7.8', ipDeny: '9.9.9.9',
     })
   })
 

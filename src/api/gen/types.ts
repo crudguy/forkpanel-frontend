@@ -4578,6 +4578,12 @@ export interface components {
             ip_allow?: string[];
             /** @description IP 黑名单（IPv4 或 IPv4/前缀）；ip_allow 非空时被忽略 */
             ip_deny?: string[];
+            /** @description 按 URI 路径的细粒度限速规则（051）；空数组 = 未配置。套用模板时整份下发给站点 */
+            uri_rate_rules?: components["schemas"]["UriRateRule"][];
+            /** @description 空闲连接超时秒数（051）；0 = 不覆盖（沿用 nginx 默认 75s），1~300 = 站点级 keepalive_timeout */
+            conn_idle_timeout?: number;
+            /** @description 方法白名单（051）；空数组 = 按档位默认（严格档 7 方法 / 基础档不限制）；非空 = 仅放行列表内方法，其余 405 */
+            method_allow?: ("GET" | "HEAD" | "POST" | "PUT" | "DELETE" | "PATCH" | "OPTIONS")[];
             /** @description 创建时间（unix 秒） */
             created_at?: number;
             /** @description 更新时间（unix 秒） */
@@ -7149,6 +7155,14 @@ export interface operations {
                     rate_per_sec?: number;
                     /** @description 突发桶；0 = 由 rate×2 计算 */
                     burst?: number;
+                    /** @description 每 IP 并发连接数上限；0 = 不限 */
+                    conn_max?: number;
+                    /** @description 按 URI 路径的细粒度限速规则；空数组 = 未配置 */
+                    uri_rate_rules?: components["schemas"]["UriRateRule"][];
+                    /** @description 空闲连接超时秒数；0 = 不覆盖 */
+                    conn_idle_timeout?: number;
+                    /** @description 方法白名单；空数组 = 按档位默认 */
+                    method_allow?: ("GET" | "HEAD" | "POST" | "PUT" | "DELETE" | "PATCH" | "OPTIONS")[];
                     /** @description IP 白名单，逗号或空格分隔 */
                     ip_allow?: string;
                     /** @description IP 黑名单，逗号或空格分隔 */
@@ -7247,6 +7261,10 @@ export interface operations {
                     profile?: "basic" | "strict";
                     rate_per_sec?: number;
                     burst?: number;
+                    conn_max?: number;
+                    uri_rate_rules?: components["schemas"]["UriRateRule"][];
+                    conn_idle_timeout?: number;
+                    method_allow?: ("GET" | "HEAD" | "POST" | "PUT" | "DELETE" | "PATCH" | "OPTIONS")[];
                     ip_allow?: string;
                     ip_deny?: string;
                 };
