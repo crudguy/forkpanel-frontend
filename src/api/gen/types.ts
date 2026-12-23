@@ -4759,7 +4759,7 @@ export interface components {
              */
             www_redirect?: "off" | "to_www" | "to_bare";
             /**
-             * @description 加密套件档位（020）：compat = 兼容老客户端（含弱套件）、modern = 默认（TLSv1.2+ 主流套件）、strict = 仅 TLSv1.3 + 前向保密
+             * @description 加密套件档位（020）：compat = 兼容老客户端（含弱套件）、modern = 默认（主流 ECDHE 套件）、strict = 仅前向保密强套件（TLSv1.2 下收窄到 ECDHE+AEAD；协议版本由 tls_min 控制，TLSv1.3 套件由协议自行协商）
              * @enum {string}
              */
             tls_profile?: "compat" | "modern" | "strict";

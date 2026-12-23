@@ -310,7 +310,7 @@ export interface Site {
    * **只对主域名**（domains[0]）生效——子域不会被一起改写。
    */
   www_redirect: string
-  /** 加密套件档位（020）：compat（老客户端）/ modern（默认）/ strict（仅 TLSv1.3） */
+  /** 加密套件档位（020）：compat（老客户端）/ modern（默认）/ strict（仅前向保密强套件；协议版本由 tls_min 控制） */
   tls_profile: string
   /** TLS 版本下限（020）：TLSv1 | TLSv1.1 | TLSv1.2 | TLSv1.3 */
   tls_min: string

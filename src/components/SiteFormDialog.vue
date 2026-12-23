@@ -606,7 +606,7 @@ function onSslNotice(msg: string) { toast(msg, 'info') }
           </select>
         </label>
         <label class="blk adv-row"
-          :title="isCaddy ? '影响启用的 TLS 版本：Caddy 最低只支持 TLSv1.2，更低的档位会如实回落' : '影响 ssl_protocols：只有下限及以上会被启用'">
+          :title="isCaddy ? '允许的 TLS 协议版本（Caddy 最低只支持 TLSv1.2，更低的档位会如实回落）；加密算法由「加密套件档位」单独控制' : '允许的 TLS 协议版本（ssl_protocols）：下限及以上启用；加密算法由「加密套件档位」单独控制'">
           TLS 版本下限
           <select v-model="form.tlsMin">
             <option value="TLSv1" :disabled="isCaddy">TLSv1（最老客户端，不安全{{ isCaddy ? '，Caddy 不支持' : '' }}）</option>
@@ -616,34 +616,36 @@ function onSslNotice(msg: string) { toast(msg, 'info') }
           </select>
         </label>
         <label class="blk adv-row"
-          title="影响加密套件：档位越高越安全、老客户端越可能连不上；Caddy 下用 Go 套件名表达同档语义">
+          title="TLSv1.2 及以下的加密算法套件（ssl_ciphers）：档位越高越安全、老客户端越可能连不上；协议版本由「TLS 版本下限」控制，TLSv1.3 套件由协议自行协商">
           加密套件档位
           <select v-model="form.tlsProfile" :disabled="!webSupported">
             <option value="compat">兼容（老客户端，含弱套件）</option>
             <option value="modern">现代（默认）</option>
-            <option value="strict">严格（仅 TLSv1.3 + 前向保密）</option>
+            <option value="strict">严格（仅前向保密套件）</option>
           </select>
         </label>
-        <label class="chk-row" title="开启后浏览器在 max-age 内强制 HTTPS，服务端无法撤回">
+        <label class="chk-row adv-chk" title="开启后浏览器在 max-age 内强制 HTTPS；期间服务端无法撤回（浏览器不再发明文请求，撤掉响应头也传达不到）">
           <input type="checkbox" v-model="form.hsts" />
           <span>启用 HSTS（浏览器强制 HTTPS，不可撤回）</span>
         </label>
-        <template v-if="form.hsts">
+        <div v-if="form.hsts" class="hsts-sub">
           <label class="blk adv-row" title="默认 300 秒：先小步验证，确认无误再调大">
             有效期 max-age（秒）
             <input v-model.number="form.hstsMaxAge" type="number" min="0" max="63072000" />
           </label>
-          <label class="chk-row" title="一并约束所有子域：确认全部子域都支持 HTTPS 再开">
-            <input type="checkbox" v-model="form.hstsSub" /> <span>含子域（includeSubDomains）</span>
-          </label>
-          <label class="chk-row" title="申请进浏览器内置列表，几乎不可逆">
-            <input type="checkbox" v-model="form.hstsPreload" /> <span>加入 preload 列表</span>
-          </label>
+          <div class="hsts-chks">
+            <label class="chk-row" title="一并约束所有子域：确认全部子域都支持 HTTPS 再开">
+              <input type="checkbox" v-model="form.hstsSub" /> <span>含子域（includeSubDomains）</span>
+            </label>
+            <label class="chk-row" title="申请进浏览器内置列表，几乎不可逆">
+              <input type="checkbox" v-model="form.hstsPreload" /> <span>加入 preload 列表</span>
+            </label>
+          </div>
           <p class="hint-note is-warn adv-warn">
             <Icon name="alert" :size="14" class="ic" />
-            <span>HSTS 在 max-age 期间<b>无法从服务端撤回</b>：先用 300 秒验证，确认全站可用 HTTPS 后再调大；preload 更要三思。</span>
+            <span>HSTS 在 max-age 期间让浏览器强制走 HTTPS，且<b>服务端无法撤回</b>（浏览器不再发明文请求，撤掉响应头也传达不到）；先用 300 秒验证，确认全站可用 HTTPS 后再调大；preload 更要三思。</span>
           </p>
-        </template>
+        </div>
         <template v-if="form.kind === 'php'">
           <label class="blk adv-row"
             title="预置模板替换默认的 try_files 兜底；不确定就选「无」">
@@ -1064,6 +1066,20 @@ function onSslNotice(msg: string) { toast(msg, 'info') }
    都是 9.8px。别改成 6px「求一致」，那会让 IP 白/黑名单比别的字段低 3.4px。 */
 .adv-text { width: 100%; min-height: 74px; resize: vertical; font-size: var(--fs-14); line-height: 1.55; margin-top: 2.6px; }
 .adv-warn { margin: 6px 0 8px; }
+/* HSTS 整组通栏：勾选后长出的附加项收在组内（左侧竖线 + 缩进），不再散落在
+   双列网格里与半宽字段同行错位、左右高度不齐。勾选行在网格里与左列控件同轴居中。 */
+.adv-chk { align-self: center; }
+.hsts-sub {
+  grid-column: 1 / -1;
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 18px; row-gap: 10px; align-items: start;
+  margin-top: 2px; padding: 2px 0 2px 12px;
+  border-left: 2px solid var(--c-border);
+}
+.hsts-sub > .blk { margin: 0; }
+.hsts-sub > .adv-row { margin-bottom: 0; }
+.hsts-sub > .adv-warn { grid-column: 1 / -1; margin: 0; }
+.hsts-chks { display: flex; flex-direction: column; gap: 8px; }
 .adv-note { margin: 8px 0 0; }
 /* 021：IP 黑名单在白名单非空时禁用 + 视觉降权 */
 .is-dim { opacity: .5; }
@@ -1082,7 +1098,8 @@ function onSslNotice(msg: string) { toast(msg, 'info') }
    且全宽项保持跨两列也无害（单列下本就整宽）。 */
 @media (max-width: 720px) {
   .modal.wide.site-modal .modal-body .sector,
-  .modal.wide.site-modal .modal-body .adv { grid-template-columns: 1fr; }
+  .modal.wide.site-modal .modal-body .adv,
+  .modal.wide.site-modal .modal-body .hsts-sub { grid-template-columns: 1fr; }
   .modal.wide.site-modal .modal-body .sector > .blk,
   .modal.wide.site-modal .modal-body .adv > .blk { grid-column: auto; }
   /* 窄屏 rail 转顶部横向 tab：176px 固定宽在 96vw 弹窗里会吃掉约 1/4 内容宽度 */
