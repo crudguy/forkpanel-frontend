@@ -151,12 +151,21 @@ function ensureTerm(id: string): TermSession | null {
     const sock = sessionFor(id).ws
     if (sock && sock.readyState === WebSocket.OPEN) sock.send(new TextEncoder().encode(d))
   })
-  term.onResize(({ cols, rows }) => {
-    const sock = sessionFor(id).ws
-    if (sock && sock.readyState === WebSocket.OPEN) sock.send(JSON.stringify({ t: 'resize', cols, rows }))
-  })
+  term.onResize(() => pushSize(id))
   s.term = term; s.fit = fit
   return s
+}
+
+/** 把该标签 xterm 的当前列/行数推给后端 PTY（socket 未连上时静默跳过）。
+    必须在 WS 打开后**再推一次**：connect() 里的 fit() 早于 WebSocket 创建，
+    那次 onResize 因 socket 还没 OPEN 被丢弃，后端 PTY 会一直停在 80×24，
+    与 xterm 实际列数不一致。长命令由 shell（readline）按自己的宽度折行/重绘，
+    而 xterm 按另一套列数画，两套坐标错位后文字挤叠、命令行互相覆盖。 */
+function pushSize(id: string) {
+  const s = sessionFor(id)
+  const sock = s.ws
+  if (!sock || sock.readyState !== WebSocket.OPEN || !s.term) return
+  sock.send(JSON.stringify({ t: 'resize', cols: s.term.cols, rows: s.term.rows }))
 }
 
 function connect(id: string = activeId.value) {
@@ -165,8 +174,9 @@ function connect(id: string = activeId.value) {
   // 面板不设二次提权机制（2026-12-07 全量拆除）：只按 system.manage 权限放行。
   const s = ensureTerm(id)
   if (!s || s.ws) return          // 已有连接则不重复建（WS 一条 = 一个 PTY = 一个并发名额）
-  // 首进 / 新标签在 connect 前先按容器实际尺寸 fit：否则 PTY 以 xterm 默认 80×24
-  // 启动，终端只占容器左侧一条（vim/htop 布局错乱），要等用户拖窗才纠正。
+  // 首进 / 新标签在 connect 前先按容器实际尺寸 fit：否则 xterm 以默认 80×24 画，
+  // 终端只占容器左侧一条（vim/htop 布局错乱）。这一步只改前端画布尺寸，PTY 的
+  // 初始尺寸由 onopen 里的 pushSize() 补发——见那里的说明。
   s.fit?.fit()
   tab.errorMsg = ''
   tab.status = '连接中…'
@@ -183,6 +193,8 @@ function connect(id: string = activeId.value) {
   ws.onopen = () => {
     tab.connected = true
     tab.status = tab.shell ? `已连接 · ${tab.shell}` : '已连接'
+    // 后端 PTY 以固定 80×24 启动，必须由前端推一次真实尺寸（否则重连后也不纠正）。
+    pushSize(id)
   }
   ws.onmessage = (ev: MessageEvent) => {
     if (typeof ev.data === 'string') {

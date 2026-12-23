@@ -140,7 +140,12 @@ async function boot() {
   sock = ws
   const self = ws
 
-  ws.onopen = () => { /* 真正的"就绪"以后端 ready 帧为准（此时才知道容器内 shell） */ }
+  ws.onopen = () => {
+    // 后端 PTY 固定以 80×24 启动，而 boot() 里的 f.fit() 早于 WS 创建、那次
+    // onResize 已被丢弃；这里补推一次真实尺寸，否则容器内 shell 按 80 列折行、
+    // xterm 按另一套列数画，长命令会挤叠错位。
+    sendResize()
+  }
   ws.onmessage = (ev: MessageEvent) => {
     if (typeof ev.data === 'string') {
       try {
