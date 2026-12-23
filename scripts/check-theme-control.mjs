@@ -8,8 +8,9 @@
  *
  * 判据（全部指向被检查的那份文件，断言前剔注释）：
  *   ① THEME_OPTIONS 恰好三态且含 system，每项 icon 都在 Icon.vue 的图标表里
- *   ② getTheme 走白名单校验且 dark 兜底；applyThemeMode 更新单例 / 写本机并 apply，
- *      setTheme 校验后调它并通知服务端；themeMode 只定义一份；cycleTheme 不得复活
+ *   ② getTheme 走白名单校验且 system 兜底；applyThemeMode 更新单例 / 写本机并 apply，
+ *      setTheme 校验后只调它、不通知服务端（主题是浏览器级）；themeMode 只定义一份；
+ *      theme.ts 不得引入 displayPrefSink（防账号级同步回潮）；cycleTheme 不得复活
  *   ③ MainLayout 里主题入口**恰好一处**（用户菜单三段控件）：不得回退二态，
  *      也不得再加回顶栏循环快捷钮（三态循环无法指定目标档，纯重复）
  *   ④ LoginView 有三态入口，且控件在 .login 根层、所有 v-if 表单之外
@@ -109,24 +110,24 @@ if (optBlock === null) {
 
 // ② 单一状态源与写入链路
 const getBlock = blockAt(themeTs, 'function getTheme')
-if (!getBlock || !/isThemeMode/.test(getBlock) || !/:\s*'dark'/.test(getBlock)) {
-  errors.push('getTheme 缺「白名单校验 + dark 兜底」：脏 localStorage 会变成无人匹配的 data-theme')
+if (!getBlock || !/isThemeMode/.test(getBlock) || !/:\s*'system'/.test(getBlock)) {
+  errors.push('getTheme 缺「白名单校验 + system 兜底」：脏 localStorage 会变成无人匹配的 data-theme')
 }
-// 045 起 setTheme（用户操作，额外 PATCH）与 applyThemeMode（服务端写回，只落本机）
-// 分成两层：两层各自的三件套都要钉，不能因为拆函数就放宽成「theme.ts 里出现过即可」。
+// 2026-12-23：主题改浏览器级，setTheme 只写本机、不通知服务端。
+// 两层各自的三件套都要钉，不能因为拆函数就放宽成「theme.ts 里出现过即可」。
 const setBlock = blockAt(themeTs, 'function setTheme')
 const applyBlock = blockAt(themeTs, 'function applyThemeMode')
 if (!setBlock || !/isThemeMode\(mode\)/.test(setBlock) ||
     !/applyThemeMode\(mode\)/.test(setBlock) ||
-    !/emitDisplayPref\(\{\s*theme:\s*mode\s*\}\)/.test(setBlock)) {
-  errors.push('setTheme 缺「校验 + 调 applyThemeMode + 通知服务端」三件套')
+    /emitDisplayPref/.test(setBlock)) {
+  errors.push('setTheme 应为「校验 + 调 applyThemeMode」，且不得 emitDisplayPref（主题不跟账号走）')
 }
 if (!applyBlock || !/themeMode\.value\s*=\s*mode/.test(applyBlock) ||
     !/localStorage\.setItem\(KEY, mode\)/.test(applyBlock) || !/applyTheme\(\)/.test(applyBlock)) {
   errors.push('applyThemeMode 缺「写本机 + 更新单例 + 重新应用」三件套：UI 选中态会与 DOM 分叉')
 }
-if (!/import \{ emitDisplayPref \} from '\.\/displayPrefSink'/.test(themeTs)) {
-  errors.push('theme.ts 没引入显示偏好出口：切主题不会写服务端')
+if (/displayPrefSink|emitDisplayPref/.test(themeTs)) {
+  errors.push('theme.ts 又引入了显示偏好出口：主题会随账号同步，登录页选的模式会被服务端旧值覆盖')
 }
 // cycleTheme 的唯一消费方（顶栏循环快捷钮）已删：留着它就是无消费方的死导出，
 // 还会诱导人再造一个「循环」入口。要恢复循环交互，须同时改本守卫与该行注释。
@@ -168,7 +169,7 @@ if (errors.length) {
 }
 console.log('== 主题控制接线守卫 ==')
 console.log('  ✓ [1] THEME_OPTIONS 恰好三态含 system，图标名有效')
-console.log('  ✓ [2] 白名单校验 / 单例 / setTheme 链路齐备，cycleTheme 未复活')
+console.log('  ✓ [2] 白名单校验 / 单例 / setTheme 只写本机（不跟账号同步），cycleTheme 未复活')
 console.log('  ✓ [3] 主题入口恰好一处（用户菜单），无二态 / 无顶栏循环钮')
 console.log('  ✓ [4] 登录页三态入口在 .login 根层、v-if 表单之外')
 console.log('PASS：主题控制三态接线完整')

@@ -36,12 +36,12 @@ describe('isThemeMode / getTheme 白名单', () => {
     }
   })
 
-  it('无值 / 非法值都回落 dark，合法值原样返回', () => {
+  it('无值 / 非法值都回落 system（跟浏览器走），合法值原样返回', () => {
     localStorage.removeItem(KEY)
-    expect(getTheme()).toBe('dark')
+    expect(getTheme()).toBe('system')
     for (const bad of ['foo', 'DARK', '{"a":1}']) {
       localStorage.setItem(KEY, bad)
-      expect(getTheme()).toBe('dark')
+      expect(getTheme()).toBe('system')
     }
     for (const ok of ['dark', 'light', 'system']) {
       localStorage.setItem(KEY, ok)
@@ -63,6 +63,18 @@ describe('setTheme / applyTheme', () => {
     expect(localStorage.getItem(KEY)).toBe('dark')
     expect(themeMode.value).toBe('dark')
     expect(document.documentElement.dataset.theme).toBe('dark')
+  })
+
+  it('切主题只写本机，不触发显示偏好 PATCH（浏览器级，不跟账号走）', async () => {
+    const sink = await import('./displayPrefSink')
+    const spy = vi.spyOn(sink, 'emitDisplayPref')
+    try {
+      setTheme('light')
+      expect(spy).not.toHaveBeenCalled()
+      expect(localStorage.getItem(KEY)).toBe('light')
+    } finally {
+      spy.mockRestore()
+    }
   })
 
   it('system 按 prefers-color-scheme 解析，偏好变化后重算', () => {

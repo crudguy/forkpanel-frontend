@@ -8,9 +8,9 @@
  *
  * 判据（全部指向被检查的那份文件，断言前剔注释）：
  *   ① index.html 的 <html> 不得写死 data-theme（静态首屏与运行时默认必须同向）
- *   ② main.css 的 :root / [data-theme='light'] 各有一处 color-scheme，且剔注释后
- *      全文件声明恰好 2 处 —— 先钉住「扫描抓到了」，再钉住「别处为 0」
- *   ③ theme.ts 的 getTheme 走白名单校验且默认 'dark'（静态 :root 是暗色，不能分叉）
+ *   ② main.css 的 :root / [data-theme='light'] / 首屏 @media 块各有一处 color-scheme，
+ *      且剔注释后全文件声明恰好 3 处 —— 先钉住「扫描抓到了」，再钉住「别处为 0」
+ *   ③ theme.ts 的 getTheme 走白名单校验且默认 'system'（与静态首屏 @media 跟随系统同向）
  *   ④ 自动填充兜底规则含三条关键声明，且不含 box-shadow（会顶掉 :focus-visible
  *      的 3px 焦点环）；焦点环本身也必须还在
  *
@@ -90,22 +90,28 @@ else if (/data-theme/.test(htmlTag)) {
   errors.push('index.html 的 <html> 又写死了 data-theme：静态值与运行时默认值会打架')
 }
 
-// ② 两套主题各自的原生控件配色；全文件恰好 2 处（防漏写、防重复写、防扫描空转）
+// ② 两套主题 + 首屏跟随系统各自的原生控件配色；全文件恰好 3 处（防漏写、防重复写、防扫描空转）
+const mediaBlock = blockAt(css, '@media (prefers-color-scheme: light)')
 if (rootBlock && !/color-scheme\s*:\s*dark\s*;/.test(rootBlock)) {
   errors.push(':root 块里缺 color-scheme: dark（浏览器会按 light 渲染自动填充）')
 }
 if (lightBlock && !/color-scheme\s*:\s*light\s*;/.test(lightBlock)) {
   errors.push(':root[data-theme=light] 块里缺 color-scheme: light')
 }
-const schemeDecls = css.match(/\bcolor-scheme\s*:/g) ?? []
-if (schemeDecls.length !== 2) {
-  errors.push(`剔注释后 color-scheme 声明共 ${schemeDecls.length} 处（应为 2）：漏写、重复或扫描失效`)
+if (!mediaBlock || !/:root:not\(\[data-theme\]\)/.test(mediaBlock) ||
+    !/color-scheme\s*:\s*light\s*;/.test(mediaBlock)) {
+  errors.push('首屏 @media (prefers-color-scheme: light) 块缺 :root:not([data-theme]) + color-scheme: light：浅色系统首屏会闪一帧暗色')
+}
+// 行首锚定：@media (prefers-color-scheme: light) 的 -color-scheme 不算声明
+const schemeDecls = css.match(/^\s*color-scheme\s*:/gm) ?? []
+if (schemeDecls.length !== 3) {
+  errors.push(`剔注释后 color-scheme 声明共 ${schemeDecls.length} 处（应为 3）：漏写、重复或扫描失效`)
 }
 
-// ③ 静态首屏是 :root 的暗色，运行时默认必须同向
+// ③ 静态首屏默认跟随系统（@media 浅色 + :root 暗色），运行时默认必须同向
 const getThemeBlock = blockAt(themeTs, 'function getTheme')
-if (!getThemeBlock || !/isThemeMode/.test(getThemeBlock) || !/:\s*'dark'/.test(getThemeBlock)) {
-  errors.push('theme.ts 的 getTheme 缺「白名单校验 + dark 兜底」：会与静态 :root 的暗色首屏分叉')
+if (!getThemeBlock || !/isThemeMode/.test(getThemeBlock) || !/:\s*'system'/.test(getThemeBlock)) {
+  errors.push('theme.ts 的 getTheme 缺「白名单校验 + system 兜底」：会与静态首屏跟随系统分叉')
 }
 
 // ④ 自动填充兜底 + 焦点环保全
@@ -143,7 +149,7 @@ if (errors.length) {
 }
 console.log('== 主题声明 / 自动填充兜底守卫 ==')
 console.log('  ✓ [1] index.html 未写死 data-theme（静态首屏与运行时默认同向）')
-console.log('  ✓ [2] :root=dark / light=light，全文件 color-scheme 恰好 2 处')
-console.log('  ✓ [3] theme.ts 的 getTheme 有白名单校验且默认 dark')
+console.log('  ✓ [2] :root=dark / light=light / 首屏 @media=light，全文件 color-scheme 恰好 3 处')
+console.log('  ✓ [3] theme.ts 的 getTheme 有白名单校验且默认 system')
 console.log('  ✓ [4] 自动填充兜底三条声明齐备、无 box-shadow，焦点环仍在')
 console.log('PASS：主题声明与自动填充兜底完整')

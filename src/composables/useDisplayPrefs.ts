@@ -4,8 +4,13 @@
  * 与 useTimePref（042）同一口径：**服务端 > 本机**。同一浏览器换个人登录时
  * 不能继承上一个人的主题 / 密度 / 折叠态——这正是 localStorage 方案的根本缺陷。
  *
- * 覆盖范围：theme / density / hidden_cols / page_sizes / nav_collapsed（time_mode
+ * 覆盖范围：density / hidden_cols / page_sizes / nav_collapsed（time_mode
  * 仍由 useTimePref 负责，todo_ignores 由 DashboardView 负责，二者各有独立语义）。
+ *
+ * ⚠ theme 已于 2026-12-23 从账号级同步摘出，改为浏览器级（见 theme.ts）：
+ * 颜色模式跟设备/浏览器走、不跟用户走，登录页与登录后共用同一本机值，
+ * 否则未认证态选的主题会被服务端旧值覆盖。后端 user_preferences.theme 列保留
+ * 兼容，前端不再读写。
  *
  * 迁移规则：服务端某字段为 null = 该用户从未表态；此时仅当本机对该字段有**显式
  * 非默认**选择时回填一次，避免给全部用户写入一堆"等于默认"的无信息记录。
@@ -17,9 +22,7 @@
  */
 import { api } from '@/api/client'
 import { API } from '@/api/endpoints'
-import type { ThemeMode } from './theme'
 import type { TableDensity } from './useTablePrefs'
-import { storedTheme, applyThemeMode } from './theme'
 import { storedDensity, applyDensity, storedHiddenCols, applyHiddenCols } from './useTablePrefs'
 import { storedPageSize, applyPageSize } from './useTableControls'
 import { storedNavCollapsed, applyNavCollapsed } from './nav'
@@ -28,7 +31,8 @@ import { setDisplayPrefSink } from './displayPrefSink'
 /** GET / PATCH 的完整偏好响应。字段可为 null = 该用户从未表态。 */
 export interface UserPreferences {
   time_mode: 'local' | 'utc' | null
-  theme: ThemeMode | null
+  /** 后端历史列（045），前端已不读写；保留字段只为不丢 GET 响应里的原值。 */
+  theme?: string | null
   density: TableDensity | null
   hidden_cols: Record<string, string[]>
   page_sizes: Record<string, number | 'all'>
@@ -64,11 +68,9 @@ export async function pushDisplayPref(patch: Partial<UserPreferences>): Promise<
 export async function syncDisplayPrefsFromServer(): Promise<void> {
   const r = await api.get<UserPreferences>(API.preferences.self())
   loaded = r
-  // 主题 / 密度：服务端有值以它为准并写回本机；null 且有显式值则回填一次。
+  // 密度：服务端有值以它为准并写回本机；null 且有显式值则回填一次。
   // 服务端值一律走 apply*（只写本机、不 emit），否则同步本身会 PATCH 回去。
-  if (r.theme) applyThemeMode(r.theme)
-  else if (storedTheme()) await pushDisplayPref({ theme: storedTheme()! })
-
+  // 主题已不在此列（浏览器级，见文件头说明）。
   if (r.density) applyDensity(r.density)
   else if (storedDensity()) await pushDisplayPref({ density: storedDensity()! })
 

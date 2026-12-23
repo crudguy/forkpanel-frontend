@@ -198,6 +198,20 @@
 :root[data-density='compact'] { --row-py: 6px; }
 :root[data-density='comfy']   { --row-py: 14px; }
 
+/* 默认主题跟随系统：CSP 禁 inline script，JS 写入 data-theme 前，静态首屏的
+   body 背景与原生控件配色先按系统偏好走，避免浅色系统用户先闪一帧暗色。
+   :root:not([data-theme]) 只在 main.ts 的 applyTheme() 尚未执行时命中；
+   一旦写入 data-theme（含 system 解析出的 light/dark），本块自动失效，
+   不会与用户显式选择的主题冲突。 */
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme]) {
+    color-scheme: light;
+    --c-bg: #eef1f5;
+    --c-bg-glow-1: rgba(255, 106, 61, 0.07);
+    --c-bg-glow-2: rgba(56, 189, 248, 0.05);
+  }
+}
+
 :root[data-theme='light'] {
   color-scheme: light;
   --c-bg: #eef1f5;
