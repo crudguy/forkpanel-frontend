@@ -51,7 +51,7 @@ import {
   APP_TEMPLATES, confSpecNow, emptyForm, formFromSite, useSiteForm,
 } from '@/composables/useSiteForm'
 import { useSiteDryRun } from '@/composables/useSiteDryRun'
-import { useSectionNav } from '@/composables/useSectionNav'
+import { useSiteSectionNav } from '@/composables/useSiteSectionNav'
 import { useSiteSave } from '@/composables/useSiteSave'
 import { useSiteLogs } from '@/composables/useSiteLogs'
 
@@ -174,35 +174,11 @@ const modalBox = ref<HTMLElement | null>(null)
 // 编辑弹窗全屏 + 左侧分段导航（2026-10-11，B 方案）：导航 rail 平滑滚动到对应分区，
 // 滚动时高亮当前分区；打开弹窗时复位到顶部与首个分区。
 const modalBody = ref<HTMLElement | null>(null)
-// 段名必须**如实**对应段内实际内容：此前「安全与性能」里塞着自定义片段、www 跳转、
-// 伪静态这类「站点行为」项，「日志与证书」里塞着整块 Nginx 原文与历史版本——
-// 名字与内容不符，找东西只能靠猜。
-const navSections = [
-  { id: 'sec-basic', label: '基础' },
-  { id: 'sec-routing', label: '路由与后端' },
-  { id: 'sec-secure', label: '安全与高级' },
-  { id: 'sec-ops', label: '日志 · 证书 · 原文' },
-] as const
-/** 表单字段 → 所属分区。仅用于把字段级错误映射回导航 rail（见 secErrs）。 */
-const FIELD_SEC: Record<string, string> = {
-  name: 'sec-basic', domains: 'sec-basic', root: 'sec-basic',
-  upstreams: 'sec-routing', fpm: 'sec-routing',
-  redirectTarget: 'sec-routing', redirectCode: 'sec-routing', routes: 'sec-routing',
-  wafProfile: 'sec-secure', wafRate: 'sec-secure', wafBurst: 'sec-secure', wafConnMax: 'sec-secure',
-  customConf: 'sec-secure', authUser: 'sec-secure', authPass: 'sec-secure',
-}
-// 分区导航（点按滚动 / 滚动高亮 / 错误红点）与应用弹窗共用一份实现。
-const {
-  activeSec, secErrs, scrollToSec, onBodyScroll, resetTop,
-} = useSectionNav({
+// 分区导航（点按滚动 / 滚动高亮 / 错误红点）：段清单与字段映射见 useSiteSectionNav。
+const { activeSec, secErrs, scrollToSec, onBodyScroll, navSections } = useSiteSectionNav({
+  open: () => props.open,
   body: modalBody,
-  sections: navSections,
   fieldErrs,
-  fieldSection: (k) => FIELD_SEC[k] ?? '',
-})
-watch(() => props.open, (v) => {
-  if (!v) return
-  nextTick(() => resetTop())
 })
 // 统一关闭出口（离场动画 + 焦点返还）：X / 点遮罩 / 取消按钮 / Esc 都走它
 const { close: modalClose } = useModal(() => props.open, modalBox, closeModal)

@@ -21,6 +21,9 @@ const VIEW_REL = 'src/views/AppsView.vue'
 // 判据要指向真正实现处，视图只检查接线。
 const NAV_REL = 'src/composables/useSectionNav.ts'
 const SITE_REL = 'src/components/SiteFormDialog.vue'
+// 站点弹窗的分段导航（rail 段清单 + 字段→段映射）已抽到 composable：判据指向
+// 真正调用 useSectionNav 的那份文件，组件只检查接线。
+const SITE_NAV_REL = 'src/composables/useSiteSectionNav.ts'
 const EXPECTED = [
   { id: 'sec-basic', label: '基础' },
   { id: 'sec-process', label: '进程配置' },
@@ -34,6 +37,7 @@ let src
 let viewSrc
 let navSrc
 let siteSrc
+let siteNavSrc
 try {
   src = readFileSync(join(process.cwd(), REL), 'utf8')
   if (!src.trim()) throw new Error('空文件')
@@ -43,6 +47,8 @@ try {
   if (!navSrc.trim()) throw new Error('空文件')
   siteSrc = readFileSync(join(process.cwd(), SITE_REL), 'utf8')
   if (!siteSrc.trim()) throw new Error('空文件')
+  siteNavSrc = readFileSync(join(process.cwd(), SITE_NAV_REL), 'utf8')
+  if (!siteNavSrc.trim()) throw new Error('空文件')
 } catch (e) {
   console.log(`  ✗ [1] 读不到 ${REL} / ${VIEW_REL} / ${NAV_REL}（${e.message}）——不能静默跳过`)
   process.exit(1)
@@ -50,7 +56,7 @@ try {
 
 function count(hay, needle) { return hay.split(needle).length - 1 }
 
-function check(s, nav = navSrc, view = viewSrc) {
+function check(s, nav = navSrc, view = viewSrc, siteNav = siteNavSrc) {
   const bad = []
   const fail = (msg) => bad.push(msg)
 
@@ -86,10 +92,19 @@ function check(s, nav = navSrc, view = viewSrc) {
   if (!/body: modalBody/.test(s) || !/fieldErrs,/.test(s) || !/fieldSection,/.test(s)) {
     fail('[3] useSectionNav 入参未接 modalBody / fieldErrs / fieldSection')
   }
-  // 站点弹窗共用同一份：任一视图改回本地实现，两边行为就会开始漂移
-  if (count(siteSrc, 'useSectionNav(') !== 1) fail('[3] SiteFormDialog 未接线 useSectionNav（共用实现漂移）')
-  if (!/body: modalBody/.test(siteSrc) || !/fieldSection:/.test(siteSrc)) {
-    fail('[3] SiteFormDialog 的 useSectionNav 入参不完整')
+  // 站点弹窗共用同一份：视图接线 useSiteSectionNav（其内部再调 useSectionNav），
+  // 任一视图改回本地实现或漏传入参，两边行为就会开始漂移。
+  if (count(siteSrc, 'useSiteSectionNav(') !== 1) fail('[3] SiteFormDialog 未接线 useSiteSectionNav（共用实现漂移）')
+  if (!/body: modalBody/.test(siteSrc) || !/fieldErrs,/.test(siteSrc)) {
+    fail('[3] SiteFormDialog 未把 modalBody / fieldErrs 传给 useSiteSectionNav')
+  }
+  if (count(siteNav, 'useSectionNav(') !== 1) fail('[3] useSiteSectionNav 未接线 useSectionNav（导航逻辑应只有一份）')
+  if (!/body: opts\.body/.test(siteNav) || !/fieldErrs: opts\.fieldErrs/.test(siteNav)
+      || !/fieldSection: \(k\) => SITE_FIELD_SEC\[k\] \?\? ''/.test(siteNav)) {
+    fail('[3] useSiteSectionNav 未把 body / fieldErrs / fieldSection 传给 useSectionNav')
+  }
+  if (!/const SITE_FIELD_SEC: Record<string, string> = \{/.test(siteNav)) {
+    fail('[3] useSiteSectionNav 缺 SITE_FIELD_SEC 字段 → 分区映射')
   }
 
   // [4] 字段 → 分区映射与错误定位：字段名必须全部登记，且两个错误入口都接线
@@ -194,5 +209,17 @@ for (const [name, mutate] of navMutants) {
   }
 }
 console.log(`  ✓ [6b] ${navMutants.length} 个共用实现变异全部变红`)
+
+// [6d] 站点弹窗抽出的接线也要自证：删掉 useSectionNav 调用必须判红
+const siteNavMutant = siteNavSrc.replace('const nav = useSectionNav({', 'const nav = useOtherNav({')
+if (siteNavMutant === siteNavSrc) {
+  console.log(`  ✗ [6d] 负向变异「删站点弹窗 useSectionNav」没改到 ${SITE_NAV_REL}，自检口径失效`)
+  process.exit(1)
+}
+if (!check(src, navSrc, viewSrc, siteNavMutant).length) {
+  console.log('  ✗ [6d] 删掉站点弹窗的 useSectionNav 后仍判绿——对抽出接线的判据是恒绿的')
+  process.exit(1)
+}
+console.log('  ✓ [6d] 删掉站点弹窗 useSectionNav 后守卫变红')
 
 console.log('\nPASS：新建应用弹窗分区导航接线完整')

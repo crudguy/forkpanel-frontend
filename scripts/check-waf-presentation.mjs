@@ -48,9 +48,11 @@ check(count(waf, 'total - on.length ?') === 0 && count(wafPres, 'total - on.leng
   'WAF 页不再另算一遍口径')
 
 const dlg = strip(read('src/components/SiteFormDialog.vue'))
-check(count(dlg, "label: '安全与高级'") === 1, 'rail 安全分区名存在')
+// 分区导航（含 rail 段名）已抽到 useSiteSectionNav：判据指向真正声明处，正文标题仍对组件。
+const siteNav = strip(read('src/composables/useSiteSectionNav.ts'))
+check(count(siteNav, "label: '安全与高级'") === 1, 'rail 安全分区名存在')
 check(count(dlg, '<h4 class="sector-h">安全与高级</h4>') === 1, '正文安全分区名与 rail 一致')
-check(count(dlg, "label: '日志 · 证书 · 原文'") === 1, 'rail 日志分区名存在')
+check(count(siteNav, "label: '日志 · 证书 · 原文'") === 1, 'rail 日志分区名存在')
 check(count(dlg, '<h4 class="sector-h">日志 · 证书 · 原文</h4>') === 1, '正文日志分区名与 rail 一致')
 check(count(dlg, 'class="sub-h"') === 1, 'WAF 区块有独立小节标题')
 check(count(dlg, '.modal-body .sector > .sub-h { grid-column: 1 / -1; }') === 1,

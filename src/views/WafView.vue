@@ -26,12 +26,12 @@
  *    编辑并应用 WAF，但界面必须如实说明「改动会保存，启用站点后才下发」。
  *    ⚠ 应用前重拉站点现值做基线比对，避免本页旧草稿覆盖站点弹窗刚保存的新值。
  */
-import { ref, onMounted, onUnmounted, computed, nextTick, watch } from 'vue'
+import { ref, onMounted, computed, nextTick, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { api, errorText, isUnsupported } from '@/api/client'
 import { API } from '@/api/endpoints'
 import { useAuthStore } from '@/stores/auth'
-import { CAP, fmtDateTime, wafProfileLabel, type Site, type UriRateRule, type WafTemplate } from '@/api/types'
+import { CAP, fmtDateTime, wafProfileLabel, type Site, type WafTemplate } from '@/api/types'
 import EmptyState from '@/components/EmptyState.vue'
 import MetricCard from '@/components/MetricCard.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
@@ -51,13 +51,15 @@ import { ALL_PAGES_MAX_ROWS } from '@/composables/fetchAllPages'
 // WAF 段 / apply 体 / 草稿比对的纯逻辑在 .ts 里（SFC 内 vitest 收不到）
 import {
   normIp, showIps, toDraft, draftDirty, siteBase, draftWafSeg, templateWafSeg,
-  applyBody, kindLabel, hasConflict, normalizeUriRules, validateUriRulesInput,
+  applyBody, kindLabel, hasConflict,
   type Draft,
 } from '@/composables/siteWaf'
 import { wafSummaryCards } from '@/composables/wafPresentation'
 import { useWafEvents } from '@/composables/useWafEvents'
 import { useWafAlert } from '@/composables/useWafAlert'
 import { useWafTemplates } from '@/composables/useWafTemplates'
+import { useDraftLeaveGuard } from '@/composables/useDraftLeaveGuard'
+import { useWafUriRules } from '@/composables/useWafUriRules'
 import { matchFields } from '@/composables/listSearch'
 
 
@@ -144,18 +146,11 @@ const isCaddy = computed(() => auth.webBackend === 'caddy')
 // ⚠ 站点表单 useSiteForm.ts 与本页面共用同一个 normIp——两页提交的是同一个后端
 //   ip_allow/ip_deny 字段，各写一份必然漂移（改了口径会有一处漏改）。
 
-// ── 离开守卫（P2-4）：草稿未应用时切走要提醒，避免静默丢失 ──────────────
-// 声明必须**在 load() 之前**：load 的末行会复位 leaveBlock，晚声明会落进
-// TDZ 抛 ReferenceError（onMounted 首次 load 即触发）。
+// ── 离开守卫（P2-4）：实现见 useDraftLeaveGuard（dirtyCount 必须**在 load() 之前**
+// 声明：load 的末行会复位守卫，晚声明会落进 TDZ 抛 ReferenceError）。
 /** 未应用的站点总数（含 IP 访问控制）。 */
 const dirtyCount = computed(() => sites.value.filter((s) => dirty(s)).length)
-/**
- * 离开开关：只拦「带未应用改动切走」的那一次，不反复打扰。
- * 置位＝dirtyCount 从 0 变非 0（用户刚改了草稿）；复位＝load()（应用成功 /
- * 站点重载后草稿被重置成生效值）。beforeunload 只能在浏览器原生弹窗提示，
- * 路由级拦截会打断 v-show 保状态，故文案保持简短。
- */
-const leaveBlock = ref(false)
+const { leaveBlock, reset: resetLeaveBlock } = useDraftLeaveGuard(dirtyCount)
 
 /** 暴露给行为测试：验证「改草稿 → 置位 / load → 复位 / 干净时不挡」的守卫语义。 */
 defineExpose({ getDirtyCount: () => dirtyCount.value, isLeaveBlock: () => leaveBlock.value })
@@ -172,7 +167,7 @@ async function load(silent = false) {
     // 每次加载都重置草稿：下拉/输入是"当前生效值"的镜像，不留上次未应用的脏值
     drafts.value = Object.fromEntries((s ?? []).map(x => [x.id, toDraft(x)]))
     // 重新加载后草稿回到「当前生效值」，未改动集合清空——离开守卫据此不挡
-    leaveBlock.value = false
+    resetLeaveBlock()
   }, undefined, { silent })
 }
 
@@ -183,19 +178,6 @@ async function load(silent = false) {
 function dirty(s: Site): boolean {
   return draftDirty(s, drafts.value[s.id])
 }
-
-/** 用户改了草稿（dirtyCount 0 → 非 0）即置位：关页 / 切走时 beforeunload 提醒。 */
-watch(dirtyCount, (n, prev) => {
-  if (n > 0 && (prev ?? 0) === 0) leaveBlock.value = true
-})
-
-function onBeforeUnload(e: BeforeUnloadEvent) {
-  if (!leaveBlock.value || dirtyCount.value === 0) return
-  e.preventDefault()
-  e.returnValue = ''
-}
-onMounted(() => { window.addEventListener('beforeunload', onBeforeUnload) })
-onUnmounted(() => { window.removeEventListener('beforeunload', onBeforeUnload) })
 
 /** ?site=<name>（站点编辑弹窗入口）：load 之后才有站点可匹配，故由 watch(sites) 触发。 */
 async function focusFromQuery() {
@@ -339,29 +321,10 @@ function applyHint(s: Site): string {
   return ''
 }
 
-// ── 按 URI 路径的细粒度限速（第一波④，048）：逐站草稿规则编辑 ──
-// 表格列宽已按控件实宽定死（见下方 col.w-wf*），不再加列；路径规则经「CC 限速」格
-// 下的小按钮打开弹窗编辑，保存回草稿、随「应用」一起下发（uri_rate_rules 恒下发）。
-const urSiteId = ref<number | null>(null)
-const urRows = ref<UriRateRule[]>([])
-const urError = ref('')
-const urName = computed(() => sites.value.find(s => s.id === urSiteId.value)?.name ?? '')
-const urOpen = computed(() => urSiteId.value !== null)
-function openUriRules(s: Site) {
-  urSiteId.value = s.id
-  urRows.value = normalizeUriRules(drafts.value[s.id]?.uriRules).map(r => ({ ...r }))
-  urError.value = ''
-}
-function closeUriRules() { urSiteId.value = null }
-function addUriRow() { urRows.value.push({ prefix: '', rate_per_sec: 10, burst: 0 }) }
-function delUriRow(i: number) { urRows.value.splice(i, 1) }
-function saveUriRules() {
-  const err = validateUriRulesInput(urRows.value)
-  if (err) { urError.value = err; return }
-  const d = urSiteId.value != null ? drafts.value[urSiteId.value] : undefined
-  if (d) d.uriRules = normalizeUriRules(urRows.value)
-  closeUriRules()
-}
+// ── 按 URI 路径的细粒度限速（第一波④，048）：状态与草稿写回见 useWafUriRules。
+const {
+  urRows, urError, urName, urOpen, openUriRules, closeUriRules, addUriRow, delUriRow, saveUriRules,
+} = useWafUriRules(sites, drafts)
 
 // ── 空闲连接超时（第一波⑤，049）：逐站草稿编辑，与路径规则同款「格下小按钮 + 弹窗」 ──
 // 同样不加列；保存回草稿、随「应用」恒下发（conn_idle_timeout，0 也发，确保可清空）。
