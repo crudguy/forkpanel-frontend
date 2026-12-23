@@ -29,6 +29,8 @@ export interface MountOptions {
   tier?: 'nano' | 'small' | 'standard'
   /** 初始路由 query：验证 `?at=` 这类 URL 参数驱动的行为 */
   query?: Record<string, string>
+  /** 初始路由 hash：验证 `#mfa-card` 这类深链锚点定位 */
+  hash?: string
   /** 可选：把目标组件的 Vue ref 接到返回值上，用于读取 `defineExpose` 的实例。 */
   componentRef?: Ref<unknown>
 }
@@ -85,7 +87,7 @@ export async function mountView(opts: MountOptions): Promise<Mounted> {
     history: createMemoryHistory(),
     routes: [{ path: '/:pathMatch(.*)*', component: { render: () => null } }],
   })
-  await router.push({ path: '/', query: opts.query ?? {} })
+  await router.push({ path: '/', query: opts.query ?? {}, hash: opts.hash ?? '' })
   await router.isReady()
 
   const host = document.createElement('div')

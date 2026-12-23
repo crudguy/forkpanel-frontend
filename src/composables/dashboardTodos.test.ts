@@ -168,7 +168,7 @@ describe('deriveTodos · 服务 / WAF / MFA', () => {
     const todos = deriveTodos(i)
     expect(todos).toHaveLength(1)
     expect(todos[0].id).toBe('mfa-off')
-    expect(todos[0].to).toBe('/firewall/baseline')
+    expect(todos[0].to).toBe('/firewall/baseline#mfa-card')
     i.mfaEnabled = true
     expect(deriveTodos(i)).toHaveLength(0)
     i.mfaEnabled = undefined

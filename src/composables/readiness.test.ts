@@ -14,6 +14,11 @@ describe('readiness checklist (P1-10)', () => {
     }
   })
 
+  it('MFA 项直达安全基线的两步验证模块（不是泛泛的 /settings）', () => {
+    const mfa = READINESS_ITEMS.find(i => i.id === 'mfa')
+    expect(mfa?.action?.to).toBe('/firewall/baseline#mfa-card')
+  })
+
   it('全勾才算 ready；缺项/空值都算未就绪', () => {
     expect(readinessSummary(null)).toEqual({ checked: 0, total: 6, ready: false })
     expect(readinessSummary({})).toEqual({ checked: 0, total: 6, ready: false })

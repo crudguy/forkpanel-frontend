@@ -226,7 +226,7 @@ export function deriveTodos(i: TodosInput): TodoItem[] {
     out.push({
       id: 'mfa-off', kind: 'mfa', level: 'warn',
       message: '当前账号未启用 MFA，登录仅有密码保护',
-      to: '/firewall/baseline',
+      to: '/firewall/baseline#mfa-card',
       // 内容恒定（没有"数量"可增加），忽略即真的不再提示
       fingerprint: 'warn',
     })

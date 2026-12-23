@@ -9,7 +9,8 @@
  *
  * 分级：applicable=false → 灰（该环境不适用，**非通过**）；ok=true → 绿；ok=false → 红。
  */
-import { ref, onMounted, computed } from 'vue'
+import { ref, onMounted, computed, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { api, errorText } from '@/api/client'
 import { API } from '@/api/endpoints'
 import { useAuthStore } from '@/stores/auth'
@@ -97,6 +98,16 @@ const {
   loadSshLogins, resetSshLogFilter, canBanIp, banBusy, banErr, banFromLog,
 } = useSshLogins()
 
+const route = useRoute()
+function scrollToHash() {
+  const id = route.hash ? route.hash.slice(1) : ''
+  if (!id) return
+  requestAnimationFrame(() => {
+    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  })
+}
+watch(() => route.hash, scrollToHash)
+
 async function load() {
   await run(async () => {
     // ⚠ 不得 `.catch(() => null)`：基线接口一旦失败，run 无法感知、error 永不设置，
@@ -113,6 +124,10 @@ async function load() {
   // 任一失败都只标自己那一块，不牵连基线 / 会话。
   await loadSshPort()
   await loadSshLogins()
+  // 深链定位（如 /firewall/baseline#mfa-card，来自概览「部署就绪」与「需要关注」）：
+  // #mfa-card 在 v-else-if="!loadFailed" 里，路由 scrollBehavior 触发时数据尚未回来、
+  // 锚点 DOM 还不存在，故必须在 load 完成后补定位一次。
+  scrollToHash()
 }
 onMounted(() => { void load() })
 
