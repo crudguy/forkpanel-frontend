@@ -482,7 +482,12 @@ const canView = computed(() => auth.enabled(CAP.LOGS_READ, 'log.view'))
       <!-- 筛选控件靠左、操作按钮靠右，两组分开对齐：操作按钮包成单个 .tools-actions
            flex 项用 margin-left:auto 推右，整组换行后仍靠右；若改用 .spacer，窄屏时
            spacer 留在上一行、按钮组掉到下一行左侧（参 FilesView 的同类处理）。 -->
-      <select v-model="cur" :disabled="!canView || !scopeSources.length" class="ctl">
+      <select v-model="cur" class="ctl source-ctl" :disabled="!canView || !scopeSources.length"
+              :title="scopeSources.length ? '切换日志来源' : emptyMeta.title">
+        <!-- 无来源时若一个 option 都没有，原生 select 会塌成只剩箭头的细条：
+             既看不出这是什么控件，也点不开（disabled 且无可选项）。
+             这里给禁用的占位文案，保持控件宽度与「为什么没得选」的可读性。 -->
+        <option v-if="!scopeSources.length" value="" disabled>暂无可选来源</option>
         <option v-for="s in scopeSources" :key="s.id" :value="s.id">{{ s.label }}</option>
       </select>
       <select v-model="level" class="ctl" :disabled="!canView" title="按级别筛选（与统计同口径）">
@@ -655,6 +660,10 @@ const canView = computed(() => auth.enabled(CAP.LOGS_READ, 'log.view'))
    + 2 个勾选 + 5 个按钮 + 刷新），文字态在 1440 视口下整组会折到第二行；收字后每个
    按钮约 105→43px。⚠ 可访问名称 = aria-label（短名），悬停 = title（长解释），别删。 */
 .ctl { width: auto; min-width: 0; }
+/* 来源下拉：无来源时原生 select 没有 option，宽度会塌成箭头大小（实测只剩 ~15px，
+   看不出是下拉、也点不开）。给它一个可读的宽度区间，并在模板里放禁用占位项，
+   保证「系统/应用/网站」三类 Tab 的起始控件外观与行为一致。 */
+.ctl.source-ctl { min-width: 190px; max-width: 280px; }
 .ctl.chk { display: inline-flex; align-items: center; gap: 5px; font-size: var(--fs-12); color: var(--c-text-dim); user-select: none; }
 .ctl.chk.on { color: var(--c-text); }
 .ctl.chk input { width: auto; }

@@ -97,6 +97,53 @@ describe('日志页 · 类别（scope）', () => {
 
     expect(m.host.textContent).toContain('暂无应用日志源')
     expect(m.fake.calls.map(c => c.url)).toEqual([API.logs.sources()])
+    // 来源下拉不能塌成只剩箭头：没有可选项时给禁用的占位文案，保持控件宽度与可读性
+    const sel = m.host.querySelector<HTMLSelectElement>('select')
+    expect(sel?.disabled).toBe(true)
+    expect(sel?.selectedOptions[0]?.textContent?.trim()).toBe('暂无可选来源')
+
+    m.fake.assertClean(); m.cleanup()
+  })
+
+  // 三个 Tab 共用同一个查看器：切换来源后的读取行为必须逐字一致，
+  // 不能因为 scope 不同就走不同分支（此前只有默认类别被测试覆盖）。
+  const MULTI = {
+    sources: [
+      { id: 'system', label: 'System', kind: 'system' },
+      { id: 'panel', label: 'Panel', kind: 'panel' },
+      { id: 'panel-app-a.service', label: '应用 a · 日志', kind: 'service' },
+      { id: 'panel-app-b.service', label: '应用 b · 日志', kind: 'service' },
+      { id: 'site:demo/access', label: '站点 demo · 访问日志', kind: 'site_access' },
+      { id: 'site:demo/error', label: '站点 demo · 错误日志', kind: 'site_error' },
+    ],
+  }
+  it.each([
+    ['system', 'system', 'panel'],
+    ['apps', 'panel-app-a.service', 'panel-app-b.service'],
+    ['sites', 'site:demo/access', 'site:demo/error'],
+  ] as const)('%s Tab 切换来源后按新来源读取', async (scope, first, second) => {
+    const m = await mountView({
+      component: LogsView,
+      props: { scope },
+      perms: PERMS,
+      routes: {
+        [API.logs.sources()]: MULTI,
+        [API.logs.read(first)]: { lines: [{ ts: 1, level: 'info', text: `${scope} first` }], capped: false },
+        [API.logs.read(second)]: { lines: [{ ts: 1, level: 'info', text: `${scope} second` }], capped: false },
+      },
+    })
+
+    const sel = m.host.querySelector<HTMLSelectElement>('select')
+    expect(sel, '找不到来源下拉').toBeTruthy()
+    expect(sel!.options[sel!.selectedIndex]?.value, '默认应选中该类别第一个来源').toBe(first)
+    expect(readOf(m, first).length).toBeGreaterThan(0)
+
+    sel!.value = second
+    sel!.dispatchEvent(new Event('change'))
+    await m.flush()
+
+    expect(readOf(m, second).length).toBeGreaterThan(0)
+    expect(m.host.textContent).toContain(`${scope} second`)
 
     m.fake.assertClean(); m.cleanup()
   })
