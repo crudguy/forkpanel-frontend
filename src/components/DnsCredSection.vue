@@ -26,6 +26,7 @@ import {
 } from '@/composables/dnsCred'
 import Icon from '@/components/Icon.vue'
 import HintTip from '@/components/HintTip.vue'
+import ConfirmDialog from '@/components/ConfirmDialog.vue'
 
 const props = defineProps<{
   /** 是否有 `ssl.manage` 权限（无权限时全部动作置灰，但**列表照常展示**） */
@@ -47,6 +48,9 @@ const formErr = ref('')
 /** 字段级校验错误：归属到具体输入框，不再堆在表单顶部。 */
 const fieldErr = ref('')
 const busyProv = ref('')
+/** 删除凭据的二次确认目标与就地错误（删除后依赖该凭据的 dns-01 签发/续期会失败） */
+const removeTarget = ref<DnsCred | null>(null)
+const removeErr = ref('')
 
 const hasAny = computed(() => creds.value.length > 0)
 
@@ -120,16 +124,29 @@ async function check(c: DnsCred) {
   } finally { busyProv.value = '' }
 }
 
+function askRemove(c: DnsCred) {
+  removeErr.value = ''
+  removeTarget.value = c
+}
+function cancelRemove() {
+  removeErr.value = ''
+  removeTarget.value = null
+}
 async function remove(c: DnsCred) {
-  busyProv.value = c.provider
+  busyProv.value = c.provider; removeErr.value = ''
   try {
     await api.del(API.dns.cred(c.provider))
     toast(`已删除 ${providerLabel(c.provider)} 凭据`)
+    removeTarget.value = null
     await load()
     emit('changed')
   } catch (e) {
-    toastError(e)
+    // 失败留在确认框内显示；页面级 toast 会被遮罩盖住且一闪而过
+    removeErr.value = stripErrorWrappers(errorText(e))
   } finally { busyProv.value = '' }
+}
+function doRemove() {
+  if (removeTarget.value) void remove(removeTarget.value)
 }
 
 onMounted(load)
@@ -190,7 +207,7 @@ defineExpose({ reload: load })
                 <Icon name="check" :size="13" /><span class="tool-label">校验</span></button>
               <button class="btn-sm" :disabled="!canManage" aria-label="编辑凭据" @click="startEdit(c)">
                 <Icon name="edit" :size="13" /><span class="tool-label">编辑</span></button>
-              <button class="btn-sm btn-danger" :disabled="!canManage || busyProv === c.provider" aria-label="删除凭据" @click="remove(c)">
+              <button class="btn-sm btn-danger" :disabled="!canManage || busyProv === c.provider" aria-label="删除凭据" @click="askRemove(c)">
                 <Icon name="trash" :size="13" /><span class="tool-label">删除</span></button>
             </td>
           </tr>
@@ -233,6 +250,13 @@ defineExpose({ reload: load })
         </button>
       </div>
     </div>
+
+    <ConfirmDialog
+      :open="!!removeTarget" danger title="删除 DNS 凭据"
+      :detail="removeTarget ? `删除 ${providerLabel(removeTarget.provider)} 凭据后，使用该提供商的 dns-01 证书签发与自动续期将无法进行，需重新配置。` : ''"
+      @confirm="doRemove" @cancel="cancelRemove">
+      <p v-if="removeErr" class="err-bar form-msg" role="alert">{{ removeErr }}</p>
+    </ConfirmDialog>
   </section>
 </template>
 
