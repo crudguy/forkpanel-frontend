@@ -193,7 +193,7 @@ onMounted(async () => {
             </label>
             <label class="field">
               <span class="lbl">API Key
-                <HintTip text="密钥经主密钥 AES-GCM 加密落库，界面与接口均不回显明文。" label="API Key 说明" />
+                <HintTip text="密钥加密保存，界面与接口均不回显明文。" label="API Key 说明" />
                 <span :class="report.runtime.api_key_set ? 'set-ok' : 'dim'">
                   {{ report.runtime.api_key_set ? '已设置（加密存储，留空保持不变）' : '未设置' }}
                 </span>

@@ -18,7 +18,7 @@ import HintTip from '@/components/HintTip.vue'
       <template #head-extra>
         <HintTip wide label="目录说明">
           <p>以下路径来自面板运行时的实际配置，改 config.toml 的 [paths] 后会自动同步。</p>
-          <p>面板<b>只安装自身一个二进制</b>；Web 服务器与站点数据库由系统安装，面板自身数据存内置 SQLite。</p>
+          <p>面板自身只占用一个程序文件；Web 服务器与站点数据库由系统安装，位置以本机实际配置为准。</p>
         </HintTip>
       </template>
     </DirectoriesPanel>

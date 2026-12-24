@@ -445,7 +445,7 @@ const canView = computed(() => auth.enabled(CAP.LOGS_READ, 'log.view'))
         <option :value="500">500 行</option>
         <option :value="2000">2000 行（上限）</option>
       </select>
-      <select v-model.number="autoRefresh" class="ctl" :disabled="follow" @change="applyAutoRefresh" title="非跟随模式下自动刷新间隔（跟随由 SSE 实时推送）">
+      <select v-model.number="autoRefresh" class="ctl" :disabled="follow" @change="applyAutoRefresh" title="非跟随模式下自动刷新间隔（跟随模式实时刷新）">
         <option :value="0">不刷新</option>
         <option :value="3">每 3 秒</option>
         <option :value="5">每 5 秒</option>
@@ -460,7 +460,7 @@ const canView = computed(() => auth.enabled(CAP.LOGS_READ, 'log.view'))
       <div class="tools-actions">
         <button class="btn-primary" :class="{ active: follow }" :disabled="!canView || atUnix != null"
           :title="atUnix != null ? '历史时间点不支持实时跟随，请先清除定位'
-            : (canView ? (follow ? '停止实时跟随，回到一次性读取' : '实时跟随：SSE 实时推送新行') : '无 log.view 权限')"
+            : (canView ? (follow ? '停止实时跟随，回到一次性读取' : '实时跟随：实时显示新日志') : '无 log.view 权限')"
           :aria-label="follow ? '停止跟随' : '实时跟随'" @click="toggleFollow">
           <Icon name="bolt" :size="15" /><span class="tool-label">{{ follow ? '停止跟随' : '实时跟随' }}</span>
         </button>

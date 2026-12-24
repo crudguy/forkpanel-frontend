@@ -237,9 +237,9 @@ function ruleLabel(r: Rule): string {
 function deleteDetail(r: Rule): string {
   const label = ruleLabel(r)
   if (r.action === 'allow') {
-    return `将删除放行规则 ${label}。入站默认拒绝，删除后该端口立即不可访问，等同禁用；后端会先快照，失败时自动回滚。`
+    return `将删除放行规则 ${label}。入站默认拒绝，删除后该端口立即不可访问，等同禁用；若规则写入失败会自动恢复原规则。`
   }
-  return `将删除存量规则 ${label}（${r.action}）。后端会先快照，失败时自动回滚。`
+  return `将删除已有规则 ${label}（${r.action}）。若规则写入失败会自动恢复原规则。`
 }
 
 async function doDelete() {
@@ -361,7 +361,7 @@ onMounted(() => { load(); loadFail2ban() })
              根本没有受支持的后端。故不支持时给出「不可用」，原因交给下方 EmptyState 说明。 -->
         <template v-if="auth.supported(CAP.FIREWALL_MANAGE)">
           <span class="badge" :class="!loaded ? 'badge-warn' : (active ? 'badge-ok' : 'badge-danger')">{{ !loaded ? '状态未知' : (active ? '已启用' : '未启用') }}</span>
-          <span class="badge">后端：{{ fwBackendLabel(backend) }}</span>
+          <span class="badge">防火墙引擎：{{ fwBackendLabel(backend) }}</span>
         </template>
         <span v-else class="badge">不可用</span>
       </div>

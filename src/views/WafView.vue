@@ -512,14 +512,14 @@ onMounted(() => { void load(); void loadEvents(); void loadAlert() })
                     路径{{ drafts[s.id].uriRules.length ? '' : ' +' }}
                   </button>
                 </div>
-                <span v-else-if="drafts[s.id].on && isCaddy" class="dim tiny" title="标准 caddy 无 rate_limit 指令，限速在 caddy 后端被忽略">不支持</span>
+                <span v-else-if="drafts[s.id].on && isCaddy" class="dim tiny" title="当前 Web 服务器不支持限速">不支持</span>
                 <span v-else class="dim">—</span>
               </td>
               <td class="col-opt">
                 <input v-if="drafts[s.id].on && !isCaddy" v-model.number="drafts[s.id].burst"
                   type="number" min="0" max="10000" class="num" :aria-label="`${s.name} 突发桶`"
                   :disabled="!canApply || !drafts[s.id].rate"
-                  :title="drafts[s.id].rate > 0 ? '0 = 由后端按 rate×2 计算' : '需先启用限速'" />
+                  :title="drafts[s.id].rate > 0 ? '0 = 自动计算' : '需先启用限速'" />
                 <span v-else-if="drafts[s.id].on && isCaddy" class="dim">—</span>
                 <span v-else class="dim">—</span>
               </td>
@@ -610,7 +610,7 @@ onMounted(() => { void load(); void loadEvents(); void loadAlert() })
               <td class="ellipsis" :title="`${t.name}${(t.method_allow ?? []).length ? `｜方法 ${(t.method_allow ?? []).length} 项` : ''}${(t.uri_rate_rules ?? []).length ? `｜路径 ${(t.uri_rate_rules ?? []).length} 条` : ''}${t.conn_idle_timeout ? `｜超时 ${t.conn_idle_timeout}s` : ''}`">{{ t.name }}</td>
               <td>{{ wafProfileLabel(t.waf_profile) }}</td>
               <td class="num">{{ t.rate_per_sec || '不限速' }}</td>
-              <td class="num col-opt">{{ t.rate_per_sec ? (t.burst || 'rate×2') : '—' }}</td>
+              <td class="num col-opt">{{ t.rate_per_sec ? (t.burst || '自动') : '—' }}</td>
               <td class="num col-opt">{{ t.conn_max ? t.conn_max : '—' }}</td>
               <td class="mono dim ellipsis col-opt" :title="showIps(t.ip_allow ?? [])">
                 {{ (t.ip_allow ?? []).length ? showIps(t.ip_allow ?? []) : '—' }}
@@ -787,7 +787,7 @@ onMounted(() => { void load(); void loadEvents(); void loadAlert() })
           <label class="blk"><span class="blk-t">CC 限速（次/秒，0 = 不限速）</span>
             <input v-model.number="tplForm.rate" type="number" min="0" max="1000" :disabled="tplSaving" />
           </label>
-          <label class="blk"><span class="blk-t">突发桶（0 = 由 rate×2 计算）</span>
+          <label class="blk"><span class="blk-t">突发桶（0 = 自动计算）</span>
             <input v-model.number="tplForm.burst" type="number" min="0" max="10000"
               :disabled="tplSaving || !tplForm.rate" :title="tplForm.rate ? '' : '需先设限速'" />
           </label>

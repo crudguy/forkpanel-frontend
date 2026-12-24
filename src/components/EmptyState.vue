@@ -47,9 +47,9 @@ const reasonText = computed(() => {
     <p v-if="hint" class="hint">{{ hint }}</p>
     <p v-if="reason" class="reason">
       原因：{{ reasonText }}
-      <!-- 「重启面板后才会重新检测」是静态补充说明，收进气泡（逐字保留原文） -->
+      <!-- 静态补充说明收进气泡：组件刚安装后需重启面板才会重新检测 -->
       <HintTip v-if="needsRestart"
-        text="能力在面板启动时探测；若组件是刚安装的，需重启面板后才会重新检测。"
+        text="组件刚安装完成后需重启面板才会重新检测。"
         label="重启提示" />
     </p>
     <div v-if="$slots.cta" class="cta"><slot name="cta" /></div>
