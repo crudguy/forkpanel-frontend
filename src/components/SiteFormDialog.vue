@@ -716,7 +716,7 @@ function onSslNotice(msg: string) { toast(msg, 'info') }
           <input type="checkbox" v-model="form.logError" :disabled="!webSupported" /> <span>记录错误日志（error.log）</span>
         </label>
         <label class="blk adv-row" v-if="form.logError"
-          title="错误日志级别">
+          title="错误日志级别：阈值 = 该级及以上，记录该级别及更严重的事件（默认 error 只记 error 及以上）">
           错误级别
           <select v-model="form.logErrorLevel" :disabled="!webSupported">
             <option value="debug">debug</option>
