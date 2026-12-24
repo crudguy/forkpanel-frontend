@@ -30,7 +30,7 @@ export function useFileUpload(opts: {
   existingNames?: () => ReadonlySet<string>
   /**
    * 同名覆盖确认；返回 false = 取消本次上传。
-   * 由视图接整站 ConfirmDialog（可带确认词与统一视觉），**不再回退 window.confirm**：
+   * 由视图接整站 ConfirmDialog（可带确认词与统一视觉），**不再回退浏览器原生 confirm**：
    * 原生弹窗无法定制、移动端/嵌入场景体验差，且与全站危险确认纪律不一致。
    */
   confirmOverwrite: (names: string[]) => Promise<boolean> | boolean
