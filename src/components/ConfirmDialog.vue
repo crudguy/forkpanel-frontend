@@ -117,5 +117,8 @@ label { display: flex; flex-direction: column; gap: 6px; font-size: var(--fs-13)
 .modal-detail-group.boxed .modal-lead { margin: 0; white-space: pre-line; color: var(--c-text-dim); }
 .modal-detail-group.boxed .modal-extra.in-box { padding: 0; margin: 10px 0 0; border: 0; border-radius: 0; }
 .modal-extra { display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; margin: 8px 0 4px; border: 1px solid var(--c-border); border-radius: var(--radius-sm); font-size: var(--fs-13); color: var(--c-text); line-height: 1.5; }
+/* 调用方常把「仅出错才显示」的错误条放进默认 slot；slot 存在但内容全为 v-if=false
+   时不能留下一只空边框盒子（CSS :empty 不受注释节点影响，只认真实元素/文本）。 */
+.modal-extra:empty { display: none; }
 .modal-extra :deep(input[type="checkbox"]) { margin-top: 2px; width: 15px; height: 15px; accent-color: var(--c-primary); }
 </style>
