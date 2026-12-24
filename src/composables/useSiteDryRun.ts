@@ -5,7 +5,7 @@
  * 用户会照着过期的影响面做决定。抽出来后可直接测「变更即清空 / 失败可见 / 载荷
  * 带 includeCustomConf」三条。
  */
-import { ref, watch, type Ref } from 'vue'
+import { nextTick, ref, watch, type Ref } from 'vue'
 import { api, errorText } from '@/api/client'
 import { API } from '@/api/endpoints'
 import { applyBody, type SiteForm } from '@/composables/useSiteForm'
@@ -41,6 +41,8 @@ export function useSiteDryRun(opts: {
   form: Ref<SiteForm>
   /** owner 才允许把自定义片段纳入预演（与保存时的 includeCustomConf 同源） */
   isOwner: () => boolean
+  /** 弹窗滚动容器 getter：结果/错误条在正文最底部，出结果后要滚过去，否则点了像没反应 */
+  body?: () => HTMLElement | null
 }) {
   const result = ref<SiteDryRunResult | null>(null)
   const busy = ref(false)
@@ -63,7 +65,14 @@ export function useSiteDryRun(opts: {
           includeCustomConf: opts.isOwner(),
         }))
     } catch (e) { err.value = errorText(e) }
-    finally { busy.value = false }
+    finally {
+      busy.value = false
+      // 结果区在正文最底部且刚由 v-if 渲染：等 DOM 更新完再滚，成功/失败都定位到对应块
+      await nextTick()
+      const body = opts.body?.()
+      const el = body?.querySelector<HTMLElement>('#dry-run-result, #dry-run-error')
+      if (body && el) body.scrollTo({ top: Math.max(0, el.offsetTop - 14), behavior: 'smooth' })
+    }
   }
 
   return { result, busy, err, preview }

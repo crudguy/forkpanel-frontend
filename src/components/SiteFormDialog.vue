@@ -106,7 +106,7 @@ const busy = ref(false)
 // 变更预演：只读影响面，表单一变即作废（见 useSiteDryRun）。
 const {
   result: dryRun, busy: dryRunBusy, err: dryRunErr, preview: previewChanges,
-} = useSiteDryRun({ form, isOwner: () => isOwner.value })
+} = useSiteDryRun({ form, isOwner: () => isOwner.value, body: () => modalBody.value })
 
 /** 子组件（配置区）请求递增错误序号（错误条重建 → 抖动动画重播）。 */
 function bumpErr() { errSeq.value++ }
@@ -769,7 +769,7 @@ function onSslNotice(msg: string) { toast(msg, 'info') }
       </section>
       <!-- 变更预演：只展示影响面。validated=false 必须原样展示，不能把「预览过」
            说成「语法已校验」——那要在真实 apply 里跑 nginx -t 才知道。 -->
-      <div v-if="dryRun" class="dry-run" role="status">
+      <div v-if="dryRun" id="dry-run-result" class="dry-run" role="status">
         <div class="dry-run-head">变更预演 · {{ dryRun.name }}
           <span class="badge badge-warn">未做语法校验</span>
         </div>
@@ -791,7 +791,7 @@ function onSslNotice(msg: string) { toast(msg, 'info') }
           <li v-for="(w, i) in dryRun.warnings" :key="i">{{ w }}</li>
         </ul>
       </div>
-      <p v-if="dryRunErr" class="err-bar" role="alert">{{ dryRunErr }}</p>
+      <p v-if="dryRunErr" id="dry-run-error" class="err-bar" role="alert">{{ dryRunErr }}</p>
       <!-- 「启用」开关已上移到「基础」分区（见 sec-basic）：它是站点级全局属性，
            摆在弹窗最底部、Nginx 原文编辑器之后，既不属于任何导航分区也找不到。
            保存前的校验语义收进「保存并应用」按钮的悬停提示，不再常驻占一行。 -->
