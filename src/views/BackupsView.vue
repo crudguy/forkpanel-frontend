@@ -20,7 +20,7 @@ import { api, errorText } from '@/api/client'
 import { API } from '@/api/endpoints'
 import { useAsync } from '@/composables/useAsync'
 import { useAuthStore } from '@/stores/auth'
-import { CAP, backupKindLabel, backupResultLabel, fmtDateTime, fmtSize, remoteKindLabel } from '@/api/types'
+import { CAP, backupKindLabel, backupResultLabel, fmtDateTime, fmtSize, remoteKindLabel, type SystemBackup } from '@/api/types'
 import EmptyState from '@/components/EmptyState.vue'
 import RiskBanner from '@/components/RiskBanner.vue'
 import HelpDrawer from '@/components/HelpDrawer.vue'
@@ -83,12 +83,12 @@ async function loadDbConns() {
   }
 }
 
-// 系统自动备份（面板库每日快照）：只读列表，不轮询。状态 / 分页在 useBackupSystem。
+// 系统自动备份（面板库每日快照）：列表、分页与单份删除，不轮询。状态在 useBackupSystem。
 const {
   sysItems, sysSize, sysPage, sysPageCount, sysRows, sysTotal, sysSortDir,
   sysToggleSort, sysChangeSize, sysGotoPage, sysIsSorted,
   sysError, sysLoading, sysKeep, sysDailyOn,
-  loadSystem, systemDownloadUrl,
+  loadSystem, systemDownloadUrl, delSystem,
 } = useBackupSystem()
 
 const { error, loading, run } = useAsync()
@@ -140,6 +140,14 @@ const delPlan = ref<Plan | null>(null)
 // 删除确认框自己的错误位：写页面级 error 会被遮罩挡在后面，弹窗看着像没反应
 const delErr = ref('')
 const selName = ref('')
+// 系统自动备份单份删除的确认态与错误位（同上，独立错误位）
+const delSys = ref<SystemBackup | null>(null)
+const delSysErr = ref('')
+async function confirmDelSys() {
+  if (!delSys.value) return
+  delSysErr.value = await delSystem(delSys.value.name)
+  if (!delSysErr.value) delSys.value = null
+}
 
 // 新建 / 编辑 / 执行 / 删除 / 远端自检：动作在 useBackupPlans；`reload` 仍由视图提供，
 // 因为列表还要维护 loading / error。
@@ -526,7 +534,12 @@ const {
               <td class="mono ellipsis" :title="b.name">{{ b.name }}</td>
               <td>{{ fmtSize(b.size) }}</td>
               <td class="dim">{{ fmtDateTime(b.mtime) }}</td>
-              <td><a class="btn-ghost btn-sm" :href="systemDownloadUrl(b.name)" download>下载</a></td>
+              <td class="nowrap">
+                <a class="btn-ghost btn-sm" :href="systemDownloadUrl(b.name)" download>下载</a>
+                <button class="btn-ghost btn-sm danger" type="button" :disabled="!canManage || sysLoading"
+                  :title="canManage ? '' : '无 backup.manage 权限'" aria-label="删除"
+                  @click="delSysErr = ''; delSys = b"><Icon name="trash" :size="13" /><span class="tool-label">删除</span></button>
+              </td>
             </tr>
           </tbody>
         </table>
@@ -544,6 +557,15 @@ const {
       @confirm="delPlan && del(delPlan)" @cancel="delErr = ''; delPlan = null"
     >
       <p v-if="delErr" class="err-bar form-msg" role="alert">{{ delErr }}</p>
+    </ConfirmDialog>
+
+    <!-- 删除系统自动备份（单份快照，不可恢复） -->
+    <ConfirmDialog
+      :open="!!delSys" danger title="删除系统自动备份"
+      :detail="delSys ? `确认删除每日快照「${delSys.name}」？此操作不可恢复，不影响备份计划与其余快照。` : ''"
+      @confirm="confirmDelSys" @cancel="delSysErr = ''; delSys = null"
+    >
+      <p v-if="delSysErr" class="err-bar form-msg" role="alert">{{ delSysErr }}</p>
     </ConfirmDialog>
 
     <!-- 从产物恢复（审计 U5：window.prompt → ConfirmDialog 确认词模式） -->
@@ -720,7 +742,7 @@ const {
 .w-afile { width: auto; }     /* 文件名弹性列 */
 .w-asize { width: 90px; }
 .w-atime { width: 150px; }
-.w-aact  { width: 88px; }
+.w-aact  { width: 120px; }
 .remote-block { margin-top: 14px; padding-top: 12px; border-top: 1px dashed var(--c-border); }
 .remote-head { display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: var(--fs-13);
   color: var(--c-text); margin-bottom: 10px; }

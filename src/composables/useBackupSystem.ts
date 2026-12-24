@@ -1,10 +1,10 @@
 /**
- * 系统自动备份（面板库每日快照，`panel-<unix>.db`）的只读列表。
+ * 系统自动备份（面板库每日快照，`panel-<unix>.db`）的列表与单份删除。
  *
  * 从 BackupsView 抽出的原因：这块此前在页面上**完全不存在**——产物接口只认
  * `plan<id>-` 前缀，于是面板每天 03:30 在写备份、用户一条都看不到，也不知道
  * 它们正在堆积。抽成 composable 后，失败可见 / 实际保留值 / 每日开关三条语义
- * 都能单独测。
+ * 都能单独测；单份删除同样收敛在这里，成功即刷新列表。
  */
 import { ref } from 'vue'
 import { api, errorText } from '@/api/client'
@@ -55,11 +55,22 @@ export function useBackupSystem() {
   /** 下载走同源导航（cookie 自动带上），不需要额外拼 Authorization。 */
   function systemDownloadUrl(name: string) { return API.backups.systemDownload(name) }
 
+  /** 删除单份快照（backup.manage）。失败返回文案供确认框展示，成功即刷新列表。 */
+  async function delSystem(name: string): Promise<string> {
+    try {
+      await api.del(API.backups.systemDelete(name))
+      await loadSystem()
+      return ''
+    } catch (e) {
+      return errorText(e)
+    }
+  }
+
   return {
     sysItems,
     sysSize, sysPage, sysPageCount, sysRows, sysTotal, sysSortDir,
     sysToggleSort, sysChangeSize, sysGotoPage, sysIsSorted,
     sysError, sysLoading, sysKeep, sysDailyOn,
-    loadSystem, systemDownloadUrl,
+    loadSystem, systemDownloadUrl, delSystem,
   }
 }

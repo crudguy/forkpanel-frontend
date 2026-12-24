@@ -2266,7 +2266,12 @@ export interface paths {
         get: operations["get_backups_system_name"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * 删除某份系统自动备份
+         * @description 需 `backup.manage`；同样经文件名白名单 `^panel-[0-9]+\.db$` + canonicalize
+         *     父目录校验，只删这一份快照，不影响备份计划与其余产物。
+         */
+        delete: operations["delete_backups_system_name"];
         options?: never;
         head?: never;
         patch?: never;
@@ -10443,6 +10448,47 @@ export interface operations {
             };
             /** @description 文件名非法 */
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 产物不存在 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    delete_backups_system_name: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 已删除 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 文件名非法 */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 无 backup.manage 权限，或路径逃逸 */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

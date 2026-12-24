@@ -261,6 +261,7 @@ export const API = {
     // 系统自动备份（面板库每日快照）：此前只写不列，页面完全看不到
     system: () => '/api/v1/backups/system',
     systemDownload: (name: string) => `/api/v1/backups/system/${encodeURIComponent(name)}`,
+    systemDelete: (name: string) => `/api/v1/backups/system/${encodeURIComponent(name)}`,
     restore: (id: number) => `/api/v1/backups/${id}/restore`,
   },
   containers: {
