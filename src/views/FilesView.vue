@@ -516,7 +516,8 @@ async function runMenu(id: string) {
         是为了让绑定点显式可见（透传会让人看不出这些事件挂在哪个元素上）。 -->
    <div class="drop-zone" @dragenter="onDragEnter" @dragover="onDragOver"
      @dragleave="onDragLeave" @drop="onDrop" @contextmenu="onPageContext">
-    <!-- 多页签与工具条同一行：标签栏 + 操作按钮共用一行，不单独占一行 -->
+    <!-- 头部两行：① 多页签 + 动作组共用一行；② 目录路径栏（地址栏）独占整行、紧贴
+         下方表格 —— 路径长短与按钮多少互不挤占，谁也不会把谁顶成半行。 -->
     <div class="fp-head-row">
     <div class="tabbar" role="tablist" aria-label="文件标签">
       <div v-for="t in tabs" :key="t.id" class="tab" :class="{ on: t.id === activeId }"
@@ -533,33 +534,10 @@ async function runMenu(id: string) {
     </div>
 
     <div class="tools-row">
-      <!-- 路径导航：地址栏形态。显示态保留可点的面包屑（逐级进入），右侧 ✎ 切到
-           输入框后可输入绝对/相对路径回车跳转。`..` 不在此解析——由后端沙箱拒绝。 -->
-      <!-- 多授权目录时直接切根：不经过 `/`，避免未授权根把用户挡在 50001。 -->
-      <select v-if="allowedRoots.length > 1" class="root-pick" :value="currentRoot"
-        aria-label="切换授权目录" title="切换授权目录" @change="switchRoot">
-        <option v-for="r in allowedRoots" :key="r" :value="r">{{ r }}</option>
-      </select>
-      <div class="path-bar" :class="{ editing: pathEditing }">
-        <Icon name="folder" :size="14" class="path-ic" />
-        <input v-if="pathEditing" ref="pathInput" v-model="pathDraft" class="path-in" type="text"
-          aria-label="输入目录路径" autocomplete="off" spellcheck="false"
-          @keydown.enter.prevent="commitPathEdit" @keydown.esc.prevent="cancelPathEdit"
-          @blur="cancelPathEdit" />
-        <nav v-else class="crumbs" aria-label="路径">
-          <template v-for="(c, i) in crumbsVisible" :key="c.to">
-            <span v-if="i > 0" class="sep" aria-hidden="true">/</span>
-            <button v-if="i < crumbsVisible.length - 1" class="crumb" type="button" :title="`跳到 ${c.to}`" @click="goto(c.to)">{{ c.label }}</button>
-            <span v-else class="crumb now" :title="path">{{ c.label }}</span>
-          </template>
-        </nav>
-        <button v-if="!pathEditing" class="path-edit" type="button" aria-label="输入路径"
-          title="输入路径跳转" @click="beginPathEdit"><Icon name="edit" :size="13" /></button>
-      </div>
       <span class="spacer" />
       <!-- 动作组：搜索框 + 帮助 + 显示隐藏 + 五个按钮。合成**一个** flex 项，
            换行时整组一起下去——这样既不会出现「上传」单独掉在第二行的孤儿，
-           也不需要靠视口断点猜「这一行还放不放得下」（能不能放下取决于路径长度）。 -->
+           也不需要靠视口断点猜「这一行还放不放得下」（宽度只取决于按钮与文字）。 -->
       <div class="tools-actions">
         <!-- 目录内过滤：只筛**当前目录已拉回的条目**（纯前端，不发请求）。
              不提供「递归搜索」是刻意的——那需要后端新接口与遍历预算控制，
@@ -595,6 +573,32 @@ async function runMenu(id: string) {
           <Icon name="plus" :size="15" /> {{ uploadLabel || (uploading ? '上传中…' : '上传') }}
         </button>
         <input ref="fileInput" type="file" multiple hidden @change="onUploadFiles" />
+      </div>
+    </div>
+
+    <!-- 目录路径栏独占一行（地址栏形态）：显示态是可点的面包屑（逐级进入），点右侧
+         ✎ 切成输入框，可输入绝对/相对路径回车跳转。`..` 不在此解析——由后端沙箱拒绝。
+         多授权目录时左侧直接切根：不经过 `/`，避免未授权根把用户挡在 50001。 -->
+    <div class="path-row">
+      <select v-if="allowedRoots.length > 1" class="root-pick" :value="currentRoot"
+        aria-label="切换授权目录" title="切换授权目录" @change="switchRoot">
+        <option v-for="r in allowedRoots" :key="r" :value="r">{{ r }}</option>
+      </select>
+      <div class="path-bar" :class="{ editing: pathEditing }">
+        <Icon name="folder" :size="14" class="path-ic" />
+        <input v-if="pathEditing" ref="pathInput" v-model="pathDraft" class="path-in" type="text"
+          aria-label="输入目录路径" autocomplete="off" spellcheck="false"
+          @keydown.enter.prevent="commitPathEdit" @keydown.esc.prevent="cancelPathEdit"
+          @blur="cancelPathEdit" />
+        <nav v-else class="crumbs" aria-label="路径">
+          <template v-for="(c, i) in crumbsVisible" :key="c.to">
+            <span v-if="i > 0" class="sep" aria-hidden="true">/</span>
+            <button v-if="i < crumbsVisible.length - 1" class="crumb" type="button" :title="`跳到 ${c.to}`" @click="goto(c.to)">{{ c.label }}</button>
+            <span v-else class="crumb now" :title="path">{{ c.label }}</span>
+          </template>
+        </nav>
+        <button v-if="!pathEditing" class="path-edit" type="button" aria-label="输入路径"
+          title="输入路径跳转" @click="beginPathEdit"><Icon name="edit" :size="13" /></button>
       </div>
     </div>
     </div>
@@ -863,7 +867,7 @@ async function runMenu(id: string) {
 </template>
 
 <style scoped>
-/* ── 工具行 = 面包屑 + 动作组两段；放不放得下由**内容**决定，不靠视口断点 ──
+/* ── 工具行 = 动作组一段（路径栏已独占下一行）；放不放得下由**内容**决定，不靠视口断点 ──
    历史（前两版都没治好的原因，别再走回去）：
    ① 硬撑单行（flex-wrap:nowrap）：1440 视口下面包屑 154 + 筛选框 260 + 六个文字
       按钮 445 + 九个间距 108 = 1099 > 可用 1008，全局 `.tools-row{wrap}` 于是把最后
@@ -871,9 +875,9 @@ async function runMenu(id: string) {
    ② 再补「≤某宽度就换行」的断点：**同一断点下放不放得下其实取决于路径有多长**
       （5 段路径的面包屑 205px，比根目录多 145px），断点写在哪里都会留一段「已经溢出
       但还没换行」的窗口（实测 1151 视口深路径溢出 60px）。
-   现在按内容布局：动作全部合成一个 `.tools-actions` flex 项，放不下就**整组**换行——
-   既没有「上传」孤儿，也不再有断点窗口。
-   ⚠ 只覆盖文件页，不动全局 `.tools-row`（其它视图没有面包屑，折行语义不同）。 */
+   现在把路径栏整体挪出工具行（见 `.path-row`），工具行只剩动作组一个 flex 项，
+   放不下就**整组**换行——既没有「上传」孤儿，也不再有随路径长度漂移的断点窗口。
+   ⚠ 只覆盖文件页，不动全局 `.tools-row`（其它视图没有动作组，折行语义不同）。 */
 .fp-head-row > .tools-row { gap: 12px; align-items: center; }
 /* 动作组：搜索框 + 帮助 + 显示隐藏 + 五个按钮。`flex-shrink:1` 只在「已经单独占一行
    且仍放不下」时才生效（极窄视口），此时组内再按 flex-wrap 折行。 */
@@ -898,19 +902,18 @@ async function runMenu(id: string) {
 .fp-head-row > .tools-row > .tools-actions > button { height: 38px; }
 .fp-head-row > .tools-row > .tools-actions > .help-btn { width: 38px; height: 38px; }
 /* ≥1401（文字态）：动作组**不参与盒模型**（display:contents），子项直接成为工具行的
-   flex 项 —— 几何与拆组前逐像素一致，只是多了一个可收缩的筛选框（260 → 120）来吸收
-   1440 视口那 90px 缺口。
+   flex 项 —— 几何与拆组前逐像素一致（按钮各自与行内右侧对齐）。
    ⚠ 这里必须 contents，不能留成 flex 项：wrap 容器的 max-content 在 Chrome 里**不等于**
-     子项之和（实测文字态内容 873px，容器 max-content 只报 846px），于是 1600 视口明明
-     放得下，动作组也会被压窄并把自己的「上传」挤到第二行。 */
+     子项之和（实测文字态内容 873px，容器 max-content 只报 846px），于是明明放得下的
+     视口，动作组也会被压窄并把自己的「上传」挤到第二行。 */
 @media (min-width: 1401px) {
   .fp-head-row > .tools-row { flex-wrap: nowrap; gap: 8px; }
   .fp-head-row > .tools-row > .tools-actions { display: contents; }
 }
 /* 工具行文字的收字规则由 main.css 的 `.tool-label`（≤1400）统一负责，这里只补
-   筛选框的基准宽度：换行判据取的是**基准宽度**，仍按 260 算会让这一行更早整组换行
-   （深路径：205 + 12 + 681 = 898 > 1200 视口的 786；收到 140 后 205 + 12 + 561 = 778，
-   刚好还是一行）。实测收字后上级 78→44、新建文件夹 121→45、回收站 93→45。 */
+   筛选框的基准宽度：换行判据取的是**基准宽度**，仍按 260 算会让这一行更早整组换行。
+   路径栏独立成行后这一行只剩动作组，140 足够装下收字后的全部按钮（实测收字后
+   上级 78→44、新建文件夹 121→45、回收站 93→45）。 */
 @media (max-width: 1400px) {
   .fp-head-row > .tools-row > .tools-actions > .fsearch { flex: 0 1 140px; min-width: 110px; }
 }
@@ -937,24 +940,27 @@ async function runMenu(id: string) {
 .tab-x:hover { background: color-mix(in srgb, currentColor 28%, transparent); }
 .tab.add { color: var(--c-text-dim); }
 .tab.add:hover { color: var(--c-primary); }
-/* A7 面包屑：替换原整行 cwd 全路径。分段按钮 + 分隔符，当前级加粗纯文本。
-   走 page-head 既有字号（--fs-12-5 与旧 .cwd 一致），不新增视觉变量。 */
-/* 多授权目录切换器。必须局部盖掉全局 `select{width:100%}`，否则它会吃满
-   工具行余量把面包屑挤到下一行（与筛选条同一类坑）；也不给它 grow。 */
-.fp-head-row > .tools-row > .root-pick {
-  width: auto; flex: 0 0 auto; max-width: 180px; height: 38px;
+/* 多授权目录切换器。必须局部盖掉全局 `select{width:100%}`，否则它会吃满路径行余量；
+   也不给它 grow —— 地址栏本体才是这一行的主角。 */
+.fp-head-row > .path-row > .root-pick {
+  width: auto; flex: 0 0 auto; max-width: 180px; height: 34px;
 }
-.crumbs { display: flex; align-items: center; flex-wrap: wrap; gap: 2px; min-width: 0; font-size: var(--fs-12-5); }
+/* 路径行：地址栏独占一整行（多授权目录时切换器在左）；flex-basis 100% 强制在
+   页签/动作组之后另起一行，路径长短不再参与上一行的换行计算。 */
+.fp-head-row > .path-row { flex: 1 0 100%; display: flex; align-items: center; gap: 8px; min-width: 0; }
+/* A7 面包屑：分段按钮 + 分隔符，当前级加粗纯文本。 */
+.crumbs { display: flex; align-items: center; flex-wrap: wrap; gap: 2px; min-width: 0; font-size: var(--fs-13); }
 .crumbs .sep { color: var(--c-text-mute); user-select: none; }
-.crumbs .crumb { background: none; border: none; padding: 2px 4px; border-radius: var(--radius-chip); cursor: pointer;
-  font: inherit; color: var(--c-text-dim); max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.crumbs .crumb { background: none; border: none; padding: 2px 6px; border-radius: var(--radius-chip); cursor: pointer;
+  font: inherit; color: var(--c-text-dim); max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .crumbs .crumb:hover { background: var(--c-hover); color: var(--c-text); }
 .crumbs .crumb.now { font-weight: 600; color: var(--c-text); cursor: default; }
-/* 路径栏（地址栏形态）：显示态是可点的面包屑，点右侧 ✎ 切成输入框。
+/* 路径栏（地址栏形态）：铺满整行、底色比页面底高出薄薄一层，让这条独立的行读起来是
+   「一个控件」而不是一条空带。显示态是可点的面包屑，点右侧 ✎ 切成输入框；
    外框只在 :focus-within 时给主色，输入框自身不再叠一层边框/焦点环。 */
-.path-bar { display: flex; align-items: center; gap: 4px; flex: 0 1 460px;
-  height: 38px; min-width: 200px; padding: 0 4px 0 10px;
-  border: 1px solid var(--c-border-strong); border-radius: var(--radius-chip); background: var(--c-bg); }
+.path-bar { display: flex; align-items: center; gap: 6px; flex: 1 1 auto;
+  height: 34px; min-width: 0; padding: 0 4px 0 10px;
+  border: 1px solid var(--c-border); border-radius: var(--radius-chip); background: var(--c-surface); }
 .path-bar:focus-within { border-color: var(--c-primary); box-shadow: 0 0 0 3px var(--c-primary-soft); }
 .path-ic { color: var(--c-text-dim); }
 .path-bar .crumbs { flex: 1 1 auto; flex-wrap: nowrap; overflow: hidden; }
