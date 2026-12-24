@@ -255,6 +255,21 @@ async function doDelete() {
 
 // ── 上传（多选，逐文件 PUT 原始字节）──
 function pickUpload() { fileInput.value?.click() }
+// 同名覆盖确认：后端上传会直接覆盖原文件（不可恢复），用全站 ConfirmDialog + 确认词，
+// 不再走浏览器原生 window.confirm。resolve 由确认/取消统一结清。
+const overwriteAsk = ref<{ names: string[]; resolve: (ok: boolean) => void } | null>(null)
+function confirmOverwrite(names: string[]) {
+  return new Promise<boolean>((resolve) => {
+    // 理论上同一时刻只有一个上传入口在等确认；若并发进来先结清旧的，避免 promise 悬挂
+    overwriteAsk.value?.resolve(false)
+    overwriteAsk.value = { names, resolve }
+  })
+}
+function finishOverwrite(ok: boolean) {
+  const ask = overwriteAsk.value
+  overwriteAsk.value = null
+  ask?.resolve(ok)
+}
 // 上传实现（分片/续传/失败汇总）抽到 composable；这里只说清依赖与入口。
 const { uploading, uploadLabel, uploadFiles } = useFileUpload({
   canWrite: () => canWrite.value,
@@ -262,6 +277,7 @@ const { uploading, uploadLabel, uploadFiles } = useFileUpload({
   currentPath: () => path.value,
   filter: () => filterQuery.value,
   existingNames: () => new Set(entries.value.map(e => e.name)),
+  confirmOverwrite,
   reload: load,
 })
 
@@ -620,6 +636,12 @@ function full(p: string) {
       title="批量移入回收站"
       :detail="`即将把已选的 ${selectedEntries.length} 项移入回收站（含目录全部内容，可在回收站恢复）。`"
       @confirm="confirmBatchDel = false; runBatch('trash')" @cancel="confirmBatchDel = false" />
+
+    <ConfirmDialog
+      :open="!!overwriteAsk" danger title="覆盖同名文件"
+      :detail="overwriteAsk ? `当前目录已存在同名项：${overwriteAsk.names.join('、')}。继续上传会直接覆盖原内容，且无法恢复。` : ''"
+      confirm-word="覆盖"
+      @confirm="finishOverwrite(true)" @cancel="finishOverwrite(false)" />
 
     <!-- 通用输入弹窗（新建文件夹 / 重命名 / 权限 / 批量目标） -->
     <Teleport to="body">

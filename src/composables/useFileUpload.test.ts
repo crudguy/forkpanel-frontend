@@ -40,6 +40,7 @@ function mkUpload(over: Partial<Opts> = {}) {
     currentPath: () => '/www',
     filter: () => '',
     reload,
+    confirmOverwrite: () => true,
     ...over,
   })
   return { m, error, reload }
@@ -177,5 +178,12 @@ describe('FilesView 接线', () => {
   it('选择框与拖拽两个入口共用同一个 uploadFiles', () => {
     const calls = SRC.match(/void uploadFiles\(/g) ?? []
     expect(calls).toHaveLength(2)
+  })
+
+  it('同名覆盖确认接页面 ConfirmDialog，不再使用浏览器原生 window.confirm', () => {
+    const UP_SRC = readFileSync(new URL('./useFileUpload.ts', import.meta.url), 'utf8')
+    expect(UP_SRC).not.toContain('window.confirm')
+    expect(SRC).toContain('confirmOverwrite')
+    expect(SRC).toContain('覆盖同名文件')
   })
 })
