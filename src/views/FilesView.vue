@@ -40,6 +40,7 @@ import {
   buildAllowedCrumbs, collapseCrumbs, dirLabel, enclosingRoot, isWithinRoots, joinPath, parentPath,
 } from '@/composables/filePath'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
+import ChmodMatrix from '@/components/ChmodMatrix.vue'
 import TrashPanel from '@/components/TrashPanel.vue'
 import LinedTextarea from '@/components/LinedTextarea.vue'
 import { toast } from '@/composables/useToast'
@@ -631,6 +632,7 @@ function full(p: string) {
           </button>
         </div>
         <p v-if="askErr" class="err-bar form-msg" role="alert">{{ askErr }}</p>
+        <ChmodMatrix v-if="ask.kind === 'chmod'" v-model="ask.value" />
         <label class="blk">{{ ask.label }}
           <input v-model="ask.value" :placeholder="ask.placeholder" @keyup.enter="askOk" />
         </label>

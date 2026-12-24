@@ -25,6 +25,8 @@ export interface FileAsk {
   value: string
   placeholder?: string
   okText?: string
+  /** 权限弹窗专用：在通用输入弹窗里渲染可视化勾选矩阵 */
+  kind?: 'chmod'
   validate?: (v: string) => string | null
   onOk: (v: string) => void | Promise<void>
 }

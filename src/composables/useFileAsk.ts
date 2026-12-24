@@ -76,7 +76,8 @@ export function useFileAsk({ error, reload, full }: FileAskDeps) {
 
   function askChmod(e: FileEntry) {
     ask.value = {
-      title: '修改权限', label: '八进制权限（如 644 / 755）',
+      kind: 'chmod',
+      title: '修改权限', label: '八进制权限（也可直接勾选上方选项）',
       value: e.mode ?? '', placeholder: '644', okText: '应用',
       validate: (v) => (isOctalMode(v) ? null : '必须是 3-4 位八进制数，如 644'),
       onOk: (v) => {
