@@ -1006,9 +1006,8 @@ function onSslNotice(msg: string) { toast(msg, 'info') }
    否则半透明底会让滚上来的字段文字透出；③ 外观取公共 .err-bar，此处只调排布。 */
 .modal.wide.site-modal > .modal-head > .form-msg { flex-basis: 100%; margin: 0; }
 /* .field-err / .err-bar（含抖动动画与 prefers-reduced-motion 降级）已提到 main.css
-   公共规则。.ca-*（根证书指引步骤）与 .ssl-opt（签发方式选择）随各自浮层搬进了
-   <SiteCaHelpDialog> / <SiteSslDialog> 的 scoped 样式——scoped 只作用于本组件渲染的
-   元素，留在这里等于永不再命中的死代码。 */
+   公共规则。.ssl-opt（签发方式选择）随 <SiteSslDialog> 搬进了它的 scoped 样式——
+   scoped 只作用于本组件渲染的元素，留在这里等于永不再命中的死代码。 */
 /* SSL 证书区块：位于「编辑站点」弹窗内，与 WAF 同用虚线分隔，表明它是站点配置的一部分 */
 /* 自定义配置片段（019）：与 WAF / SSL 同范式（虚线分隔 = 站点配置的一部分）。
    原文用等宽字体；只读态（非 owner）仍可选中复制。 */

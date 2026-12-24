@@ -363,7 +363,30 @@ const { close: closeDelCert } = useModal(() => !!delCert.value, delBox, () => (d
     <HelpDrawer :open="helpOpen" title="证书说明" @close="helpOpen = false">
       <p>证书按站点管理：单个站点的申请与查看在「网站 → 编辑站点」里完成；本页汇总<b>所有站点</b>的证书，便于统一查看到期时间和续期。</p>
       <h4>下载根证书</h4>
-      <p>先下载面板根证书，再自行导入系统/浏览器，才会消除自签 HTTPS 站点的「非私密连接」告警。<b>首次部署、还没建站时也建议先完成这步。</b></p>
+      <p>面板自签的站点证书都由<b>本机这一张根证书</b>签发。浏览器只信任已装入信任库的根证书，直接访问会提示「非私密连接」，<b>不是面板故障</b>。<b>导入一次</b>即可：这张根证书签发的本地站点（含以后新建的）都会自动受信。<b>首次部署、还没建站时也建议先完成这步。</b></p>
+      <p class="hint-note is-warn">
+        <Icon name="alert" :size="14" class="ic" />
+        <span>根证书仅用于本机开发。<b>不要</b>装到不受你控制的机器上——装上等于信任它签发的所有证书。</span>
+      </p>
+      <div class="ca-steps">
+        <div class="ca-step">
+          <div class="ca-step-h">① 下载</div>
+          <p>点顶栏「下载根证书」下载 <code>forkpanel-local-ca.crt</code>。</p>
+        </div>
+        <div class="ca-step">
+          <div class="ca-step-h">② 装入信任库</div>
+          <p><b>Debian / Ubuntu 系统级</b>（curl、wget 与部分 Chromium 读系统库）：</p>
+          <pre class="ca-code">sudo cp forkpanel-local-ca.crt /usr/local/share/ca-certificates/forkpanel-local-ca.crt
+sudo update-ca-certificates</pre>
+          <p><b>Firefox</b> 用自带信任库，系统级导入对它无效：设置 → 隐私与安全 → 证书 → 查看证书 → 证书颁发机构 → 导入，选中文件并勾选<b>「信任由此 CA 标识的网站」</b>。</p>
+          <p><b>Chrome / Chromium</b>：设置 → 隐私和安全 → 安全 → 管理证书 → 受信任的根证书颁发机构 → 导入（Linux 上通常装完系统级后重启浏览器即可）。</p>
+        </div>
+        <div class="ca-step">
+          <div class="ca-step-h">③ 验证</div>
+          <pre class="ca-code">curl --cacert forkpanel-local-ca.crt -I https://127.0.0.1</pre>
+          <p>返回 <code>HTTP/2 200</code> 且无证书告警即导入成功。浏览器需<b>完全退出后重开</b>才会重读信任库。</p>
+        </div>
+      </div>
       <h4>自动续期</h4>
       <p>由正规机构签发的证书会在到期前 30 天自动续期；自签证书可手动点「续期」重新签发。</p>
     </HelpDrawer>
@@ -495,4 +518,10 @@ table.fixed { table-layout: fixed; width: 100%; }
 }
 .dns-gate .ic { flex: none; margin-top: 1px; color: var(--c-info); }
 .skeleton.box { height: 160px; }
+/* 根证书导入三步指引（从编辑站点弹窗并入帮助抽屉）：代码块与步骤标题 */
+.ca-steps { display: flex; flex-direction: column; gap: 12px; }
+.ca-step-h { font-weight: 600; font-size: var(--fs-13); margin-bottom: 4px; color: var(--c-primary); }
+.ca-step p { margin: 0 0 6px; font-size: var(--fs-12-5); line-height: 1.65; }
+.ca-code { margin: 6px 0; padding: 9px 11px; border-radius: var(--radius-xs); font-size: var(--fs-12);
+  line-height: 1.6; overflow-x: auto; background: var(--c-bg); border: 1px solid var(--c-border); color: var(--c-text); }
 </style>

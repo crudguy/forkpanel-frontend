@@ -78,8 +78,8 @@ describe('[1] 区块根节点必须是带 class="ssl" 的 div —— 跨列规�
   })
 })
 
-describe('[2] 两个浮层与区块平级，且不嵌在区块的 v-if 里', () => {
-  for (const tag of ['SiteSslDialog', 'SiteCaHelpDialog']) {
+describe('[2] 浮层与区块平级，且不嵌在区块的 v-if 里', () => {
+  for (const tag of ['SiteSslDialog']) {
     it(`${tag} 出现在根层级，且全模板仅此一处`, () => {
       const top = TEMPLATE.match(new RegExp(`^ {2}<${tag}(\\s|>)`, 'gm')) ?? []
       expect(top.length, `${tag} 根层级出现 ${top.length} 次（应为 1）——`
@@ -152,10 +152,10 @@ describe('[4b] 删除确认框必须压在主弹窗之上（level-2 → z-index 
   })
 })
 
-describe('[4c] 三个浮层都必须压在主弹窗之上', () => {
-  // 本组件的浮层全部叠在「编辑站点」弹窗内 ⇒ 一律 level-2（z-index 60）。
+describe('[4c] 浮层必须压在主弹窗之上', () => {
+  // 本组件的浮层叠在「编辑站点」弹窗内 ⇒ 一律 level-2（z-index 60）。
   // 默认 .mask 是 50，与主弹窗同级，顺序一变就被盖住（表现为「点了没反应」）。
-  for (const f of ['./SiteSslDialog.vue', './SiteCaHelpDialog.vue']) {
+  for (const f of ['./SiteSslDialog.vue']) {
     it(`${f} 的遮罩带 level-2`, () => {
       const src = readFileSync(new URL(f, import.meta.url), 'utf8')
       const m = src.match(/<div v-if="[^"]+" class="mask([^"]*)"/)

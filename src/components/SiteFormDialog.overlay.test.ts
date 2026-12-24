@@ -12,8 +12,8 @@
  * ⚠️ 断言的是**层级位置**，不是"组件被引用了"：把标签挪进主弹窗后
  *    `SiteSaveAskDialog` 这串字仍然出现，只数它等于恒绿。
  *
- * 本文件只管**仍在 SiteFormDialog 里的**那个浮层。证书相关的两个浮层
- * （<SiteSslDialog> / <SiteCaHelpDialog>）随证书区搬进了 <SiteSslSection>，
+ * 本文件只管**仍在 SiteFormDialog 里的**那个浮层。证书相关的浮层
+ * （<SiteSslDialog>）随证书区搬进了 <SiteSslSection>，
  * 它们的「必须与区块平级」由 `SiteSslSection.guard.test.ts` 钉住——
  * 判据跟着被检查的那份文件走，不在这里留一份「反正它也出现在别处」的假断言。
  */
@@ -94,6 +94,7 @@ describe('证书区已整块搬走，本组件不再替它转发', () => {
   it('申请证书 / 根证书指引的按钮不再留在本组件模板里', () => {
     expect(TEMPLATE).not.toMatch(/@click="applySslEditing"/)
     expect(TEMPLATE).not.toMatch(/@click="caHelp = true"/)
+    expect(TEMPLATE).not.toMatch(/<SiteCaHelpDialog/)
   })
 
   it('错误落点仍在（这是本组件唯一保留的 SSL 职责：只有它知道 open）', () => {

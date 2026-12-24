@@ -2,8 +2,8 @@
 /**
  * 站点「SSL 证书」区（编辑站点弹窗内的 `.ssl` 区块 + 「申请证书」浮层）。
  *
- * 为什么从 SiteFormDialog 里抽出来：这一块自带 5 个动作（申请 / 续期 / 删除 /
- * 自动续期开关 / 信任根证书）与 3 条写接口，且**全部触发点都在块内**——它不需要
+ * 为什么从 SiteFormDialog 里抽出来：这一块自带 4 个动作（申请 / 续期 / 删除 /
+ * 自动续期开关）与 3 条写接口，且**全部触发点都在块内**——它不需要
  * 知道表单长什么样，只需要知道「作用在哪个站点」「还能不能写」。留在 1470 行的弹窗里
  * 只是让找入口变难（与 SiteConfPanel 同一个理由，同一个边界）。
  *
@@ -22,9 +22,9 @@
  * 3. **证书来自 props 而非自取**：列表页已经拉过全量证书，这里按站点域名过滤
  *    （证书以 domain 归属站点）。自取会与列表页的 `reload` 形成两条数据源。
  *
- * 浮层 `<SiteSslDialog>` / `<SiteCaHelpDialog>` 都在本组件内部、但**都在区块的
- * `v-if` 之外**（在 `Teleport` 里或同级）：它们各自管自己的开关，且关闭时不能连带
- * 影响区块本体。
+ * 浮层 `<SiteSslDialog>` 在本组件内部、但**在区块的 `v-if` 之外**（在 `Teleport` 里
+ * 或同级）：它自己管开关，关闭时不能连带影响区块本体。
+ * 根证书安装指引（全局动作，零站点也能进）已移到「证书」页。
  */
 import { computed, ref, toRef } from 'vue'
 import { toast } from '@/composables/useToast'
@@ -37,7 +37,6 @@ import {
 import EmptyState from '@/components/EmptyState.vue'
 import Icon from '@/components/Icon.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
-import SiteCaHelpDialog from '@/components/SiteCaHelpDialog.vue'
 import SiteSslDialog from '@/components/SiteSslDialog.vue'
 
 const props = defineProps<{
@@ -112,10 +111,6 @@ async function loadDnsCreds() {
     dnsCredsErr.value = errorText(e)
   }
 }
-
-/** 根证书安装指引弹窗。自签证书能被浏览器信任的**唯一**前提是把根 CA 装进信任库。
- *  弹窗本体（含关法与下载动作）见 <SiteCaHelpDialog>。 */
-const caHelp = ref(false)
 
 /**
  * 「申请证书」的开窗动作。
@@ -201,7 +196,7 @@ defineExpose({ applySsl })
   <!-- SSL 证书：站点配置的一部分，与站点同处一个编辑弹窗
        （此前是页面下方独立的「证书」区块——与应用站点配置同理，单独成块既多余、
         又让「该站点的证书」与「编辑该站点」割裂在两处；现在合并进来，
-        申请 / 续期 / 删除 / 自动续期 / 信任根证书全在弹窗内完成）。
+        申请 / 续期 / 删除 / 自动续期全在弹窗内完成；根证书指引在「证书」页）。
         仅编辑既有站点时出现：新建站点尚未落库、无法归属证书。
        ⚠️ 根元素 class 必须留 `ssl`：跨列规则 `.modal-body .sector > .ssl` 靠它命中。 -->
   <div v-if="editing" class="ssl">
@@ -229,9 +224,6 @@ defineExpose({ applySsl })
       </div>
     </div>
     <EmptyState v-else title="暂无证书" hint="点上方「申请证书」为该站点签发（需 openssl 或 ACME）" />
-    <button class="btn-ghost btn-sm ca-link" title="导入根证书后，全部本地 HTTPS 站点不再报「非私密连接」" @click="caHelp = true">
-      <Icon name="lock" :size="13" /> 信任根证书
-    </button>
     <!-- 删除确认框必须 Teleport 到 body：本组件嵌在站点编辑弹窗内部（`.mask` 50），
          留在原地会被父弹窗的 v-if 子树吞掉（SiteConfPanel 踩过同一个坑）。 -->
     <Teleport to="body">
@@ -241,9 +233,7 @@ defineExpose({ applySsl })
     </Teleport>
   </div>
 
-  <!-- 两个浮层与区块**平级**、各自独立挂载：区块的 `v-if` 关掉时它们不该受影响
-       （信任根证书说明与签发弹窗都是独立动作）。 -->
-  <SiteCaHelpDialog v-model:open="caHelp" />
+  <!-- 浮层与区块**平级**、独立挂载：区块的 `v-if` 关掉时它不该受影响。 -->
   <SiteSslDialog :req="sslModal" :busy="busy"
     :dns-creds="dnsCreds" :dns-creds-error="dnsCredsErr"
     @update:req="(v) => sslModal = v" @update:busy="(v) => emit('update:busy', v)" @reload="emit('reload')" />
@@ -270,7 +260,6 @@ defineExpose({ applySsl })
 .ssl-meta { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .ssl-meta .mono { font-family: var(--mono); font-size: var(--fs-13); }
 .ssl-ops { display: flex; align-items: center; gap: 6px; flex: none; }
-.ca-link { margin-top: 10px; }
 /* 卡片列表行补 hover：表行有 tbody tr:hover，证书行此前完全没反馈 */
 .ssl-row:hover { background: var(--c-active); }
 </style>

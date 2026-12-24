@@ -156,7 +156,7 @@ async function submit() {
       <label class="ssl-opt">
         <input type="radio" value="self-signed" v-model="method" />
         <span><b>面板自签</b><HintTip
-          text="离线可用、立即可得；需先导入面板根证书浏览器才受信（见「信任根证书」）"
+          text="离线可用、立即可得；需先导入面板根证书浏览器才受信（见「证书」页 → 下载根证书）"
           label="面板自签说明" /></span>
       </label>
       <label class="ssl-opt">
