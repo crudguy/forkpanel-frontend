@@ -12,6 +12,8 @@
  *   不写进本文件，避免把查询语义藏到路径里。
  */
 
+import { withQuery } from './query'
+
 const enc = encodeURIComponent
 export const API = {
   version: () => '/api/v1/version',
@@ -114,12 +116,12 @@ export const API = {
     // 前端不再硬编码语言表——两处各写一份必然漂移（新增运行时时前端静默缺项）。
     catalog: () => '/api/v1/apps/catalog',
     /** 从工作目录取启动命令候选（Node 读 package.json，其余按常见产物），供快捷填充 */
-    scriptHints: (workdir: string, runtime?: string, port?: number | null) => {
-      const q = new URLSearchParams({ workdir })
-      if (runtime) q.set('runtime', runtime)
-      if (port != null && port > 0) q.set('port', String(port))
-      return `/api/v1/apps/script-hints?${q.toString()}`
-    },
+    scriptHints: (workdir: string, runtime?: string, port?: number | null) =>
+      withQuery('/api/v1/apps/script-hints', {
+        workdir,
+        runtime: runtime || undefined,
+        port: port != null && port > 0 ? port : undefined,
+      }),
     get: (id: number) => `/api/v1/apps/${id}`,
     patch: (id: number) => `/api/v1/apps/${id}`,
     remove: (id: number) => `/api/v1/apps/${id}`,
@@ -365,22 +367,17 @@ export const API = {
     revokeSession: (id: string) => `/api/v1/security/sessions/${enc(id)}`,
     /** SSH 端口：GET 读现状，PUT 修改（需确认词「确认改端口」） */
     sshPort: () => '/api/v1/security/ssh-port',
-    /** SSH 登录 / 爆破记录（只读）；筛选参数可选，字面量子串。 */
+    /** SSH 登录 / 爆破记录（只读）；空值不写入查询串。
+     *  ⚠ 路径字面量必须是条目内第一个字符串：check-api-method.py 按首个字面量解析端点。 */
     sshLogins: (q: {
       ip?: string; user?: string; result?: string; risk?: string; limit?: number
-    } = {}) => {
-      // 纯路径字面量必须出现在条目内第一个字符串位置：check-api-method.py
-      // 按「首个字符串字面量」解析端点，动态模板会让路径判成契约外而假红。
-      const base = '/api/v1/security/ssh-logins'
-      const p = new URLSearchParams()
-      if (q.ip?.trim()) p.set('ip', q.ip.trim())
-      if (q.user?.trim()) p.set('user', q.user.trim())
-      if (q.result) p.set('result', q.result)
-      if (q.risk) p.set('risk', q.risk)
-      if (q.limit) p.set('limit', String(q.limit))
-      const s = p.toString()
-      return s ? base + '?' + s : base
-    },
+    } = {}) => withQuery('/api/v1/security/ssh-logins', {
+      ip: q.ip?.trim() || undefined,
+      user: q.user?.trim() || undefined,
+      result: q.result || undefined,
+      risk: q.risk || undefined,
+      limit: q.limit ? q.limit : undefined,
+    }),
   },
 
   /**
@@ -413,16 +410,14 @@ export const API = {
 
   logs: {
     sources: () => '/api/v1/logs/sources',
-    stream: (source?: string, filter?: string, limit?: number, level?: string, since?: number) => {
-      const p = new URLSearchParams()
-      if (source) p.set('source', source)
-      if (filter) p.set('filter', filter)
-      if (limit) p.set('limit', String(limit))
-      if (level) p.set('level', level)
-      if (since) p.set('since', String(since))
-      const q = p.toString()
-      return `/api/v1/logs/stream${q ? '?' + q : ''}`
-    },
+    stream: (source?: string, filter?: string, limit?: number, level?: string, since?: number) =>
+      withQuery('/api/v1/logs/stream', {
+        source: source || undefined,
+        filter: filter || undefined,
+        limit: limit ? limit : undefined,
+        level: level || undefined,
+        since: since ? since : undefined,
+      }),
     download: (id: string) => `/api/v1/logs/${enc(id)}/download`,
     stats: (id: string) => `/api/v1/logs/${enc(id)}/stats`,
     read: (id: string) => `/api/v1/logs/${enc(id)}`,
@@ -431,13 +426,11 @@ export const API = {
   tasks: {
     /** 任务列表。`limit` 0 = 不限（受后端 1000 上限兜底），对应前端「全部」档；
      *  `state` 过滤由后端下推到 SQL（返回「最近 N 条满足筛选」）。 */
-    list: (q: { state?: string; limit?: number } = {}) => {
-      const p = new URLSearchParams()
-      if (q.state) p.set('state', q.state)
-      // 0 是合法值（不限），不能用 `if (q.limit)` 判真——那会把 0 静默当成缺省。
-      if (q.limit !== undefined) p.set('limit', String(q.limit))
-      return p.toString() ? `/api/v1/tasks?${p}` : '/api/v1/tasks'
-    },
+    list: (q: { state?: string; limit?: number } = {}) => withQuery('/api/v1/tasks', {
+      state: q.state || undefined,
+      // 0 是合法值（不限），withQuery 只跳过 null/undefined/空串，不会吞掉 0。
+      limit: q.limit,
+    }),
     get: (id: number) => `/api/v1/tasks/${id}`,
     cancel: (id: number) => `/api/v1/tasks/${id}/cancel`,
     output: (id: number) => `/api/v1/tasks/${id}/output`,
@@ -445,13 +438,12 @@ export const API = {
 
   notifications: {
     /** q.unreadOnly=true 时只返回未读（后端 unread_only 参数） */
-    list: (q: { unreadOnly?: boolean; limit?: number; offset?: number } = {}) => {
-      const p = new URLSearchParams()
-      if (q.unreadOnly) p.set('unread_only', 'true')
-      if (q.limit != null) p.set('limit', String(q.limit))
-      if (q.offset != null) p.set('offset', String(q.offset))
-      return p.toString() ? `/api/v1/notifications?${p}` : '/api/v1/notifications'
-    },
+    list: (q: { unreadOnly?: boolean; limit?: number; offset?: number } = {}) =>
+      withQuery('/api/v1/notifications', {
+        unread_only: q.unreadOnly ? 'true' : undefined,
+        limit: q.limit,
+        offset: q.offset,
+      }),
     unreadCount: () => '/api/v1/notifications/unread-count',
     readAll: () => '/api/v1/notifications/read-all',
     markRead: (id: number) => `/api/v1/notifications/${id}/read`,
