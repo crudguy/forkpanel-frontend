@@ -5,11 +5,13 @@
  * 与「文件管理」的分工：这里只做两件事——**恢复**与**彻底删除**。
  * - 恢复绝不覆盖同名文件（后端会拒绝，前端如实展示原因）；
  * - 彻底删除（单条与清空）都要过二次确认：回收站是误删的最后一道防线，
- *   不能让它被"顺手清空"。
+ *   不能让它被"顺手清空"。确认框走全站 ConfirmDialog（手输确认词 + 失败就地显示），
+ *   不再把确认条沉在长列表底部（面板 max-height:82vh 内滚，长列表要滚到底才看得到）。
  */
 import { ref, onMounted } from 'vue'
 import { api, errorText } from '@/api/client'
 import { API } from '@/api/endpoints'
+import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import Icon from '@/components/Icon.vue'
 import { fmtDateTime, fmtSize } from '@/api/types'
@@ -33,6 +35,8 @@ const busy = ref('')
 const error = ref('')
 const confirmPurge = ref<TrashEntry | null>(null)
 const confirmAll = ref(false)
+/** 彻底删除失败原因：就地显示在确认框内（页面级 error 会被遮罩挡住） */
+const confirmErr = ref('')
 
 async function load() {
   loading.value = true; error.value = ''
@@ -53,25 +57,42 @@ async function restore(t: TrashEntry) {
   finally { busy.value = '' }
 }
 
+function askPurge(t: TrashEntry) {
+  confirmErr.value = ''
+  confirmPurge.value = t
+}
+function askPurgeAll() {
+  confirmErr.value = ''
+  confirmAll.value = true
+}
+function cancelPurge() {
+  confirmErr.value = ''
+  confirmPurge.value = null
+  confirmAll.value = false
+}
+
 async function purge(t: TrashEntry) {
-  busy.value = t.id; error.value = ''
+  busy.value = t.id; confirmErr.value = ''
   try {
     await api.post(API.files.trashPurge(), { id: t.id })
     toast(`已彻底删除 ${t.name}`)
     confirmPurge.value = null
     await load(); emit('changed')
-  } catch (e) { error.value = errorText(e) }
+  } catch (e) { confirmErr.value = errorText(e) }
   finally { busy.value = '' }
+}
+function doPurge() {
+  if (confirmPurge.value) void purge(confirmPurge.value)
 }
 
 async function purgeAll() {
-  busy.value = '*'; error.value = ''
+  busy.value = '*'; confirmErr.value = ''
   try {
     const r = await api.post<{ purged: number }>(API.files.trashPurge(), {})
     toast(`已清空回收站（${r.purged} 项）`)
     confirmAll.value = false
     await load(); emit('changed')
-  } catch (e) { error.value = errorText(e) }
+  } catch (e) { confirmErr.value = errorText(e) }
   finally { busy.value = '' }
 }
 
@@ -94,7 +115,7 @@ onMounted(load)
         <Icon name="trash" :size="16" />
         <span class="modal-title">回收站</span>
         <span class="spacer" />
-        <button class="btn-ghost btn-sm" :disabled="!items.length || busy === '*'" @click="confirmAll = true">清空</button>
+        <button class="btn-ghost btn-sm" :disabled="!items.length || busy === '*'" @click="askPurgeAll">清空</button>
         <!-- 关闭只留右上角 X（与全站弹窗一致）；「关闭」文字按钮与它重复 -->
         <button class="modal-close" type="button" aria-label="关闭" @click="modalClose">
           <Icon name="close" :size="16" />
@@ -115,28 +136,38 @@ onMounted(load)
           </div>
           <div class="tp-acts">
             <button class="btn-ghost btn-sm" :disabled="busy === t.id" @click="restore(t)">恢复</button>
-            <button class="btn-ghost btn-sm danger" :disabled="busy === t.id" @click="confirmPurge = t">彻底删除</button>
+            <button class="btn-ghost btn-sm danger" :disabled="busy === t.id" @click="askPurge(t)">彻底删除</button>
           </div>
         </li>
       </ul>
-
-      <div v-if="confirmPurge" class="tp-confirm">
-        <p>彻底删除 <b>{{ confirmPurge.name }}</b>？<span class="muted">此操作不可恢复。</span></p>
-        <div class="tp-acts">
-          <button class="btn-ghost btn-sm" @click="confirmPurge = null">取消</button>
-          <!-- 危险主操作 → 实心 .btn-danger（此前是 .btn-primary，与"删除"语义不符） -->
-          <button class="btn-danger btn-sm" :disabled="busy === confirmPurge.id" @click="purge(confirmPurge)">确认删除</button>
-        </div>
-      </div>
-      <div v-if="confirmAll" class="tp-confirm">
-        <p>清空回收站？<span class="muted">共 {{ items.length }} 项，将全部彻底删除且不可恢复。</span></p>
-        <div class="tp-acts">
-          <button class="btn-ghost btn-sm" @click="confirmAll = false">取消</button>
-          <button class="btn-danger btn-sm" :disabled="busy === '*'" @click="purgeAll">确认清空</button>
-        </div>
-      </div>
     </div>
   </div>
+
+  <!-- 回收站本身是 .level-2 浮层 ⇒ 嵌套确认框必传 level2，否则同级 z-index 会被面板盖住 -->
+  <ConfirmDialog
+    :open="!!confirmPurge"
+    level2
+    danger
+    title="彻底删除"
+    :detail="confirmPurge ? `彻底删除「${confirmPurge.name}」（原位置 ${confirmPurge.original_path}）？此操作不可恢复。` : ''"
+    confirm-word="删除"
+    @confirm="doPurge"
+    @cancel="cancelPurge"
+  >
+    <p v-if="confirmErr" class="err-bar form-msg tp-confirm-err" role="alert">{{ confirmErr }}</p>
+  </ConfirmDialog>
+  <ConfirmDialog
+    :open="confirmAll"
+    level2
+    danger
+    title="清空回收站"
+    :detail="`共 ${items.length} 项，将全部彻底删除且不可恢复。`"
+    confirm-word="清空"
+    @confirm="purgeAll"
+    @cancel="cancelPurge"
+  >
+    <p v-if="confirmErr" class="err-bar form-msg tp-confirm-err" role="alert">{{ confirmErr }}</p>
+  </ConfirmDialog>
 </template>
 
 <style scoped>
@@ -166,9 +197,6 @@ onMounted(load)
 .tp-time { grid-column: 1 / -1; font-size: var(--fs-12); color: var(--c-text-mute); }
 .tp-acts { display: flex; gap: 6px; flex: 0 0 auto; }
 .tp-acts .danger { color: var(--c-danger); }
-.tp-confirm {
-  margin-top: 12px; border: 1px solid color-mix(in srgb, var(--c-danger) 45%, transparent); background: color-mix(in srgb, var(--c-danger) 7%, transparent);
-  border-radius: var(--radius-xs); padding: 11px 13px;
-}
-.tp-confirm p { margin: 0 0 9px; font-size: var(--fs-13); }
+/* 确认框 slot 里的错误条：去掉 .err-bar 的默认下边距（.modal-extra 自带内边距） */
+.tp-confirm-err { margin: 0; }
 </style>
