@@ -24,6 +24,7 @@ import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import SortTh from '@/components/SortTh.vue'
 import TablePager from '@/components/TablePager.vue'
 import AppFormDialog from '@/components/AppFormDialog.vue'
+import AppLogsDialog from '@/components/AppLogsDialog.vue'
 import { toast, toastError } from '@/composables/useToast'
 import { useAsync } from '@/composables/useAsync'
 import { useTableControls, type SortColumn } from '@/composables/useTableControls'
@@ -123,6 +124,21 @@ function endOp(id: number, op: AppOp) {
 const anyBusy = computed(() => pending.value.length > 0)
 const canManage = computed(() => auth.can('service.manage'))
 const webSupported = computed(() => auth.supported(CAP.WEBSERVER_MANAGE))
+/** 日志入口的门控与后端 journal 端点一致：service.view 权限 + service.manage 能力位 */
+const canViewLog = computed(() => auth.enabled(CAP.SERVICE_MANAGE, 'service.view'))
+
+/** 日志弹窗：存当前应用，弹窗自持 journal 读取与 SSE 跟随 */
+const logsOpen = ref(false)
+const logsApp = ref<AppInfo | null>(null)
+function openLogs(a: AppInfo) {
+  logsApp.value = a
+  logsOpen.value = true
+}
+function logTitle(a: AppInfo) {
+  if (!canViewLog.value) return '无 service.view 权限'
+  if (!a.enabled) return '先启用托管（单元已删除）才能查看日志'
+  return '查看应用日志（systemd journal）'
+}
 
 async function load(silent = false) {
   await run(
@@ -356,6 +372,8 @@ onMounted(() => { void load(); void loadCatalog(); void loadSystemUsers() })
                 :aria-label="`${ACTION_LABEL.stop} ${a.name}`" :title="actionTitle(a, 'stop')" @click="act(a, 'stop')"><Icon name="stop" :size="13" /></button>
               <button class="btn-ghost btn-sm" :disabled="actionDisabled(a, 'restart')"
                 :aria-label="`${ACTION_LABEL.restart} ${a.name}`" :title="actionTitle(a, 'restart')" @click="act(a, 'restart')"><Icon name="refresh" :size="13" /></button>
+              <button class="btn-ghost btn-sm" :disabled="!canViewLog || !a.enabled"
+                :aria-label="`日志 ${a.name}`" :title="logTitle(a)" @click="openLogs(a)"><Icon name="file" :size="13" /></button>
               <button class="btn-ghost btn-sm" :disabled="!canManage || rowBusy(a.id)"
                 :aria-label="`编辑 ${a.name}`" :title="canManage ? '编辑' : '无 service.manage 权限'" @click="openEdit(a)">
                 <Icon name="edit" :size="13" />
@@ -398,6 +416,9 @@ onMounted(() => { void load(); void loadCatalog(); void loadSystemUsers() })
       :pkg-detectable="pkgDetectable" :system-users="systemUsers"
       @saved="load" />
 
+    <!-- 日志弹窗：读取该应用 systemd 单元的 journal，交互同服务详情「日志」页签 -->
+    <AppLogsDialog :open="logsOpen" :app="logsApp" @close="logsOpen = false" />
+
     <ConfirmDialog :open="!!pendingRemove" danger title="删除应用"
       :detail="`将同时：撤下反向代理站点、停止并删除 systemd 单元 ${pendingRemove?.unit ?? ''}、删除面板登记。（不会删除你的项目代码与构建产物）`"
       :confirm-word="pendingRemove ? pendingRemove.name : ''"
@@ -430,7 +451,8 @@ onMounted(() => { void load(); void loadCatalog(); void loadSystemUsers() })
 .app-state{ width: 88px; }
 .app-unit { width: 190px; }
 .app-en   { width: 70px; }
-.app-acts { width: 200px; }
+/* 6 个图标按钮（含新增的日志）+ 相邻 6px 间距 ≈ 204px，留出单元格内边距 */
+.app-acts { width: 236px; }
 /* 字段说明已统一收进 HintTip（悬停展开）：此处不再有常驻的 .hint-inline。 */
 .filter-sel { width: auto; flex: 0 1 150px; min-width: 120px; }
 </style>
