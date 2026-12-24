@@ -202,43 +202,7 @@ const IMAGES_NOTE = '删除镜像已接入面板（docker rmi，不带 -f）：�
          空环境里恰恰最需要解释「为什么没有创建入口」，收进气泡就只剩一片空白
          （见 boundaryGuidance.behavior.test.ts）。 -->
     <RiskBanner level="info" :text="IMAGES_NOTE" />
-    <!-- ── 常用镜像（内置清单）：不依赖 images.length —— 一台刚装好的机器镜像数为 0，
-         恰恰是最需要这份清单的时候 ── -->
-    <div class="card flush popular-card">
-      <div class="card-toolbar">
-        <span class="count">常用镜像 · {{ POPULAR_IMAGES.length }} 个<HintTip
-          :text="'清单内置在面板里、不联网校验：只给镜像名，不预置版本号（写死的 tag 会过时，点下去拉不到反而像面板坏了）。点「拉取」后在弹窗里确认或改写 tag，默认 latest。'"
-          label="常用镜像说明" /></span>
-        <span class="spacer" />
-        <input class="filter" v-model="popularQ" type="search" autocomplete="off"
-          placeholder="搜索名称 / 用途" aria-label="搜索常用镜像" />
-      </div>
-
-      <div class="popular-body">
-        <div v-for="g in popularGroups" :key="g.key" class="pop-group">
-          <h4 class="pop-cat">{{ g.label }}</h4>
-          <div class="pop-grid">
-            <div v-for="i in g.items" :key="i.ref" class="pop-item">
-              <div class="pop-main">
-                <div class="pop-title">
-                  <b>{{ i.name }}</b>
-                  <code class="pop-ref">{{ i.ref }}</code>
-                  <span v-if="pulledRefs.has(i.ref)" class="pop-badge">已拉取</span>
-                </div>
-                <span class="pop-desc">{{ i.desc }}</span>
-              </div>
-              <button class="btn-ghost btn-sm" type="button" :disabled="!canManage"
-                :title="canManage ? `拉取 ${i.ref}（tag 在弹窗里确认）` : '需要 container.manage 权限'"
-                @click="openPull(i.ref)">拉取</button>
-            </div>
-          </div>
-        </div>
-        <p v-if="!popularGroups.length" class="pop-empty">没有匹配的常用镜像</p>
-      </div>
-
-    </div>
-
-    <!-- ── 已拉取的镜像 ── -->
+    <!-- ── 已拉取的镜像（置顶：本机实际已有的镜像优先展示） ── -->
     <div v-if="loading && !images.length" class="skeleton shimmer box" />
     <div v-else-if="images.length" class="card flush toolbar-card list-card">
       <div class="card-toolbar">
@@ -301,6 +265,40 @@ const IMAGES_NOTE = '删除镜像已接入面板（docker rmi，不带 -f）：�
     <EmptyState v-else-if="!loading" title="暂无镜像" hint="该 Docker 守护进程上没有任何镜像。">
     </EmptyState>
 
+    <!-- ── 常用镜像（内置清单）：置于已拉取镜像下方，不依赖 images.length ── -->
+    <div class="card flush popular-card">
+      <div class="card-toolbar">
+        <span class="count">常用镜像 · {{ POPULAR_IMAGES.length }} 个<HintTip
+          :text="'清单内置在面板里、不联网校验：只给镜像名，不预置版本号（写死的 tag 会过时，点下去拉不到反而像面板坏了）。点「拉取」后在弹窗里确认或改写 tag，默认 latest。'"
+          label="常用镜像说明" /></span>
+        <span class="spacer" />
+        <input class="filter" v-model="popularQ" type="search" autocomplete="off"
+          placeholder="搜索名称 / 用途" aria-label="搜索常用镜像" />
+      </div>
+
+      <div class="popular-body">
+        <div v-for="g in popularGroups" :key="g.key" class="pop-group">
+          <h4 class="pop-cat">{{ g.label }}</h4>
+          <div class="pop-grid">
+            <div v-for="i in g.items" :key="i.ref" class="pop-item">
+              <div class="pop-main">
+                <div class="pop-title">
+                  <b>{{ i.name }}</b>
+                  <code class="pop-ref">{{ i.ref }}</code>
+                  <span v-if="pulledRefs.has(i.ref)" class="pop-badge">已拉取</span>
+                </div>
+                <span class="pop-desc">{{ i.desc }}</span>
+              </div>
+              <button class="btn-ghost btn-sm" type="button" :disabled="!canManage"
+                :title="canManage ? `拉取 ${i.ref}（tag 在弹窗里确认）` : '需要 container.manage 权限'"
+                @click="openPull(i.ref)">拉取</button>
+            </div>
+          </div>
+        </div>
+        <p v-if="!popularGroups.length" class="pop-empty">没有匹配的常用镜像</p>
+      </div>
+    </div>
+
     <PullImageDialog :open="pullOpen" :busy="pullBusy" :preset="pullPreset"
       @confirm="onPull" @cancel="pullOpen = false" />
 
@@ -327,11 +325,12 @@ col.w-iacts { width: 250px; }   /* 3 个「图标+文字」按钮（拉取 / 创
 }
 
 /* ── 常用镜像 ── */
-/* 整页定高（.list-fill）：常用镜像卡最多占 38vh、超出部分内部自滚，
-   下方「已拉取镜像」列表卡吃满剩余高度（卡内 .t-scroll 自滚、分页条贴底）。 */
+/* 整页定高（.list-fill）：上方「已拉取镜像」列表卡吃满剩余高度（卡内 .t-scroll 自滚、
+   分页条贴底），下方常用镜像卡最多占 38vh、超出部分内部自滚；flex-shrink:0 保证
+   常用镜像区不被上方长列表压没。 */
 .popular-card {
-  margin-bottom: 14px;
-  flex: 0 1 auto; min-height: 0; max-height: 38vh;
+  margin-top: 14px;
+  flex: 0 0 auto; min-height: 0; max-height: 38vh;
   display: flex; flex-direction: column; overflow: hidden;
 }
 .popular-card > .card-toolbar { flex: 0 0 auto; }
