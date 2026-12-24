@@ -10,13 +10,13 @@ import {
   rowToRoute,
   wafPayload,
   type SiteForm,
-} from './useSiteForm'
+} from './siteFormModel'
 
 /**
  * 站点表单 → apply 载荷的行为约定。
  *
  * 这组用例是 `SitesView.vue` 拆分的**安全网**：`SitesView` 里那些与后端严格对齐的
- * 语义此前只有注释写着（注释 drift 了没人知道），搬进 `useSiteForm` 后有了可执行
+ * 语义此前只有注释写着（注释 drift 了没人知道），搬进 `siteFormModel` 后有了可执行
  * 的定义。每一条都对应后端 `panel-api/routes/sites.rs` 的一条真实约束。
  */
 function form(): SiteForm {

@@ -11,6 +11,10 @@ const SRC = readFileSync(new URL('./SiteFormDialog.vue', import.meta.url), 'utf8
 // 视图只检查「按钮接线」与「确实消费该 composable」。
 const IMPL = readFileSync(new URL('../composables/useSiteDryRun.ts', import.meta.url), 'utf8')
   .replace(/^[ \t]*\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '')
+// 结果面板是纯展示子组件：影响面文案与「未做语法校验」的判据跟着它走，
+// 视图只断言「确实把它挂在 dryRun 上」。
+const PANEL = readFileSync(new URL('./SiteDryRunPanel.vue', import.meta.url), 'utf8')
+  .replace(/<!--[\s\S]*?-->/g, '')
 const SCRIPT = (() => {
   const end = SRC.indexOf('\n<template>')
   expect(end, '脚本段定位失败').toBeGreaterThan(0)
@@ -50,8 +54,10 @@ describe('SiteFormDialog · 变更预演必须打只读端点', () => {
 
   it('按钮真的接了 previewChanges，且结果面板渲染 warnings 与「未做语法校验」', () => {
     expect(TEMPLATE).toMatch(/@click="previewChanges"/)
-    expect(TEMPLATE).toContain('dryRun.warnings')
-    expect(TEMPLATE).toContain('未做语法校验')
+    // 面板必须挂在真实结果上（漏了 :result 就永远不渲染，按钮点了像没反应）
+    expect(TEMPLATE).toMatch(/<SiteDryRunPanel[^>]*:result="dryRun"/)
+    expect(PANEL).toContain('result.warnings')
+    expect(PANEL).toContain('未做语法校验')
   })
 
   it('表单变化会清空旧预演，防止照着过期影响面做决定', () => {

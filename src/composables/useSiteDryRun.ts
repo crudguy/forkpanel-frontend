@@ -8,7 +8,7 @@
 import { nextTick, ref, watch, type Ref } from 'vue'
 import { api, errorText } from '@/api/client'
 import { API } from '@/api/endpoints'
-import { applyBody, type SiteForm } from '@/composables/useSiteForm'
+import { applyBody, type SiteForm } from '@/composables/siteFormModel'
 
 export interface SiteDryRunResult {
   name: string

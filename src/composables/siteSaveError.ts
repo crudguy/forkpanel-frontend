@@ -16,7 +16,7 @@
  * 抽成纯函数后：输入一个 error，输出「挂哪个字段 / 什么文案」，组件只负责应用，
  * 这张决策表就能被穷举测试（见 `siteSaveError.test.ts`）。
  */
-import { BACKEND_FIELD, fieldMsg } from '@/composables/useSiteForm'
+import { BACKEND_FIELD, fieldMsg } from '@/composables/siteFormModel'
 import { errorFieldDetail, errorText } from '@/api/client'
 
 /** 决策结果：要么是字段级（挂到某个输入框旁），要么是通用条（弹窗顶部）。 */

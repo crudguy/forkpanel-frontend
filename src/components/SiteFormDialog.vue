@@ -6,13 +6,19 @@
  * - **只做「一个站点」的事**：表单回填 / 校验 / 保存下发 / 站点日志，全部是自成一体的
  *   动作，触发点也都在弹窗内（配置原文归 SiteConfPanel，证书归 SiteSslSection）。
  * - **列表归父级**：批量操作、行内删除/重载、列显隐、检索都在 SitesView。
- * - 表单状态与后端对齐语义在 @/composables/useSiteForm；列治理在 useSiteColumns；
+ * - 表单状态与后端对齐语义在 @/composables/siteFormModel（纯模型，可单测）；
+ *   响应式壳与模板预填在 useSiteForm；列治理在 useSiteColumns；
  *   能力 / 权限判定在 useSiteCaps（列表与弹窗共用同一份，避免两边各写一套后漂移）。
  *
  * 已拆出去的区块 / 浮层（彼此零耦合）：
  * - <SiteSslSection>    证书区 + 申请证书 + 根证书指引 + 删除确认（整块，含区块本体）
  * - <SiteSaveAskDialog> 手动维护站点的保存二选一
  * - <SiteConfPanel>     配置原文 / 历史版本与回滚
+ * - <SiteRoutesEditor>  多路由表（增删行、行内字段、路由级根目录）
+ * - <SiteDryRunPanel>   变更预演结果（纯展示）
+ *
+ * 弹窗内的错误呈现（字段红字 / 通用条 / 抖动序号 / 滚到出错字段）抽在
+ * useSiteFormErrors；保存链路在 useSiteSave、日志清空在 useSiteLogs。
  *
  * ⚠️ **`section.sector` / `.adv` 内部不要拆**：它们的直接子元素靠父级 scoped 的 `>`
  *   选择器跨列（`grid-column: 1/-1`）。子组件的内部元素只带自己的 `data-v`，一旦把
@@ -29,15 +35,12 @@
  * ⚠️ 表单初始化由本组件**自持**（`watch(() => props.open)`）：父级 openEdit 里调
  *   子组件方法是行不通的——DOM 更新是异步的，那一刻子组件还没挂载。
  */
-import { ref, computed, nextTick, watch } from 'vue'
+import { ref, watch } from 'vue'
 import { useModal } from '@/composables/useModal'
 import { toast } from '@/composables/useToast'
 import { api } from '@/api/client'
 import { API } from '@/api/endpoints'
-import {
-  fmtDateTime,
-  type Cert, type RenewSweep, type Site,
-} from '@/api/types'
+import type { Cert, RenewSweep, Site } from '@/api/types'
 import Icon from '@/components/Icon.vue'
 import HintTip from '@/components/HintTip.vue'
 import InlineRemark from '@/components/InlineRemark.vue'
@@ -45,18 +48,22 @@ import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import DirectoryPickerDialog from '@/components/DirectoryPickerDialog.vue'
 import SiteConfPanel from '@/components/SiteConfPanel.vue'
 import SiteSslSection from '@/components/SiteSslSection.vue'
+import SiteRoutesEditor from '@/components/SiteRoutesEditor.vue'
+import SiteDryRunPanel from '@/components/SiteDryRunPanel.vue'
 import SiteSaveAskDialog from '@/components/SiteSaveAskDialog.vue'
 import SiteLogDialog from '@/components/SiteLogDialog.vue'
 import { useSiteCaps } from '@/composables/useSiteCaps'
 import { useSiteDirPickers } from '@/composables/useSiteDirPickers'
 import { useSiteWafTemplate } from '@/composables/useSiteWafTemplate'
 import {
-  APP_TEMPLATES, confSpecNow, emptyForm, formFromSite, useSiteForm,
-} from '@/composables/useSiteForm'
+  APP_TEMPLATES, confSpecNow, emptyForm, formFromSite,
+} from '@/composables/siteFormModel'
+import { useSiteForm } from '@/composables/useSiteForm'
 import { useSiteDryRun } from '@/composables/useSiteDryRun'
 import { useSiteSectionNav } from '@/composables/useSiteSectionNav'
 import { useSiteSave } from '@/composables/useSiteSave'
 import { useSiteLogs } from '@/composables/useSiteLogs'
+import { useSiteFormErrors } from '@/composables/useSiteFormErrors'
 
 const props = defineProps<{
   open: boolean
@@ -83,6 +90,14 @@ const {
   sslSupported, selfSignedSupported, sslReady, sslHint, isOwner,
 } = useSiteCaps()
 
+// 弹窗框与正文滚动容器：Esc 焦点陷阱、错误字段滚动、分区导航共用同一对 ref。
+const modalBox = ref<HTMLElement | null>(null)
+const modalBody = ref<HTMLElement | null>(null)
+
+// 弹窗内的错误呈现（字段红字 / 顶部通用条 / 抖动序号 / 滚到出错字段）见 useSiteFormErrors。
+const { formError, fieldErrs, errSeq, bumpErr, clearFieldErr, revealField, resetErrors } =
+  useSiteFormErrors(modalBox)
+
 // 表单状态（含多路由行、应用模板）与后端对齐语义在 @/composables/useSiteForm。
 // 传 `onFieldChanged` 让模板预填后本组件能撤掉该字段的红字——表单模块刻意不认识
 // 「错误」这个概念，错误归弹窗管。
@@ -91,25 +106,12 @@ const {
   probeRuntime, resetTemplate, useTemplate, detectTemplateFromUpstreams, addRoute, removeRoute,
 } = useSiteForm({ onFieldChanged: clearFieldErr })
 
-/** 弹窗内的**非字段**错误（网络失败 / 服务端异常等，归属不到某个输入框）。 */
-const formError = ref('')
-/** 弹窗内的**字段级**错误：键 = 表单字段名，值 = 给用户看的中文说明。 */
-const fieldErrs = ref<Record<string, string>>({})
-/**
- * 错误序号：每次保存失败自增，用作错误条的 `:key`。
- * 元素因此被重建，「抖动」动画才能**重复播放**——否则同一文案下 v-if 恒为 true、
- * 元素不重建，动画只播一次，用户连点「保存」得不到任何新反馈。
- */
-const errSeq = ref(0)
 const busy = ref(false)
 
 // 变更预演：只读影响面，表单一变即作废（见 useSiteDryRun）。
 const {
   result: dryRun, busy: dryRunBusy, err: dryRunErr, preview: previewChanges,
 } = useSiteDryRun({ form, isOwner: () => isOwner.value, body: () => modalBody.value })
-
-/** 子组件（配置区）请求递增错误序号（错误条重建 → 抖动动画重播）。 */
-function bumpErr() { errSeq.value++ }
 
 /** 当前编辑的站点（null = 新建）。由 initForm 从 props.site 取值。 */
 const editing = ref<Site | null>(null)
@@ -124,8 +126,7 @@ function initForm(s: Site | null) {
   editing.value = s
   // 清掉上一次遗留的报错：否则上次保存失败的红条会在重新打开弹窗时**立即**出现，
   // 让人误以为这次什么都还没提交就已经出错了。
-  formError.value = ''
-  fieldErrs.value = {}
+  resetErrors()
   saveAsk.value = false
   void loadWafTpls()
   if (!s) {
@@ -145,14 +146,6 @@ function initForm(s: Site | null) {
 
 watch(() => props.open, (v) => { if (v) initForm(props.site); else closeView() })
 
-// 自动续期扫描状态摘要：供编辑弹窗内 SSL 区展示"上次/下次扫描"
-function sweepSummary(): string {
-  const s = props.sweep
-  if (!s.last_at) return '尚未运行 · 每日约 04:05 自动扫描'
-  const fmt = (t: number) => fmtDateTime(t)
-  const queued = s.last_queued > 0 ? ` · 上次入队 ${s.last_queued} 张` : ''
-  return `上次 ${fmt(s.last_at)} · 下次约 ${fmt(s.next_at)}${queued}`
-}
 // ── 新建 / 编辑弹窗 ──
 // 目录选择器（站点根目录 + 路由级）：状态与回调在 useSiteDirPickers。
 const { pickerOpen, routePickerIdx, routePickerOpen, openRootPicker, onPickRoot,
@@ -160,10 +153,8 @@ const { pickerOpen, routePickerIdx, routePickerOpen, openRootPicker, onPickRoot,
 // WAF 策略模板（选择器在 WAF 标题行）：打开弹窗拉列表，选中即预填表单字段。
 const { wafTpls, loadWafTpls, pickWafTpl } = useSiteWafTemplate({ form, onFieldChanged: clearFieldErr })
 // 站点编辑弹窗统一行为：Esc 关闭 + 焦点陷阱（审计 U1）
-const modalBox = ref<HTMLElement | null>(null)
 // 编辑弹窗全屏 + 左侧分段导航（2026-10-11，B 方案）：导航 rail 平滑滚动到对应分区，
 // 滚动时高亮当前分区；打开弹窗时复位到顶部与首个分区。
-const modalBody = ref<HTMLElement | null>(null)
 // 分区导航（点按滚动 / 滚动高亮 / 错误红点）：段清单与字段映射见 useSiteSectionNav。
 const { activeSec, secErrs, scrollToSec, onBodyScroll, navSections } = useSiteSectionNav({
   open: () => props.open,
@@ -183,21 +174,7 @@ async function saveRemark(v: string) {
 function closeModal() {
   emit('update:open', false); editing.value = null
   // 关闭即清理：下次打开弹窗一定是干净的，不会"什么都还没提交就顶着上次的红条"。
-  formError.value = ''; fieldErrs.value = {}
-}
-/** 用户一改动该字段就撤掉它的红字提示：问题正在被修，不该继续吓人。 */
-function clearFieldErr(key: string) {
-  if (fieldErrs.value[key]) delete fieldErrs.value[key]
-}
-/**
- * 把出问题的字段滚进视野。用 `nearest`——**已在视野内则纹丝不动**，
- * 只有真的看不见时才最小幅度滚动，避免"错误一出现页面就跳"。
- */
-function revealField(key: string) {
-  nextTick(() => {
-    modalBox.value?.querySelector<HTMLElement>(`[data-f="${key}"]`)
-      ?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
-  })
+  resetErrors()
 }
 // 配置区（SiteConfPanel）本次会话的实时状态 + 保存二选一的状态。
 // 这些 ref 由视图持有：`formError` / `busy` 与证书区、日志清空共用，
@@ -406,53 +383,11 @@ function onSslNotice(msg: string) { toast(msg, 'info') }
         </label>
       </template>
 
-      <!-- 多路由：一个站点内按 URL 前缀分派。渲染为多条 `location ^~ <前缀>`——
-           用 ^~（而非正则）是刻意的：前缀一旦 ^~ 就永不再走正则，于是「用户写的
-           前缀」与「deny/WAF 的正则规则」的优先级变得确定，不取决于书写顺序。 -->
-      <div v-if="form.kind === 'routed'" class="routes" data-f="routes" :class="{ 'has-err': fieldErrs.routes }">
-        <div class="routes-head">
-          <span class="routes-title">路由表<HintTip
-            text="按前缀长度降序匹配；必须有一条 / 兜底。\n典型用法：/ 静态（SPA）+ /api 反代到后端。\n静态路由可单独指定根目录；PHP 路由填入口脚本（如 /public/index.php），整个前缀交给框架自己路由。"
-            label="路由表说明" /></span>
-          <button type="button" class="btn-ghost btn-sm" @click="addRoute()">
-            <Icon name="plus" :size="13" /> 添加路由
-          </button>
-        </div>
-        <div v-for="(r, i) in form.routes" :key="i" class="route-row">
-          <input v-model="r.prefix" class="rt-prefix" placeholder="/api" :aria-label="`第 ${i + 1} 条路由的前缀`" />
-          <select v-model="r.kind" class="rt-kind" :aria-label="`第 ${i + 1} 条路由的类型`">
-            <option value="static">静态</option>
-            <option value="proxy">反向代理</option>
-            <option value="php">PHP</option>
-          </select>
-          <input v-if="r.kind === 'proxy'" v-model="r.upstreams" class="rt-target"
-            placeholder="http://127.0.0.1:3000" :aria-label="`第 ${i + 1} 条路由的后端`" />
-          <input v-else-if="r.kind === 'php'" v-model="r.fpm" class="rt-target"
-            placeholder="unix:/run/php/php8.2-fpm.sock" :aria-label="`第 ${i + 1} 条路由的 php-fpm`" />
-          <template v-else-if="r.kind === 'static'">
-            <label class="rt-root" :title="'留空则用站点根目录；填了则这条静态路由从它自己的目录读文件'">
-              <input v-model="r.root" class="rt-target" placeholder="留空=站点根目录"
-                :aria-label="`第 ${i + 1} 条路由的根目录`" />
-              <button type="button" class="btn-ghost btn-sm rt-dir" :disabled="!canManage"
-                @click="openRouteRootPicker(i)" :aria-label="`浏览第 ${i + 1} 条路由的根目录`">
-                <Icon name="folder" :size="13" /> 目录
-              </button>
-            </label>
-            <label class="rt-spa" :title="'未命中文件时回退到 /index.html（history 路由单页应用）'">
-              <input type="checkbox" v-model="r.spa" /> SPA
-            </label>
-          </template>
-          <input v-if="r.kind === 'php'" v-model="r.frontController" class="rt-target"
-            placeholder="/public/index.php" :disabled="!webSupported"
-            :title="isCaddy ? 'Caddy 下会把整个前缀 rewrite 到该入口脚本（front controller）' : ''"
-            :aria-label="`第 ${i + 1} 条路由的入口脚本`" />
-          <button type="button" class="btn-ghost btn-sm rt-del" aria-label="删除该路由" title="删除该路由"
-            :disabled="form.routes.length <= 1" @click="removeRoute(i)">
-            <Icon name="trash" :size="13" />
-          </button>
-        </div>
-        <p class="field-err" v-if="fieldErrs.routes">{{ fieldErrs.routes }}</p>
-      </div>
+      <!-- 多路由：一个站点内按 URL 前缀分派。行内编辑与增删在 <SiteRoutesEditor>。 -->
+      <SiteRoutesEditor v-if="form.kind === 'routed'" :routes="form.routes"
+        :field-err="fieldErrs.routes" :can-manage="canManage"
+        :web-supported="webSupported" :is-caddy="isCaddy"
+        @add="addRoute()" @remove="removeRoute" @pick-root="openRouteRootPicker" />
 
       <!-- WAF：站点配置的一部分，与其它字段**同一次下发**，故同处一个表单 -->
       </section>
@@ -767,31 +702,8 @@ function onSslNotice(msg: string) { toast(msg, 'info') }
         v-model:manual="confManual" v-model:stale="confStale"
         @changed="emit('reload', true)" @bump-err="bumpErr" />
       </section>
-      <!-- 变更预演：只展示影响面。validated=false 必须原样展示，不能把「预览过」
-           说成「语法已校验」——那要在真实 apply 里跑 nginx -t 才知道。 -->
-      <div v-if="dryRun" id="dry-run-result" class="dry-run" role="status">
-        <div class="dry-run-head">变更预演 · {{ dryRun.name }}
-          <span class="badge badge-warn">未做语法校验</span>
-        </div>
-        <div class="dry-run-grid">
-          <div><span>目标配置</span><code>{{ dryRun.target }}</code></div>
-          <div><span>域名</span><code>{{ dryRun.domains_before.join(', ') || '—' }} → {{ dryRun.domains_after.join(', ') || '—' }}</code></div>
-          <div><span>类型</span><code>{{ dryRun.kind_before || '新建' }} → {{ dryRun.kind_after }}</code></div>
-          <div><span>站点根目录</span><code>{{ dryRun.root_after }}</code></div>
-        </div>
-        <div class="dry-run-actions">
-          <span class="badge" :class="dryRun.actions.write_conf ? 'badge-primary' : ''">{{ dryRun.actions.write_conf ? '将写配置' : '配置不动' }}</span>
-          <span v-if="dryRun.actions.reload_planned" class="badge badge-warn">计划 reload</span>
-          <span v-if="dryRun.actions.backup_manual" class="badge badge-info">覆盖前备份手改配置</span>
-          <span v-if="dryRun.actions.delete_stale.length" class="badge badge-danger">删除旧配置 {{ dryRun.actions.delete_stale.join(', ') }}</span>
-          <span v-if="dryRun.actions.htpasswd_write" class="badge badge-danger">覆盖认证摘要文件</span>
-          <span v-if="dryRun.manual_skip" class="badge badge-warn">手动维护：本次不覆盖磁盘</span>
-        </div>
-        <ul class="dry-run-warnings">
-          <li v-for="(w, i) in dryRun.warnings" :key="i">{{ w }}</li>
-        </ul>
-      </div>
-      <p v-if="dryRunErr" id="dry-run-error" class="err-bar" role="alert">{{ dryRunErr }}</p>
+      <!-- 变更预演结果面板见 <SiteDryRunPanel>（纯展示：影响面 + 失败文案）。 -->
+      <SiteDryRunPanel :result="dryRun" :err="dryRunErr" />
       <!-- 「启用」开关已上移到「基础」分区（见 sec-basic）：它是站点级全局属性，
            摆在弹窗最底部、Nginx 原文编辑器之后，既不属于任何导航分区也找不到。
            保存前的校验语义收进「保存并应用」按钮的悬停提示，不再常驻占一行。 -->
@@ -856,28 +768,6 @@ function onSslNotice(msg: string) { toast(msg, 'info') }
 /* 备注块（022）：标签与其它 blk 字段同规格；组件与标签间距同 input 的 margin-top */
 .remark-lb { display: block; }
 .remark-blk .iremark { margin-top: 6px; }
-/* 多路由表：一个站点内多条 `location ^~ <前缀>`。逐行一条，窄屏自然换行。 */
-.routes { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 8px; }
-.routes-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.routes-title { font-size: var(--fs-12-5); color: var(--c-text); }
-.routes-title em { font-style: normal; margin-left: 8px; color: var(--c-text-dim); font-size: var(--fs-12); }
-/* 一条路由 = 一行：root 是唯一可伸缩项（grow/shrink），其余固定列永不错行；
-   窄到放不下时由 root 收缩兜底，避免 SPA/删除被挤到第二行 */
-.route-row { display: flex; gap: 5px; align-items: center; flex-wrap: nowrap; }
-/* 前缀列固定宽：它是这张表的主键，太宽会让后面的目标字段被挤出视野 */
-.route-row .rt-prefix { flex: 0 0 116px; min-width: 0; }
-.route-row .rt-kind   { flex: 0 0 80px; }
-.route-row .rt-target { flex: 1 1 220px; min-width: 0; }
-.route-row .rt-spa { flex: none; display: flex; align-items: center; gap: 5px;
-  font-size: var(--fs-12-5); color: var(--c-text-dim); white-space: nowrap; }
-/* 原生勾选框必须复位 width——全局 `input { width: 100% }` 会让它撑满整行 */
-.route-row .rt-spa input { width: auto; }
-/* 路由级根目录：label 包 input + 目录按钮，整体占弹性宽 */
-.route-row .rt-root { flex: 1 1 160px; min-width: 0; display: flex; gap: 8px; align-items: center; }
-.route-row .rt-root input { flex: 1 1 auto; min-width: 0; }
-.route-row .rt-dir { flex: none; }
-.route-row .rt-del { flex: none; }
-.routes.has-err .rt-prefix, .routes.has-err .rt-kind { border-color: var(--c-danger); }
 /* 反向代理的「应用模板」选择条。Node/Java/Python/.NET 的接入方式相同（都是
    proxy_pass 到本机端口），差异只在运行时与启动命令——故做成预填模板而非新类型。 */
 .tpl-row { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px;
@@ -974,7 +864,6 @@ function onSslNotice(msg: string) { toast(msg, 'info') }
 /* 整宽元素：跨两列 */
 .modal-body .sector > .blk.full,
 .modal-body .sector > .chk-row.full,
-.modal-body .sector > .routes,
 .modal-body .sector > .tpl-row,
 .modal-body .sector > .waf,
 .modal-body .sector > .cc,
@@ -1099,24 +988,7 @@ function onSslNotice(msg: string) { toast(msg, 'info') }
 /* 与 .fg-hint / .field-err 同一档上边距（6px），说明文字不要各写一档 4/5/6px */
 .root-hint { display: block; margin-top: 6px; }
 .root-hint code { font-size: var(--fs-12); }
-/* 路由表条数无上限会让分区无限增长，给可视上限、滚动收在表内 */
-.routes { max-height: 45vh; overflow-y: auto; }
-/* 标题层级统一：区块标题一律 13px/600（.routes-title 原 12.5px 比同级低半级） */
-.routes-title { font-size: var(--fs-13); }
 /* 模板 chip 选中态加强：此前选中只改边框 + 浅底，与 hover（仅改边框）几乎分不出来 */
 .tpl-chip.is-on { color: var(--c-primary); font-weight: 600; box-shadow: inset 0 0 0 1px var(--c-primary); }
-
-/* 变更预演：只读影响面，底色用信息色而非成功色——它不是「已校验通过」。 */
-.dry-run { margin: 10px 0; padding: 10px 12px; border-radius: var(--radius-sm);
-  border: 1px solid var(--c-border-strong); background: var(--c-surface-2); }
-.dry-run-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px;
-  font-size: var(--fs-13); font-weight: 600; }
-.dry-run-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 12px; }
-.dry-run-grid > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.dry-run-grid span { font-size: var(--fs-12); color: var(--c-text-dim); }
-.dry-run-grid code { font-size: var(--fs-12); overflow-wrap: anywhere; }
-.dry-run-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-.dry-run-warnings { margin: 8px 0 0; padding-left: 18px; font-size: var(--fs-12); color: var(--c-text-dim); }
-@media (max-width: 720px) { .dry-run-grid { grid-template-columns: 1fr; } }
 
 </style>

@@ -13,7 +13,7 @@ vi.mock('@/api/client', () => ({
 }))
 
 const { api } = await import('@/api/client')
-const { emptyForm } = await import('@/composables/useSiteForm')
+const { emptyForm } = await import('@/composables/siteFormModel')
 const { useSiteDryRun } = await import('./useSiteDryRun')
 const { API } = await import('@/api/endpoints')
 

@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 import { resolveSaveError } from './siteSaveError'
 import { ApiError } from '@/api/client'
-import { BACKEND_FIELD } from './useSiteForm'
+import { BACKEND_FIELD } from './siteFormModel'
 
 /** 后端「字段级校验失败」错误的夹具：code 10001 + detail.field/detail.reason。 */
 function fieldErr(field: string, reason: string) {

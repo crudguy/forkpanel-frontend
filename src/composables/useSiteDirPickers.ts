@@ -4,7 +4,7 @@
  * 同一时刻只能开一个 DirectoryPickerDialog：站点级与路由级互斥（不会同时开）。
  */
 import { ref, type Ref } from 'vue'
-import type { SiteForm } from './useSiteForm'
+import type { SiteForm } from './siteFormModel'
 
 export function useSiteDirPickers(form: Ref<SiteForm>) {
   const pickerOpen = ref(false)

@@ -20,7 +20,7 @@ import { api } from '@/api/client'
 import { API } from '@/api/endpoints'
 import {
   DOMAIN_RE, SITE_NAME_RE, applyBody, confSpecNow, type SiteForm,
-} from '@/composables/useSiteForm'
+} from '@/composables/siteFormModel'
 import { resolveSaveError } from '@/composables/siteSaveError'
 import type { Site } from '@/api/types'
 

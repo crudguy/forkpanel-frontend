@@ -11,7 +11,7 @@ import { api } from '@/api/client'
 import { API } from '@/api/endpoints'
 import type { WafTemplate } from '@/api/types'
 import { formWafFromTemplate } from '@/composables/siteWaf'
-import type { SiteForm } from '@/composables/useSiteForm'
+import type { SiteForm } from '@/composables/siteFormModel'
 
 export function useSiteWafTemplate(deps: {
   form: Ref<SiteForm>

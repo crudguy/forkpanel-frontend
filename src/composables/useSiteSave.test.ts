@@ -20,7 +20,7 @@ vi.mock('@/api/client', async (importOriginal) => {
 })
 
 const { api, ApiError } = await import('@/api/client')
-const { emptyForm, confSpecNow } = await import('@/composables/useSiteForm')
+const { emptyForm, confSpecNow } = await import('@/composables/siteFormModel')
 const { useSiteSave } = await import('./useSiteSave')
 const { API } = await import('@/api/endpoints')
 

@@ -15,6 +15,8 @@ import { describe, it, expect } from 'vitest'
 import { readFileSync } from 'node:fs'
 
 const SRC = readFileSync(new URL('./SiteFormDialog.vue', import.meta.url), 'utf8')
+// 路由表（含 frontController 控件）已抽成 SiteRoutesEditor：判据指向真正渲染它的文件。
+const ROUTES = readFileSync(new URL('./SiteRoutesEditor.vue', import.meta.url), 'utf8')
 const TEMPLATE = (() => {
   const a = SRC.indexOf('<template>')
   const b = SRC.lastIndexOf('</template>')
@@ -56,9 +58,9 @@ describe('Caddy 7 类已实装能力：前端不得再置灰', () => {
   }
 
   it('front_controller（r.frontController）不再按 isCaddy 置灰', () => {
-    const idx = TEMPLATE.indexOf('v-model="r.frontController"')
+    const idx = ROUTES.indexOf('v-model="r.frontController"')
     expect(idx, '找不到 frontController 控件').toBeGreaterThan(-1)
-    const tag = TEMPLATE.slice(TEMPLATE.lastIndexOf('<', idx), TEMPLATE.indexOf('>', idx))
+    const tag = ROUTES.slice(ROUTES.lastIndexOf('<', idx), ROUTES.indexOf('>', idx))
     expect(tag).not.toContain(':disabled="isCaddy"')
   })
 
