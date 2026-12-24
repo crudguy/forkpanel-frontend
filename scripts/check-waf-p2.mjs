@@ -31,9 +31,9 @@ check(dlg.length > 1000 && waf.length > 1000 && pure.length > 1000 && tpl.length
   '活性自检：被检查文件都取到内容（取不到即判红）')
 
 // ── P2-1：站点编辑弹窗 → WAF 页定位 ───────────────────────────────
-// 入口已收进 WAF 标题行（与「WAF 防护」标题同一行右侧），不再单独占一行网格。
+// 入口已收进 WAF 标题行（与「启用 WAF」同一行右侧），不再单独占一行网格。
 const wafHead = /<div class="waf-head">([\s\S]*?)<\/div>/.exec(dlg)?.[1] ?? ''
-check(!!wafHead && wafHead.includes('<h5 class="sub-h">WAF 防护</h5>')
+check(!!wafHead && wafHead.includes('v-model="form.wafOn"')
   && count(wafHead, ':to="{ path: \'/waf\', query: { site: editing.name } }"') === 1,
   '编辑弹窗 WAF 标题行内有带站点名的 /waf 入口')
 check(count(wafHead, 'v-if="editing" class="waf-goto"') === 1,

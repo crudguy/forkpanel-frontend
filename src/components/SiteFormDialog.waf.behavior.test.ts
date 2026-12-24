@@ -115,7 +115,7 @@ describe('网站编辑弹窗 · WAF 标题行与 /waf 入口', () => {
     const head = root.querySelector<HTMLElement>('.waf-head')
     expect(head, 'WAF 标题行应存在').toBeTruthy()
     expect(root.querySelector('.waf-goto-row'), '旧入口行已移除').toBeNull()
-    expect(head?.querySelector('h5.sub-h')?.textContent).toBe('WAF 防护')
+    expect(head?.querySelector('.waf-on')?.textContent?.trim()).toBe('启用 WAF')
     const link = head?.querySelector<HTMLAnchorElement>('a.waf-goto')
     expect(link, '编辑态应有 /waf 入口').toBeTruthy()
     expect(link?.textContent?.trim()).toBe('在 WAF 页统一配置')
@@ -134,7 +134,7 @@ describe('网站编辑弹窗 · WAF 标题行与 /waf 入口', () => {
     await openDialog(null)
     const root = modal()
     expect(root.querySelector('.waf-head .waf-goto'), '新建尚无站点名，不渲染 /waf 入口').toBeNull()
-    expect(root.querySelector('.waf-head .sub-h')?.textContent).toBe('WAF 防护')
+    expect(root.querySelector('.waf-head .waf-on')?.textContent?.trim()).toBe('启用 WAF')
     expect(root.querySelector('.waf-head select.waf-tpl'), '新建态也可套用模板').toBeTruthy()
   })
 })
@@ -171,7 +171,7 @@ describe('网站编辑弹窗 · 套用 WAF 策略模板', () => {
   it('模板列表为空时不显示选择器', async () => {
     await openDialog(SITE, [])
     const root = modal()
-    expect(root.querySelector('.waf-head .sub-h')?.textContent).toBe('WAF 防护')
+    expect(root.querySelector('.waf-head .waf-on')?.textContent?.trim()).toBe('启用 WAF')
     expect(root.querySelector('.waf-tpl'), '无模板时不渲染空下拉').toBeNull()
   })
 
@@ -180,7 +180,7 @@ describe('网站编辑弹窗 · 套用 WAF 策略模板', () => {
     try {
       await openDialog(SITE, fakeError(500, 10001, '模板列表失败'))
       const root = modal()
-      expect(root.querySelector('.waf-head .sub-h')?.textContent).toBe('WAF 防护')
+      expect(root.querySelector('.waf-head .waf-on')?.textContent?.trim()).toBe('启用 WAF')
       expect(root.querySelector('.waf-tpl'), '拉取失败不渲染选择器').toBeNull()
       expect(root.querySelector('.waf'), 'WAF 手动配置区仍正常渲染').toBeTruthy()
       expect(warn).toHaveBeenCalled()

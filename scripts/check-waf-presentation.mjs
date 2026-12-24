@@ -54,7 +54,8 @@ check(count(siteNav, "label: '安全与高级'") === 1, 'rail 安全分区名存
 check(count(dlg, '<h4 class="sector-h">安全与高级</h4>') === 1, '正文安全分区名与 rail 一致')
 check(count(siteNav, "label: '日志 · 证书 · 原文'") === 1, 'rail 日志分区名存在')
 check(count(dlg, '<h4 class="sector-h">日志 · 证书 · 原文</h4>') === 1, '正文日志分区名与 rail 一致')
-check(count(dlg, 'class="sub-h"') === 1, 'WAF 区块有独立小节标题')
+check(count(dlg, 'class="waf-on"') === 1 && count(dlg, '.waf-head > .waf-on {') === 1,
+  '启用 WAF 收进 WAF 标题行（独立小节标题已去掉）')
 check(count(dlg, '.modal-body .sector > .waf-head { grid-column: 1 / -1;') === 1,
   'WAF 标题行跨两列（防 scoped 跨列规则失效）')
 

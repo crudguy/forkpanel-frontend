@@ -299,7 +299,7 @@ function onSslNotice(msg: string) { toast(msg, 'info') }
           <option value="routed">多路由（按前缀分派）</option>
         </select>
       </label>
-      <label class="blk full" :class="{ 'has-err': fieldErrs.domains }" data-f="domains"
+      <label class="blk" :class="{ 'has-err': fieldErrs.domains }" data-f="domains"
         title="可填多个，逗号分隔；须解析到本机 IP，否则 HTTPS 证书申请可能失败">域名（逗号分隔）
         <input v-model="form.domains" placeholder="example.com, www.example.com"
           :aria-invalid="!!fieldErrs.domains" @input="clearFieldErr('domains')" />
@@ -458,7 +458,9 @@ function onSslNotice(msg: string) { toast(msg, 'info') }
       <section class="sector" id="sec-secure">
         <h4 class="sector-h">安全与高级</h4>
       <div class="waf-head">
-        <h5 class="sub-h">WAF 防护</h5>
+        <label class="waf-on" title="在被管理站点前生成拦截规则；规则集由系统内置，此处只能选档位与数值">
+          <input type="checkbox" v-model="form.wafOn" :disabled="!webSupported" /> 启用 WAF
+        </label>
         <select v-if="wafTpls.length" class="waf-tpl" :value="0" :disabled="!webSupported" @change="pickWafTpl"
           aria-label="套用 WAF 策略模板" title="套用策略模板：覆盖档位、限速、连接数、方法白名单、路径限速、空闲超时与 IP 名单并开启 WAF（不含观察模式）">
           <option :value="0">套用策略模板…</option>
@@ -468,9 +470,6 @@ function onSslNotice(msg: string) { toast(msg, 'info') }
           title="到 WAF 页细调方法白名单、路径限速与空闲超时">在 WAF 页统一配置</RouterLink>
       </div>
       <div class="waf">
-        <label class="inline" title="在被管理站点前生成拦截规则；规则集由系统内置，此处只能选档位与数值">
-          <input type="checkbox" v-model="form.wafOn" :disabled="!webSupported" /> 启用 WAF
-        </label>
         <template v-if="form.wafOn">
           <label :class="{ 'has-err': fieldErrs.wafProfile }" data-f="wafProfile"
             title="内置规则集档位：基础覆盖常见注入/穿越；严格额外拦截空 UA 与非常见方法（误杀率更高）">档位
@@ -566,7 +565,7 @@ function onSslNotice(msg: string) { toast(msg, 'info') }
            三类都是「字段固定、极易写错、出错后果严重」——手写 `if ($host …)` 有陷阱、
            ssl_ciphers 抄错会让老客户端连不上、rewrite 是新手最大的坑，故做成表单
            由渲染器产出。TLS 项仅在站点已有证书时才会写进配置（前端如实说明）。 -->
-      <div class="adv">
+      <div class="adv adv-tls">
         <div class="adv-head">
           <span class="adv-title"><Icon name="shield" :size="14" /> 高级配置<HintTip
             text="TLS 与 HSTS 仅在站点已有证书时才会写进配置；www 跳转与伪静态随「保存并应用」重新渲染。"
@@ -836,13 +835,9 @@ function onSslNotice(msg: string) { toast(msg, 'info') }
 </template>
 
 <style scoped>
-/* WAF 区块：位于站点编辑弹窗内，用虚线分隔以表明它是站点配置的一部分而非并列项。
-   ⚠️ 曾用 flex-wrap 排这 4 个控件：570px 内容宽装不下「勾选 + 档位 + CC + 突发桶」，
-   且折点取决于「档位」下拉最长 option 的宽度（基础 ≈300px / 严格 ≈360px 折法不同）——
-   实测要么折成 3+1、要么 2+2：勾选框浮在 select 行、突发桶标签与输入分家，视觉错乱。
-   改为确定性网格：勾选行独占一行（与上方 SPA 回退的勾选行同构），字段行三段式——
-   档位弹性吸收余量，CC / 突发桶两列按标签宽度自适应（max-content 保证标签不折行）。 */
-.waf { display: grid; grid-template-columns: minmax(96px, 1fr) max-content max-content;
+/* WAF 区块（虚线分隔表明它是站点配置的一部分）：「启用 WAF」在上方 .waf-head 同行，
+   字段行四段式——档位弹性吸收余量，CC / 突发桶 / 并发连接数按标签宽自适应，观察模式与 IP 名单跨整行。 */
+.waf { display: grid; grid-template-columns: minmax(140px, 1fr) max-content max-content max-content;
   align-items: start; gap: 10px 14px; margin-top: 10px;
   border-top: 1px dashed var(--c-border); padding-top: 10px; }
 .waf > label.inline { grid-column: 1 / -1; }
@@ -969,6 +964,8 @@ function onSslNotice(msg: string) { toast(msg, 'info') }
    证书列表 / 提示）整宽跨两列。整列块用 1fr 1fr，列间距 18、行距 14。 */
 .modal-body .sector { max-width: 980px; margin: 0 auto 22px;
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 18px; row-gap: 14px; align-items: start; }
+/* 基础信息首行三列：名称 / 类型 / 域名同行，域名可填多个故给略宽权重；其余字段仍跨整行 */
+.modal-body .sector#sec-basic { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.35fr); }
 /* 分区之间补一条分隔线：滚动长表单时边界只靠标题文字可辨，与左侧 rail 的「分段」感对不上 */
 .modal-body .sector + .sector { border-top: 1px solid var(--c-border); padding-top: 20px; }
 /* ⚠️ 必须写 margin:0 而不是只写 margin-bottom：main.css 的 `.modal .blk { margin: 12px 0 }`
@@ -987,10 +984,12 @@ function onSslNotice(msg: string) { toast(msg, 'info') }
 /* 网格子项一律由 row-gap 控距：.hint-note 自带 14px 下边距，与 row-gap 叠加成 28px，
    比字段之间的 14px 多一倍。 */
 .modal-body .sector > .hint-note { margin-bottom: 0; }
-/* WAF 标题行：标题 + 策略模板选择 + /waf 入口同处一行，不再为入口单占一行网格 */
+/* WAF 标题行：启用 WAF + 策略模板选择 + /waf 入口同处一行，不再为入口单占一行网格 */
 .modal-body .sector > .waf-head { grid-column: 1 / -1; display: flex; align-items: center;
   gap: 6px 12px; flex-wrap: wrap; }
-.waf-head .sub-h { margin: 0 auto 0 0; font-size: var(--fs-13); font-weight: 600; color: var(--c-text); }
+.waf-head > .waf-on { display: inline-flex; align-items: center; gap: 6px;
+  margin: 0 auto 0 0; font-size: var(--fs-13); color: var(--c-text); white-space: nowrap; }
+.waf-head > .waf-on input { width: auto; }
 .waf-tpl { width: auto; max-width: 170px; height: 28px; padding: 0 8px; font-size: var(--fs-12); }
 .waf-goto { font-size: var(--fs-12); white-space: nowrap; }
 .waf-goto:hover { text-decoration: underline; }
@@ -1024,6 +1023,8 @@ function onSslNotice(msg: string) { toast(msg, 'info') }
    做成两列网格反而会让跟随出现的输入框跳位。 */
 .adv { margin-top: 10px; border-top: 1px dashed var(--c-border); padding-top: 12px;
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 18px; row-gap: 11px; align-items: start; }
+/* 高级配置首行：www 跳转 / TLS 版本下限 / 加密套件档位 三列同行 */
+.adv.adv-tls { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 /* 卡片内简单输入框双列；标题 / 整宽文本域 / 提示 / 日志操作条跨两列 */
 /* 同 .sector：必须整条 margin 归零，否则 .modal .blk 的 margin-top:12px 与 row-gap 叠加 */
 .modal-body .adv > .blk { margin: 0; }
@@ -1045,9 +1046,8 @@ function onSslNotice(msg: string) { toast(msg, 'info') }
    都是 9.8px。别改成 6px「求一致」，那会让 IP 白/黑名单比别的字段低 3.4px。 */
 .adv-text { width: 100%; min-height: 74px; resize: vertical; font-size: var(--fs-14); line-height: 1.55; margin-top: 2.6px; }
 .adv-warn { margin: 6px 0 8px; }
-/* HSTS 整组通栏：勾选后长出的附加项收在组内（左侧竖线 + 缩进），不再散落在
-   双列网格里与半宽字段同行错位、左右高度不齐。勾选行在网格里与左列控件同轴居中。 */
-.adv-chk { align-self: center; }
+/* HSTS 整组通栏：勾选行独占一行，附加项收在通栏缩进组内（左侧竖线），不与 TLS 字段错位。 */
+.adv-chk { grid-column: 1 / -1; }
 .hsts-sub {
   grid-column: 1 / -1;
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
