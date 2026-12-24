@@ -14,7 +14,7 @@
 import { describe, it, expect, afterEach } from 'vitest'
 import { ref as vueRef, type Ref } from 'vue'
 import { API } from '@/api/endpoints'
-import { capsAllOk, mountView, type Mounted } from '@/test/mount'
+import { mountView, type Mounted } from '@/test/mount'
 import DatabasesView from '@/views/DatabasesView.vue'
 
 // 与后端 ALL_ENGINES 对齐的极简夹具（只需 external 标志即可驱动 ext 门控）

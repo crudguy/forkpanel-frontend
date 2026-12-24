@@ -43,7 +43,7 @@ import { useTableControls, type SortColumn } from '@/composables/useTableControl
 import { matchFields } from '@/composables/listSearch'
 import { useDbTest, testLabel, testTitle } from '@/composables/useDbTest'
 import { useDbBrowse } from '@/composables/useDbBrowse'
-import { hasSchemaLayer, resolveInitialDb, tableOptionLabel } from '@/composables/dbBrowsePath'
+import { hasSchemaLayer, tableOptionLabel } from '@/composables/dbBrowsePath'
 
 interface Conn {
   id: number; name: string; engine: string; host: string | null

@@ -12,7 +12,7 @@
  * 「成功后刷新三个列表」的回调，避免本模块直接碰软件/服务列表状态。
  */
 import { ref, type Ref } from 'vue'
-import { api, errorText } from '@/api/client'
+import { api } from '@/api/client'
 import { API } from '@/api/endpoints'
 import { TASK_FINISHED, taskStateBadge, taskStateLabel, type TaskRun } from '@/api/types'
 

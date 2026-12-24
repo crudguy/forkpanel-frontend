@@ -18,7 +18,6 @@
  */
 import { ref } from 'vue'
 import { useModal } from '@/composables/useModal'
-import { api } from '@/api/client'
 import { API } from '@/api/endpoints'
 import Icon from '@/components/Icon.vue'
 import HintTip from '@/components/HintTip.vue'

@@ -27,7 +27,6 @@
  * 影响区块本体。
  */
 import { computed, ref, toRef } from 'vue'
-import { useModal } from '@/composables/useModal'
 import { toast } from '@/composables/useToast'
 import { api, errorText, isUnsupported } from '@/api/client'
 import { API } from '@/api/endpoints'

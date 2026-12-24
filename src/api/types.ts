@@ -1,7 +1,4 @@
 import { ref } from 'vue'
-import type { components as GenComponents } from './gen/types'
-
-export type GenSchemas = GenComponents['schemas']
 
 /**
  * 能力矩阵类型与判定。
@@ -1001,14 +998,6 @@ export interface DnsCred {
   last_check_msg: string
   created_at: number
   updated_at: number
-}
-
-/** 凭据校验结果（`POST /dns/credentials/{provider}/check`）。 */
-export interface DnsCredCheck {
-  ok: boolean
-  message: string
-  zones: string[]
-  checked_at: number
 }
 
 /** 自动续期扫描状态（`GET /certs/renew-sweep`）。CertsView 与 SitesView 都要拉

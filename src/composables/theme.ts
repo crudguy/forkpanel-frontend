@@ -48,16 +48,6 @@ export function getTheme(): ThemeMode {
 /** 模块级单例：两处 UI 共享；切主题只经 setTheme 写入。 */
 export const themeMode = ref<ThemeMode>(getTheme())
 
-/** 本机是否显式选过主题？null = 从未表态（localStorage 没有合法值）。 */
-export function storedTheme(): ThemeMode | null {
-  try {
-    const v = localStorage.getItem(KEY)
-    return isThemeMode(v) ? v : null
-  } catch {
-    return null
-  }
-}
-
 /** jsdom / 老浏览器没有 matchMedia：缺它时按暗色解析，不让启动崩。 */
 function systemQuery(): MediaQueryList | null {
   return typeof window !== 'undefined' && typeof window.matchMedia === 'function'

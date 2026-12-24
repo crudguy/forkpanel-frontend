@@ -51,9 +51,6 @@ export function setDisplayPrefsEnabled(v: boolean) {
     : null)
 }
 
-/** 最近一次从服务端拉到的快照，供测试 / 调试读取；不参与写入判断。 */
-let loaded: UserPreferences | null = null
-
 /** 写服务端。未登录 / 未加载时不发请求（本机 setter 已经生效，此处静默跳过）。 */
 export async function pushDisplayPref(patch: Partial<UserPreferences>): Promise<void> {
   if (!enabled) return
@@ -67,7 +64,6 @@ export async function pushDisplayPref(patch: Partial<UserPreferences>): Promise<
  */
 export async function syncDisplayPrefsFromServer(): Promise<void> {
   const r = await api.get<UserPreferences>(API.preferences.self())
-  loaded = r
   // 密度：服务端有值以它为准并写回本机；null 且有显式值则回填一次。
   // 服务端值一律走 apply*（只写本机、不 emit），否则同步本身会 PATCH 回去。
   // 主题已不在此列（浏览器级，见文件头说明）。
@@ -102,9 +98,4 @@ export async function syncDisplayPrefsFromServer(): Promise<void> {
   else if (storedNavCollapsed() != null) {
     await pushDisplayPref({ nav_collapsed: storedNavCollapsed()! })
   }
-}
-
-/** 供测试与调试读取最近一次加载的快照。 */
-export function loadedDisplayPrefs(): UserPreferences | null {
-  return loaded
 }

@@ -31,14 +31,13 @@ import Icon from '@/components/Icon.vue'
 import RefreshBtn from '@/components/RefreshBtn.vue'
 import HelpBtn from '@/components/HelpBtn.vue'
 import HelpDrawer from '@/components/HelpDrawer.vue'
-import { useModal } from '@/composables/useModal'
 import { filterEntries, filterHint } from '@/composables/fileFilter'
 import { useFileTabs, type FileEntry as Entry } from '@/composables/useFileTabs'
-import { useFileBatch, type FileAsk } from '@/composables/useFileBatch'
+import { useFileBatch } from '@/composables/useFileBatch'
 import { MULTIPART_THRESHOLD, useFileUpload } from '@/composables/useFileUpload'
 import { hasFiles, droppedFiles, createDragDepth, dropHint } from '@/composables/fileDrop'
 import {
-  buildAllowedCrumbs, collapseCrumbs, dirLabel, enclosingRoot, isOctalMode, isWithinRoots, joinPath, parentPath,
+  buildAllowedCrumbs, collapseCrumbs, dirLabel, enclosingRoot, isWithinRoots, joinPath, parentPath,
 } from '@/composables/filePath'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import TrashPanel from '@/components/TrashPanel.vue'

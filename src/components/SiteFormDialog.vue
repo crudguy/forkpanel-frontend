@@ -32,7 +32,7 @@
 import { ref, computed, nextTick, watch } from 'vue'
 import { useModal } from '@/composables/useModal'
 import { toast } from '@/composables/useToast'
-import { api, errorText, isUnsupported } from '@/api/client'
+import { api } from '@/api/client'
 import { API } from '@/api/endpoints'
 import {
   fmtDateTime,

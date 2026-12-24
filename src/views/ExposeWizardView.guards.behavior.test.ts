@@ -22,7 +22,7 @@ import { mountView, capsAllOk, type Mounted } from '@/test/mount'
 import { fakeError } from '@/test/apiFake'
 import ExposeWizardView from '@/views/ExposeWizardView.vue'
 import {
-  status, routesFor, APPLY_OK, APPLY_ERR, REMOVE_OK, REMOVE_ERR,
+  status, routesFor, APPLY_OK, APPLY_ERR, REMOVE_ERR,
   button, dialog, confirmButton, setNative, applyForm, chooseTls, certInput, outputPre,
 } from './exposeWizardFixture'
 

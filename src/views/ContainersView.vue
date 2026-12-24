@@ -30,10 +30,9 @@
  * **仍不提供**（非安全刻意排除）：网络的创建/删除与容器接入/断开、卷的创建/删除、
  * compose 项目级 `logs`（容器级日志已开放；项目级请用 `docker compose logs` CLI）。
  */
-import { ref, onMounted, onUnmounted, computed, watch } from 'vue'
+import { ref, onUnmounted, computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, errorText } from '@/api/client'
-import { useAsync } from '@/composables/useAsync'
 import { API } from '@/api/endpoints'
 import { useAuthStore } from '@/stores/auth'
 import { CAP } from '@/api/types'
@@ -43,7 +42,6 @@ import Icon from '@/components/Icon.vue'
 import HelpBtn from '@/components/HelpBtn.vue'
 import TabBar from '@/components/TabBar.vue'
 import HelpDrawer from '@/components/HelpDrawer.vue'
-import type { StackServicePayload } from '@/composables/stackForm'
 import { toast } from '@/composables/useToast'
 import { usePolling } from '@/composables/usePolling'
 import { createInstallProgress, fmtElapsed } from '@/composables/installProgress'

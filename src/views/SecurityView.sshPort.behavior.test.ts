@@ -14,7 +14,7 @@ import { describe, it, expect, afterEach } from 'vitest'
 import SecurityView from '@/views/SecurityView.vue'
 import { mountView, type Mounted } from '@/test/mount'
 import { API } from '@/api/endpoints'
-import { fakeRaw, type FakeRoute } from '@/test/apiFake'
+import type { FakeRoute } from '@/test/apiFake'
 import { SSH_PORT_CONFIRM_WORD, type SshPortState } from '@/composables/sshPort'
 
 const BASELINE = [

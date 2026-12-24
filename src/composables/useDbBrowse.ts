@@ -9,7 +9,7 @@
  * 比对序号，丢弃过期结果。否则快速切库/翻页会出现「刚点进去闪一下空库再变成有表」，
  * 或者旧表的数据盖到新表上。
  */
-import { ref, computed, watch, type Ref } from 'vue'
+import { ref, computed, type Ref } from 'vue'
 import { api, errorText } from '@/api/client'
 import { API } from '@/api/endpoints'
 import {

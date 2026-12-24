@@ -8,7 +8,7 @@
  */
 import { describe, it, expect } from 'vitest'
 import {
-  fmtNet, fmtMem, cpuTextOf, memPctOf, diskPctOf, coresOf,
+  fmtNet, fmtMem, memPctOf, diskPctOf, coresOf,
   loadPctOf, loadToneOf, overviewCards, cardDetailFor, alertsOf, hotOf,
   type Overview,
 } from './dashboardMetrics'
