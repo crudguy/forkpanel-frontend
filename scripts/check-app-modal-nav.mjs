@@ -137,8 +137,18 @@ function check(s, nav = navSrc, view = viewSrc, siteNav = siteNavSrc) {
     ['分区网格（基础 + 响应式）', '.app-modal .modal-body .sector {', 2],
     ['错误红点', '.app-modal .nav-dot {', 1],
     ['响应式', '@media (max-width: 720px), (max-height: 600px) {', 1],
+    ['进程段两列（运行用户 + 崩溃自动重启同行）',
+      '.app-modal .modal-body .sector#sec-process {\n  grid-template-columns: minmax(0, 1fr) max-content;', 1],
   ]) {
     if (count(css, needle) !== want) fail(`[5] <style> 块内 CSS ${id} 出现 ${count(css, needle)} 次（应为 ${want}）`)
+  }
+  // [5b] 运行用户不可跨整行，且「崩溃自动重启」必须紧随其后落右列：
+  // 任一项回退都会让勾选行独占一整行、运行用户右侧留出大片空白。
+  const runUserLb = '<label class="blk" :class="{ \'has-err\': fieldErrs.run_user }" data-f="run_user">'
+  if (count(s, runUserLb) !== 1) fail('[5b] 运行用户字段未在进程段占单列（模板 class 需为 blk、不可带 full）')
+  const afterRun = s.slice(s.indexOf(runUserLb) + runUserLb.length)
+  if (!/^\s*<span class="blk-lb">运行用户[\s\S]{0,900}?id="app-restart"/.test(afterRun)) {
+    fail('[5b] 崩溃自动重启未紧随运行用户字段（同行右列布局失效）')
   }
 
   // [7] 视图必须真的挂上这个弹窗，并把「打开哪一个」与只读数据传进去。
@@ -166,6 +176,9 @@ const mutants = [
   ['删一个 section', s => s.replace('<section class="sector" id="sec-hosting">', '<section class="sector" id="gone">')],
   // 真实踩过的坑：CSS 被追加到 </style> 之后，源码里全都在，浏览器却一条都没加载。
   ['CSS 移出 style 块', s => s.replace('@media (max-width: 720px), (max-height: 600px) {', '\n</style>\n@media (max-width: 720px), (max-height: 600px) {')],
+  // [5b] 的自证：运行用户跨整行 / 进程段失去弹性+内容宽两列，都必须判红
+  ['运行用户改回跨整行', s => s.replace('<label class="blk" :class="{ \'has-err\': fieldErrs.run_user }"', '<label class="blk full" :class="{ \'has-err\': fieldErrs.run_user }"')],
+  ['进程段改回两等分', s => s.replace('.sector#sec-process {\n  grid-template-columns: minmax(0, 1fr) max-content;', '.sector#sec-process {\n  grid-template-columns: repeat(2, minmax(0, 1fr));')],
 ]
 for (const [name, mutate] of mutants) {
   const m = mutate(src)

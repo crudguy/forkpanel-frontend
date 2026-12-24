@@ -535,7 +535,7 @@ const { close: modalClose } = useModal(() => props.open, modalBox, close)
                 <span v-if="fieldErrs.exec_start" class="field-err">{{ fieldErrs.exec_start }}</span>
               </label>
 
-              <label class="blk full" :class="{ 'has-err': fieldErrs.run_user }" data-f="run_user">
+              <label class="blk" :class="{ 'has-err': fieldErrs.run_user }" data-f="run_user">
                 <span class="blk-lb">运行用户<HintTip :text="runUserHintText" label="运行用户说明" /></span>
                 <input v-model="form.runUser" placeholder="留空则自动分配 site-&lt;应用名&gt;" list="app-run-user-suggest"
                   :aria-invalid="!!fieldErrs.run_user" @input="clearFieldErr('run_user')" />
@@ -711,15 +711,14 @@ const { close: modalClose } = useModal(() => props.open, modalBox, close)
   grid-template-columns: minmax(0, 1fr) 200px minmax(0, 1.15fr);
 }
 /* 短字段旁的勾选行占同行右列：底对齐后再留 9px，使 20px 的勾选行落在
-   38px 输入框的垂直中线上。（进程配置段的勾选行是独立一行，见下方覆盖） */
+   38px 输入框的垂直中线上。运行用户、域名两段共用此排法。 */
 .app-modal .modal-body .sector > .chk-row.chk-inline {
   grid-column: auto; align-self: end; margin: 0 0 9px; white-space: nowrap;
 }
-/* 进程配置：工作目录 / 启动命令 / 运行用户 三行同宽（都跨整行），
-   「崩溃自动重启」另起一行。运行用户此前固定 340px、勾选行并排在右侧，
-   输入框比上方启动命令短一截，看着像两套栅格。 */
-.app-modal .modal-body .sector#sec-process > .chk-row.chk-inline {
-  grid-column: 1 / -1; align-self: start; margin: 0;
+/* 进程配置：工作目录 / 启动命令跨整行；运行用户吃剩余宽 + 崩溃自动重启按内容宽同行。
+   此前勾选行独占一整行，运行用户输入框右侧大片留白。 */
+.app-modal .modal-body .sector#sec-process {
+  grid-template-columns: minmax(0, 1fr) max-content;
 }
 /* 网站托管：域名（可能多个，吃剩余宽）+ 托管勾选（按内容宽） */
 .app-modal .modal-body .sector#sec-hosting {
