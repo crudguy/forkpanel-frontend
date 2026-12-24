@@ -23,8 +23,10 @@ const props = defineProps<{
   /**
    * 长内容页滚动时把 Tab 吸在顶栏下方（topbar 已 sticky 占 58px）。
    * 只给整页滚动且 TabBar 无 overflow 祖先的页面开（主机监控 / 日志 / 任务 / 安全中心）；
-   * 整页定高页（容器 / 服务 / WAF 等）自身不滚，Tab 本就不动；设置页的 Tab 包在
-   * .tabs-row(overflow-x:auto) 里，overflow 祖先会截断 sticky，故都不开。
+   * 整页定高页（容器 / 服务 / WAF 等）自身不滚，Tab 本就不动。
+   * ⚠ 受控模式的 .tabs-row 是 overflow-x:auto 的横滚容器，overflow 祖先会截断 sticky，
+   * 这类页不能传本 prop（设置了也不生效）；设置页的吸顶因此落在 row 上
+   * （main.css 的 .tabs-row-sticky）。
    * 默认 false：既有调用方零影响。
    */
   sticky?: boolean

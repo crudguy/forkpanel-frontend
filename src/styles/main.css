@@ -526,6 +526,17 @@ td button { vertical-align: middle; }
 /* 页签条容器（受控模式）：窄屏让这一条自身横滚，不把整页撑出横向滚动条。
    四页（设置/备份/数据库/WAF）共用，别再各写一份 max-width/overflow/margin。 */
 .tabs-row { max-width: 100%; overflow-x: auto; margin-bottom: 12px; }
+/* 设置页页签吸顶（整页滚动，Tab 必须一直可切换）。吸顶只能落在 row 上：
+   row 自己就是 overflow-x:auto 的滚动容器，内部的 .tabs 再加 sticky 会被这个
+   overflow 祖先截断（详细原因见 TabBar.vue 的 sticky 说明）。
+   row 贴顶栏下缘，底色铺满整条盖住滚过的卡片；横滚仍由 row 内部完成，窄屏行为不变。
+   12px 间距改用 padding-bottom 而不是 margin：margin 不参与背景绘制，吸顶时卡片
+   会从条下方那 12px 空隙里闪一下（与 ServicesView .head-sticky 同一处置）。 */
+.tabs-row.tabs-row-sticky {
+  position: sticky; top: var(--topbar-h); z-index: 20;
+  background: var(--c-bg);
+  margin-bottom: 0; padding-bottom: 12px;
+}
 
 /* ── 卡片顶栏工具条 ── */
 /* 范式见 ProcessesView（.procs-toolbar + .card.flush.procs-card）：把「刷新 / 新建」

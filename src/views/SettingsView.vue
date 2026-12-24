@@ -160,7 +160,9 @@ onMounted(async () => {
 
 <template>
   <div>
-    <div v-if="visibleTabs.length > 1" class="tabs-row">
+    <!-- tabs-row-sticky：本页整页滚动，页签条要吸在顶栏下方（其余三页是定高列表页，
+         自身不滚，用普通 .tabs-row 即可）。 -->
+    <div v-if="visibleTabs.length > 1" class="tabs-row tabs-row-sticky">
       <TabBar :tabs="visibleTabs" :model-value="activeTab" @change="setTab" />
     </div>
 

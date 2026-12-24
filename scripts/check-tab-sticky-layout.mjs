@@ -1,14 +1,16 @@
 #!/usr/bin/env node
-// 页签吸顶布局守卫（2026-12-18 两项 UI 反馈修复）。
+// 页签吸顶布局守卫（2026-12-18 两项 UI 反馈修复 + 设置页吸顶）。
 //
 // 为什么需要：两个 bug 都是「构建/类型/DOM 断言全绿，只有真机几何看得见」——
 //   ① 软件与服务页的软件页签整页滚动，Tab 没吸顶，滚到中部看不到在哪一签；
 //   ② 定高列表页（进程/防火墙/审计/计划/任务）里 sticky Tab 的 top:58px 被
 //      当偏移加到静态位置，在顶栏下留 58px 空白块，审计页 Tab 按钮还压到筛选卡上。
+//   ③ 设置页整页滚动，但页签条包在 .tabs-row(overflow-x:auto) 里——overflow 祖先
+//      会截断内部 .tabs 的 sticky，Tab 跟着内容滚走，切签必须先滚回顶部。
 // 真机已量过（改前 tab.top 80→138，改后回 80；软件页 tab 滚 300px 仍固定 85），
-// 这里用源码守卫钉住两条契约，防止后续改动让它们悄悄回潮。
+// 这里用源码守卫钉住三条契约，防止后续改动让它们悄悄回潮。
 //
-// 判据指向被检查的文件（main.css / ServicesView.vue），并做坏样本自检：
+// 判据指向被检查的文件（main.css / ServicesView.vue / SettingsView.vue），并做坏样本自检：
 // 正则写错导致「没找到 = 通过」时守卫须真转红（见脚本末尾 selfTest）。
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -17,6 +19,7 @@ import { fileURLToPath } from 'node:url'
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const MAIN_CSS = readFileSync(join(ROOT, 'src/styles/main.css'), 'utf8')
 const SERVICES = readFileSync(join(ROOT, 'src/views/ServicesView.vue'), 'utf8')
+const SETTINGS = readFileSync(join(ROOT, 'src/views/SettingsView.vue'), 'utf8')
 
 function fail(msg) { console.error('✗ ' + msg); process.exit(1) }
 
@@ -56,6 +59,19 @@ if (!/padding:\s*var\(--content-pt\)/.test(body)) {
   fail('.head-sticky 未补等量 padding-top（控件视觉位置会随滚动改变）')
 }
 
+// ── 判据 3：设置页页签条吸顶（issue 3）─────────────────────────────────
+// 模板侧：必须挂上 row 级吸顶类——吸顶只能落在 .tabs-row 上（它是 overflow-x 横滚容器，
+// 内部 .tabs 的 sticky 会被截断），只写 tabs-row 等于没吸顶。
+if (!/class="tabs-row tabs-row-sticky"/.test(SETTINGS)) {
+  fail('设置页页签条未挂 tabs-row-sticky——整页滚动时 Tab 会跟着内容滚走')
+}
+// 样式侧：sticky + top 取顶栏高 + 不透明底色（半透明会让滚过的卡片透出来）。
+const rowSticky = decls(MAIN_CSS, '.tabs-row.tabs-row-sticky')
+if (rowSticky.length !== 1) fail(`.tabs-row.tabs-row-sticky 声明块应有且仅有 1 处，实测 ${rowSticky.length} 处`)
+if (!/position:\s*sticky/.test(rowSticky[0])) fail('设置页页签条未设 position:sticky（吸顶失效）')
+if (!/top:\s*var\(--topbar-h\)/.test(rowSticky[0])) fail('设置页页签条 top 未取 --topbar-h（吸顶阈值与顶栏不一致）')
+if (!/background:\s*var\(--c-bg\)/.test(rowSticky[0])) fail('设置页页签条底色不透明（滚过的卡片会透出来）')
+
 // ── 活性自检：坏样本必须让每条判据真转红 ───────────────────────────────
 function selfTest() {
   const badOff = MAIN_CSS.replace('position: static; }', 'position: sticky; }')
@@ -71,9 +87,18 @@ function selfTest() {
   if (decls(badBlock[0], '.head-sticky').some(b => /position:\s*sticky/.test(b) && /top:\s*var\(--topbar-h\)/.test(b))) {
     throw new Error('自检失败：sticky→static 没被检出')
   }
+  const badSettings = SETTINGS.replace('class="tabs-row tabs-row-sticky"', 'class="tabs-row"')
+  if (/class="tabs-row tabs-row-sticky"/.test(badSettings)) {
+    throw new Error('自检失败：设置页 tabs-row-sticky 缺失没被检出')
+  }
+  const badRowCss = MAIN_CSS.replace(/\.tabs-row\.tabs-row-sticky \{[^}]*\}/, '.tabs-row.tabs-row-sticky {\n  margin-bottom: 0;\n}')
+  if (/position:\s*sticky/.test(decls(badRowCss, '.tabs-row.tabs-row-sticky')[0] ?? '')) {
+    throw new Error('自检失败：设置页 row 吸顶被摘掉没被检出')
+  }
 }
 selfTest()
 
 console.log('✓ 定高列表页 Tab 取消吸顶（.shell:has(.list-fill) .tabs.tabs-sticky → static）')
 console.log("✓ 软件页签工具行吸顶（head-sticky on tab==='software'，阈值/偏移补偿齐全）")
+console.log('✓ 设置页页签条吸顶（.tabs-row-sticky：sticky + top:--topbar-h + 不透明底色）')
 console.log('check-tab-sticky-layout: PASS')
