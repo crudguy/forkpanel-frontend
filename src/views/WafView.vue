@@ -636,9 +636,11 @@ onMounted(() => { void load(); void loadEvents(); void loadAlert() })
                 {{ (t.ip_deny ?? []).length ? (t.ip_deny ?? []).join(', ') : '—' }}
               </td>
               <td class="col-actions">
-                <button class="btn-ghost btn-sm" :disabled="!canApply || !sites.length" :title="canApply ? '套用到站点' : '无 site.manage 权限或 Web 服务器不可用'" @click="openApplyTpl(t)">套用</button>
-                <button v-if="canManage" class="btn-ghost btn-sm" @click="openEditTpl(t)">编辑</button>
-                <button v-if="canManage" class="btn-ghost btn-sm danger" @click="delTpl = t">删除</button>
+                <!-- 宽屏「图标 + 文字」，≤1400 由 main.css 的 .tool-label 统一收成纯图标；
+                     收字后 aria-label 是唯一可访问名称。 -->
+                <button class="btn-ghost btn-sm" :disabled="!canApply || !sites.length" :title="canApply ? '套用到站点' : '无 site.manage 权限或 Web 服务器不可用'" aria-label="套用到站点" @click="openApplyTpl(t)"><Icon name="check" :size="13" /><span class="tool-label">套用</span></button>
+                <button v-if="canManage" class="btn-ghost btn-sm" aria-label="编辑" @click="openEditTpl(t)"><Icon name="edit" :size="13" /><span class="tool-label">编辑</span></button>
+                <button v-if="canManage" class="btn-ghost btn-sm danger" aria-label="删除" @click="delTpl = t"><Icon name="trash" :size="13" /><span class="tool-label">删除</span></button>
               </td>
             </tr>
           </tbody>
@@ -1041,7 +1043,12 @@ col.w-tburst { width: 90px; }
 col.w-tconn { width: 84px; }
 col.w-tipa { width: 112px; }
 col.w-tipd { width: 112px; }
-col.w-tacts { width: 170px; }
+col.w-tacts { width: 230px; }
+/* ≤1400 由全局 .tool-label 收字：3×29 + 2×6 + 26 = 125，取 130。
+   ⚠ 必须排在基础档之后：同特异性下后者赢，且 >=1440 档在窄屏不生效。 */
+@media (max-width: 1400px) {
+  col.w-tacts { width: 130px; }
+}
 /* ── 宽屏列宽（>=1440）：站点表 9 列、模板表 7 列全按「内容 / 控件实宽」给定宽 ──
    table-layout:fixed 下 Chrome 会把容器余量按这些宽度**等比**分给每一列
    （实测 1920 视口表宽 1640：站点表 1640/1146=1.43 倍；模板表同理）。
@@ -1050,8 +1057,8 @@ col.w-tacts { width: 170px; }
    宽度口径：档位 / 限速 / 连接数三列含格内小入口（方法 / 路径 / 超时），
    比只有控件时各宽 18~38px；访问控制仍占 250px（两个 IP 输入各 ~160px），
    域名收窄到 120px（只读 + title）。
-   ⚠ 断点与列宽绑定（同 SitesView 的 1799 例外，不是通用视口档位）：两张表总和
-   分别 1146 / 1072px，均 <= 1440 视口下实测容器 1160px，否则这一档就会横向滚动；
+   ⚠ 断点与列宽绑定（不是通用视口档位）：两张表总和
+   分别 1146 / 1132px，均 <= 1440 视口下实测容器 1160px，否则这一档就会横向滚动；
    <1440 沿用上面的「唯一弹性列」布局——中小屏余量本就少，硬铺理想宽反而撑出横滚。 */
 @media (min-width: 1440px) {
   col.w-wfname { width: 124px; }
@@ -1074,7 +1081,7 @@ col.w-tacts { width: 170px; }
   col.w-tconn { width: 94px; }
   col.w-tipa { width: 152px; }
   col.w-tipd { width: 152px; }
-  col.w-tacts { width: 170px; }
+  col.w-tacts { width: 230px; }
 }
 /* 操作列下限（审计 U-窄屏）：已抽到公共 .col-actions（main.css），此处不再私有重抄 */
 /* 拦截告警配置卡 */

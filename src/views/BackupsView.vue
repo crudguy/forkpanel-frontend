@@ -350,12 +350,12 @@ const {
               </td>
               <td class="nowrap">
                 <button class="btn-ghost btn-sm" :disabled="!canManage || busy"
-            :title="canManage ? '' : '无 backup.manage 权限'" @click="runPlan(p)"><Icon name="play" :size="13" /> 执行</button>
-                <button class="btn-ghost btn-sm" @click="showArtifacts(p)"><Icon name="list" :size="13" /> 产物</button>
+            :title="canManage ? '' : '无 backup.manage 权限'" aria-label="执行" @click="runPlan(p)"><Icon name="play" :size="13" /><span class="tool-label">执行</span></button>
+                <button class="btn-ghost btn-sm" aria-label="产物" @click="showArtifacts(p)"><Icon name="list" :size="13" /><span class="tool-label">产物</span></button>
                 <button class="btn-ghost btn-sm" :disabled="!canManage"
-            :title="canManage ? '' : '无 backup.manage 权限'" @click="openEditPlan(p)"><Icon name="edit" :size="13" /> 编辑</button>
+            :title="canManage ? '' : '无 backup.manage 权限'" aria-label="编辑" @click="openEditPlan(p)"><Icon name="edit" :size="13" /><span class="tool-label">编辑</span></button>
                 <button class="btn-ghost btn-sm danger" :disabled="!canManage"
-            :title="canManage ? '' : '无 backup.manage 权限'" @click="delErr = ''; delPlan = p"><Icon name="trash" :size="13" /> 删除</button>
+            :title="canManage ? '' : '无 backup.manage 权限'" aria-label="删除" @click="delErr = ''; delPlan = p"><Icon name="trash" :size="13" /><span class="tool-label">删除</span></button>
               </td>
             </tr>
           </tbody>
@@ -711,7 +711,11 @@ const {
 .w-benc { width: 8%; }
 .w-bremote { width: 9%; }
 .w-brun { width: 13%; }
-.w-bacts { width: 300px; }    /* 执行 / 产物 / 编辑 / 删除 4 个带文字按钮 */
+.w-bacts { width: 300px; }    /* 执行 / 产物 / 编辑 / 删除 4 个「图标+文字」按钮：4×61 + 18 + 26 */
+/* ≤1400 由全局 .tool-label 收字：4×29 + 18 + 26 = 160。 */
+@media (max-width: 1400px) {
+  .w-bacts { width: 160px; }
+}
 /* 产物明细表（弹窗内） */
 .w-afile { width: auto; }     /* 文件名弹性列 */
 .w-asize { width: 90px; }

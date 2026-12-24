@@ -323,13 +323,13 @@ onMounted(load)
               {{ chainLabel(chain) }}
             </span>
             <span class="spacer" />
-            <button class="btn-ghost btn-sm" :disabled="verifying" @click="verifyChain">
-              <Icon name="shield" :size="14" /> {{ verifying ? '校验中…' : '校验完整性' }}
+            <button class="btn-ghost btn-sm" :disabled="verifying" aria-label="校验完整性" @click="verifyChain">
+              <Icon name="shield" :size="14" /><span class="tool-label">{{ verifying ? '校验中…' : '校验完整性' }}</span>
             </button>
-            <button class="btn-ghost btn-sm" :disabled="exporting || total === 0" @click="exportCsv">
-              <Icon name="download" :size="14" /> {{ exporting ? '导出中…' : '导出 CSV' }}
+            <button class="btn-ghost btn-sm" :disabled="exporting || total === 0" aria-label="导出 CSV" @click="exportCsv">
+              <Icon name="download" :size="14" /><span class="tool-label">{{ exporting ? '导出中…' : '导出 CSV' }}</span>
             </button>
-            <button class="btn-ghost btn-sm" :disabled="loading" @click="reset"><Icon name="refresh" :size="14" /> 重置</button>
+            <button class="btn-ghost btn-sm" :disabled="loading" aria-label="重置筛选" @click="reset"><Icon name="refresh" :size="14" /><span class="tool-label">重置</span></button>
             <RefreshBtn :disabled="loading" sm @click="load" />
           </div>
           <div class="t-scroll">

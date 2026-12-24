@@ -273,20 +273,22 @@ const IMAGES_NOTE = '删除镜像已接入面板（docker rmi，不带 -f）：�
               <td>{{ i.size }}</td>
               <td class="dim">{{ i.created }}</td>
               <td class="nowrap">
+                <!-- 宽屏「图标 + 文字」，≤1400 由 main.css 的 .tool-label 统一收成纯图标；
+                     收字后 aria-label（短名）+ title（含镜像全名）保留可辨识性。 -->
                 <button class="btn-ghost btn-sm" :disabled="!canManage || isActing(imageRef(i)) || isDangling(i)"
                   :title="isDangling(i) ? '悬空镜像没有 repo:tag，无法按名拉取' : `拉取 / 更新 ${imageRef(i)}`"
-                  @click="openPull(imageRef(i))">
-                  <Icon name="download" :size="13" /> 拉取
+                  aria-label="拉取 / 更新" @click="openPull(imageRef(i))">
+                  <Icon name="download" :size="13" /><span class="tool-label">拉取</span>
                 </button>
                 <button class="btn-ghost btn-sm" :disabled="!canManage || isDangling(i)"
                   :title="isDangling(i) ? '悬空镜像无法创建容器' : `用 ${imageRef(i)} 创建容器（docker create）`"
-                  @click="openCreate(i)">
-                  <Icon name="plus" :size="13" /> 创建容器
+                  aria-label="创建容器" @click="openCreate(i)">
+                  <Icon name="plus" :size="13" /><span class="tool-label">创建容器</span>
                 </button>
                 <button class="btn-ghost btn-sm danger" :disabled="!canManage || isActing(imageRef(i))"
                   title="删除本地镜像（docker rmi，不带 -f；被容器引用会失败）"
-                  @click="delTarget = i">
-                  <Icon name="trash" :size="13" /> 删除
+                  aria-label="删除镜像" @click="delTarget = i">
+                  <Icon name="trash" :size="13" /><span class="tool-label">删除</span>
                 </button>
               </td>
             </tr>
@@ -318,7 +320,11 @@ col.w-itag { width: 84px; }
 col.w-iid { width: 112px; }
 col.w-isize { width: 84px; }
 col.w-itime { width: 226px; }
-col.w-iacts { width: 250px; }
+col.w-iacts { width: 250px; }   /* 3 个「图标+文字」按钮（拉取 / 创建容器 / 删除）≈247px */
+/* ≤1400 由全局 .tool-label 收字：3×29 + 2×6 + 26 = 125，取 130。 */
+@media (max-width: 1400px) {
+  col.w-iacts { width: 130px; }
+}
 
 /* ── 常用镜像 ── */
 /* 整页定高（.list-fill）：常用镜像卡最多占 38vh、超出部分内部自滚，

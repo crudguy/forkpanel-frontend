@@ -452,30 +452,35 @@ defineExpose({ form, busy, canManage })
                 </span>
               </td>
               <td class="nowrap acts">
-                <!-- 自检放操作列之首：它无副作用、可按需重复，且结果就地反馈在按钮上
+                <!-- 操作按钮统一「图标 + 文字」，≤1400 由 main.css 的 .tool-label 收成纯图标；
+                     收字后 aria-label（短名）+ title（长解释）是唯一线索。
+                     自检放操作列之首：它无副作用、可按需重复，且结果就地反馈在按钮上
                      （成功显示耗时，失败显示「连接失败」+ 悬停看原因）。 -->
                 <button class="btn-ghost btn-sm btn-test"
                   :disabled="!c.client_ready || busy || connTests[c.id]?.status === 'testing'"
                   :title="testTitle(connTests[c.id], c.client_ready ? '真的连一次，验证口令 / 网络 / 权限' : '该引擎缺少客户端工具，无法测试')"
-                  @click="testConn(c)">{{ testLabel(connTests[c.id]) }}</button>
+                  aria-label="测试连接" @click="testConn(c)"><Icon name="bolt" :size="13" /><span class="tool-label">{{ testLabel(connTests[c.id]) }}</span></button>
                 <button class="btn-ghost btn-sm" :disabled="!c.client_ready || busy"
-          :title="c.client_ready ? '' : '该引擎缺少客户端工具，无法浏览'" @click="openBrowse(c)"><Icon name="search" :size="13" /> 浏览</button>
+          :title="c.client_ready ? '' : '该引擎缺少客户端工具，无法浏览'" aria-label="浏览" @click="openBrowse(c)"><Icon name="search" :size="13" /><span class="tool-label">浏览</span></button>
                 <button
                   class="btn-ghost btn-sm"
                   :disabled="busy || !c.readonly_sql"
                   :title="c.readonly_sql ? '执行只读查询' : '该引擎没有服务端只读护栏，不开放自写 SQL'"
+                  aria-label="SQL 查询"
                   @click="sqlConn = c"
-                ><Icon name="terminal" :size="13" /> SQL</button>
+                ><Icon name="terminal" :size="13" /><span class="tool-label">SQL</span></button>
                 <button class="btn-ghost btn-sm" :disabled="!c.client_ready || !canManage || busy"
-          :title="!canManage ? '无 db.manage 权限' : (c.client_ready ? '' : '该引擎缺少客户端工具，无法备份')" @click="backup(c)">备份</button>
+          :title="!canManage ? '无 db.manage 权限' : (c.client_ready ? '' : '该引擎缺少客户端工具，无法备份')"
+          aria-label="备份" @click="backup(c)"><Icon name="disk" :size="13" /><span class="tool-label">备份</span></button>
                 <button
                   class="btn-ghost btn-sm"
                   :disabled="!c.client_ready || !canManage || busy"
                   :title="isLocalEngine(c.engine) ? '从备份文件恢复（覆盖当前库）' : '该引擎恢复需外部客户端，本环境不可用'"
+                  aria-label="恢复"
                   @click="openRestore(c)"
-                >恢复</button>
-                <button v-if="canManage" class="btn-ghost btn-sm" :disabled="busy" @click="openEdit(c)"><Icon name="edit" :size="13" /> 编辑</button>
-                <button v-if="canManage" class="btn-ghost btn-sm danger" :disabled="busy" @click="delTarget = c"><Icon name="trash" :size="13" /> 删除</button>
+                ><Icon name="restart" :size="13" /><span class="tool-label">恢复</span></button>
+                <button v-if="canManage" class="btn-ghost btn-sm" :disabled="busy" aria-label="编辑" @click="openEdit(c)"><Icon name="edit" :size="13" /><span class="tool-label">编辑</span></button>
+                <button v-if="canManage" class="btn-ghost btn-sm danger" :disabled="busy" aria-label="删除" @click="delTarget = c"><Icon name="trash" :size="13" /><span class="tool-label">删除</span></button>
               </td>
             </tr>
             <tr v-if="!connRows.length"><td colspan="7">
@@ -787,24 +792,33 @@ defineExpose({ form, busy, canManage })
 .req-star { color: var(--c-danger); margin-left: 2px; }
 /* 遮罩 / 弹窗框 / 标题行 / 关闭按钮 / 字段 / 操作条 / 后果预警一律取 main.css 的公共式样。
    此前这里私有复刻了 .restore-warn（硬编码 #FF5A36）、.modal-actions、.danger-btn（#C73E1F）。 */
-/* 连接表列宽（站点表范式）：库/文件为唯一弹性列；操作列 480px 容下
-   测试 / 浏览 / SQL / 备份 / 恢复 / 编辑 / 删除 7 个带文字按钮。
+/* 连接表列宽（站点表范式）：库/文件为唯一弹性列；操作列 500px 容下
+   测试 / 浏览 / SQL / 备份 / 恢复 / 编辑 / 删除 7 个「图标+文字」按钮。
    ⚠ 加宽操作列必须同步收紧其它固定列：表格是 fixed 布局，总宽不足时
    被压的是唯一的弹性列（实测只加操作列 → 库列剩 39px，只剩「/…」）。 */
 /* 列宽改 px（原为百分比）：引擎/主机是纯文本、客户端是徽章，按实测内容宽定；
-   ⚠ 操作列必须与下面 .acts 的 min-width:480 一致——写成 300 时列被压到 300，
-   而 td 仍强制 480，7 个按钮溢出单元格 161px（最后一列跑到视口外）。 */
+   ⚠ 操作列必须与下面 .acts 的 min-width 一致——写成 300 时列被压到 300，
+   而 td 仍强制 500，7 个按钮溢出单元格（最后一列跑到视口外）。 */
 col.w-dbname { width: 82px; }
 col.w-dbremark { width: 120px; }  /* 备注（022）：ellipsis + title 兜长文 */
 col.w-dbeng { width: 104px; }     /* PostgreSQL / SQL Server 实测 74px + 内边距 26 */
 col.w-dbhost { width: 152px; }    /* 192.168.1.78:19843 实测 121px */
 col.w-dbdb { width: auto; }       /* 唯一弹性列 */
 col.w-dbcli { width: 110px; }     /* 「客户端就绪」徽章 67px + 内边距 26 = 93，留余量给 badge 内边距 */
-col.w-dbacts { width: 480px; }    /* 7 个带文字按钮实测 474px */
+col.w-dbacts { width: 500px; }    /* 7 个「图标+文字」按钮实测 ≈489px（含内边距） */
+/* ≤1400 由全局 .tool-label 收字：7×29 + 6×6 + 26 = 265，取 270。
+   ⚠ 必须与下面 .acts 的 min-width 同档改，否则列被压窄、按钮竖堆。 */
+@media (max-width: 1400px) {
+  col.w-dbacts { width: 270px; }
+}
 /* 操作列下限（审计 U-窄屏）：auto 布局下 col 的 width 只是建议，min-width 须落
-   在 td 上；7 个按钮实测需 474px（含内边距），给 480 留余量。
+   在 td 上；7 个按钮文字态实测需 489px（含内边距），给 500 留余量。
+   ≤1400 收字后 7×29 + 6×6 + 26 = 265，给 270；两档必须与 col.w-dbacts 同步。
    注意 .nowrap 已在单元格 class 上提供不换行，这里只补下限宽度。 */
-.acts { white-space: nowrap; min-width: 480px; }
+.acts { white-space: nowrap; min-width: 500px; }
+@media (max-width: 1400px) {
+  .acts { min-width: 270px; }
+}
 /* 连接表的最小总宽。fixed 布局下总宽不足时被牺牲的永远是唯一的弹性列——
    1280 档实测「库 / 文件」被压到 22px（只剩「/…」，看不出是哪个库），
    而 td 的 min-width 在 table-layout:fixed 里不参与列宽计算（实测无效）。

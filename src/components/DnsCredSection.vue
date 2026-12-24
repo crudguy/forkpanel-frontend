@@ -186,11 +186,12 @@ defineExpose({ reload: load })
               <span :class="['badge', `badge-${credBadge(c)}`]">{{ credCheckText(c) }}</span>
             </td>
             <td class="col-actions">
-              <button class="btn-sm" :disabled="!canManage || busyProv === c.provider" @click="check(c)">
-                校验</button>
-              <button class="btn-sm" :disabled="!canManage" @click="startEdit(c)">编辑</button>
-              <button class="btn-sm btn-danger" :disabled="!canManage || busyProv === c.provider" @click="remove(c)">
-                删除</button>
+              <button class="btn-sm" :disabled="!canManage || busyProv === c.provider" aria-label="校验凭据" @click="check(c)">
+                <Icon name="check" :size="13" /><span class="tool-label">校验</span></button>
+              <button class="btn-sm" :disabled="!canManage" aria-label="编辑凭据" @click="startEdit(c)">
+                <Icon name="edit" :size="13" /><span class="tool-label">编辑</span></button>
+              <button class="btn-sm btn-danger" :disabled="!canManage || busyProv === c.provider" aria-label="删除凭据" @click="remove(c)">
+                <Icon name="trash" :size="13" /><span class="tool-label">删除</span></button>
             </td>
           </tr>
         </tbody>

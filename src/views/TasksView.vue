@@ -334,8 +334,8 @@ function isFailed(t: Task) { return t.state === 'failed' }
               </td>
               <td class="muted nowrap">{{ fmtDateTime(t.started_at) }}</td>
               <td class="nowrap">
-                <button class="btn-sm" @click.stop="toggle(t)"><Icon name="terminal" :size="14" /> 输出</button>
-                <button v-if="isLive(t) && canCancel" class="btn-ghost btn-sm danger" title="取消任务" @click.stop="cancel(t)">取消</button>
+                <button class="btn-sm" aria-label="输出" @click.stop="toggle(t)"><Icon name="terminal" :size="14" /><span class="tool-label">输出</span></button>
+                <button v-if="isLive(t) && canCancel" class="btn-ghost btn-sm danger" title="取消任务" aria-label="取消任务" @click.stop="cancel(t)"><Icon name="stop" :size="14" /><span class="tool-label">取消</span></button>
               </td>
             </tr>
             <!-- 详情就地展开在所点击的行下面：任务多时不必滑到页面最底部。 -->

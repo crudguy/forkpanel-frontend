@@ -592,9 +592,8 @@ td button { vertical-align: middle; }
 /* 断点统一（复盘的 S-07）：全站只保留 1200 / 900 / 720 / 480 四档 + 一个高度档。
    此前是 1180/1799/900/760/720/500 + max-height:600 共 6 个宽度断点，760 与 720 仅差
    40px、1180 与上面要新增的 1200 又差 20px，同一视口下弹窗与页面会走两套降级策略。
-   `1799` 是**故意保留的例外**（见 SitesView 的说明）：它按「表格内容宽度」而非视口档位
-   触发，把 1800 改成 1200 会让 1280~1799 的常见笔记本宽度反而用回 320px 操作列、
-   直接把站点表挤出横向滚动。这类断点须与列宽绑定，不能当视口档位统一。 */
+   操作按钮的收字另有 1400 一档（见 `.tool-label`，与上述列显隐断点职责不同：
+   它只管按钮文字，不改列结构）。 */
 @media (max-width: 1200px) { .cols-5 { grid-template-columns: repeat(4, 1fr); } .cols-4 { grid-template-columns: repeat(2, 1fr); } .cols-3 { grid-template-columns: repeat(2, 1fr); } }
 @media (max-width: 720px) { .cols-2, .cols-3, .cols-4, .cols-5 { grid-template-columns: 1fr; } }
 
@@ -635,6 +634,20 @@ table.fixed tbody td:last-child { white-space: nowrap; }
 td.col-actions { white-space: nowrap; }
 td.col-actions > * + * { margin-left: 6px; }
 td.col-actions .btn-sm { padding: 4px 7px; }
+
+/* ── 操作按钮的响应式契约（全站唯一断点：1400）────────────────────────────
+   宽屏（≥1401）：按钮显示文字说明（图标 + `.tool-label` 文字，列表操作列亦可纯文字）；
+   ≤1400：隐藏 `.tool-label`，只留图标。文字仍留在 DOM 里，可访问名称由模板里的
+   aria-label 承载、悬停解释由 title 承载——**两者缺一不可**，否则收字后是无声图标。
+   为什么集中在这里：此前同一语义散着四套断点（工具行 1400 / 文件行内 1200 /
+   表格全局 720 / 站点 1799），同一视口下有的按钮收了字、有的没收，宽度算不准。
+   新增页面只需把文字包进 `.tool-label` 并给 aria-label，不必再写媒体查询。
+   ⚠ 仅靠 CSS 收起文字，jsdom 不求值媒体查询——「真的收起了没」只能在真机量。
+   ⚠ 表格 >4 个动作的宽表（容器 7 个 / 站点 5 个）文字态所需的列宽超过 1400 档可用
+     空间，它们各自带内容宽度绑定的例外档，见组件内注释。 */
+@media (max-width: 1400px) {
+  .tool-label { display: none; }
+}
 
 /* ── 吸顶表头（B8）──
    只对**自身可滚动**的容器生效（容器加 `.t-scroll` 并限高）。
@@ -1154,9 +1167,6 @@ label.has-err input, label.has-err select { border-color: var(--c-danger); }
      （实测 34）** = 168。只写 134 时第 4 个仍会掉到第二行——min-width 管的是
      border box，padding 要从里面扣。 */
   .card.flush .col-actions { min-width: 168px; }
-  /* 表内按钮收成纯图标：窄列里 4 个带文字按钮会 flex-wrap 竖堆成 4 行
-     （实测行高 247px）。图标按钮靠 title/aria-label 仍可辨识，点击目标不变。 */
-  .btn-label { display: none; }
   .col-actions .btn-sm { padding: 4px 7px; }
 }
 

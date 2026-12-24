@@ -264,26 +264,28 @@ async function doKill() {
               <td class="num">{{ (p.cpu_pct ?? 0).toFixed(1) }}%</td>
               <td class="num">{{ (p.rss_kib / 1024).toFixed(0) }} MB</td>
               <td class="acts-col col-actions">
-                <!-- 操作改为纯图标：颜色即语义、节省列宽。
-                     重载=中性灰(refresh↻) / 结束=琥珀(stop■) / 立即终止=红(bolt⚡)，
-                     危险度梯度对应 SIGHUP<SIGTERM<SIGKILL；图标形状差异大，一眼可辨。
+                <!-- 操作按钮：宽屏「图标 + 文字」（文字在 .tool-label 里），≤1400 由 main.css
+                     统一收成纯图标。颜色即语义、节省列宽：重载=中性灰(refresh↻) /
+                     结束=琥珀(stop■) / 立即终止=红(bolt⚡)，危险度梯度对应
+                     SIGHUP<SIGTERM<SIGKILL；图标形状差异大，一眼可辨。
                      文字说明保留在确认弹窗，hover 仍有 title 提示。
                      间距由全局 .col-actions 提供（同级 6px），不要再私有写 margin。
-                     aria-label 与 title 分开：title 是长解释，读屏念不动，按钮名取短标签。 -->
+                     aria-label 与 title 分开：title 是长解释，读屏念不动，按钮名取短标签
+                     —— 收字后它是唯一的可访问名称。 -->
                 <button class="btn-icon act-reload" :disabled="!canSignal || busy === p.pid || p.pid <= 1"
                   :title="ACTION_META.reload.title" :aria-label="ACTION_META.reload.label"
                   @click="askKill(p, 'reload')">
-                  <Icon name="refresh" :size="15" />
+                  <Icon name="refresh" :size="15" /><span class="tool-label">{{ ACTION_META.reload.label }}</span>
                 </button>
                 <button class="btn-icon act-term" :disabled="!canSignal || busy === p.pid || p.pid <= 1"
                   :title="ACTION_META.term.title" :aria-label="ACTION_META.term.label"
                   @click="askKill(p, 'term')">
-                  <Icon name="stop" :size="15" />
+                  <Icon name="stop" :size="15" /><span class="tool-label">{{ ACTION_META.term.label }}</span>
                 </button>
                 <button class="btn-icon act-kill" :disabled="!canSignal || busy === p.pid || p.pid <= 1"
                   :title="ACTION_META.kill.title" :aria-label="ACTION_META.kill.label"
                   @click="askKill(p, 'kill')">
-                  <Icon name="bolt" :size="15" />
+                  <Icon name="bolt" :size="15" /><span class="tool-label">{{ ACTION_META.kill.label }}</span>
                 </button>
               </td>
             </tr>
@@ -352,26 +354,34 @@ col.w-pid  { width: 68px; }
 col.w-user { width: 130px; }
 col.w-cpu  { width: 74px; }
 col.w-mem  { width: 86px; }
-col.w-acts { width: 120px; }   /* 3×28 图标钮 + 2×6 间距 + 左右内边距 24 = 120，不多占进程名列 */
+col.w-acts { width: 250px; }   /* 3 个「图标 + 文字」按钮（重载/结束/立即终止）+ 2×6 间距 + 左右内边距 26 = 245，取 250 */
+/* ≤1400 收成纯图标（文字由 main.css 的 .tool-label 统一隐藏）：3×28 + 2×6 + 26 = 118，取 120 */
+@media (max-width: 1400px) {
+  col.w-acts { width: 120px; }
+}
 
 /* 操作列：按钮组右对齐，与数值列的视觉重心一致；表头也右对齐，
    否则「操作」二字悬在左、下方按钮靠右，看着像两列。
    同级间距不在这里写——td 已挂全局 .col-actions（6px），避免各页漂移。 */
 th.acts-col, td.acts-col { text-align: right; }
 
-/* 纯图标操作按钮：三个按钮**同一形态**（同尺寸 / 同描边 / 同底色），只靠色相区分
+/* 图标+文字操作按钮：三个按钮**同一形态**（同尺寸 / 同描边 / 同底色），只靠色相区分
    危险度，与 SIGHUP < SIGTERM < SIGKILL 的梯度一致。
    此前只有「结束 / 立即终止」有底有框、「重载」是裸图标 —— 同一组里三种长相；
    且三个圆零间距彼此贴边（旧注释写「+ 间距」，但没有任何 margin，实机是挨着的）。
-   28×28 而非全局 .btn-icon 的 34×34：34px 的圆比行内容还高，一组三个把操作列
-   撑成整行最重的一块；28 与 HelpBtn 的 sm 档同尺寸，表格里更服帖。
+   高 28 而非全局 .btn-icon 的 34：34px 的圆比行内容还高，一组三个把操作列
+   撑成整行最重的一块；28 与 HelpBtn 的 sm 档同尺寸，表格里更服帖。文字态横向撑开
+   （padding 0 8px），≤1400 收字后回到 28×28 正方形。
    静止态透明底 + 32% 同色描边：436 行若每行都顶着实心红黄圆，危险色就失去信号
    意义（满屏警报 = 没有警报），只有 hover / 键盘聚焦时才点亮底色与描边。
    注意：**不改全局 .btn-icon**（顶栏通知 / 主题都在用），只在本页收窄。 */
 .acts-col .btn-icon {
-  width: 28px; height: 28px; padding: 0;
+  width: auto; height: 28px; padding: 0 8px;
   background: transparent;
   border-color: color-mix(in srgb, currentColor 32%, transparent);
+}
+@media (max-width: 1400px) {
+  .acts-col .btn-icon { width: 28px; padding: 0; }
 }
 .acts-col .btn-icon:hover:not(:disabled),
 .acts-col .btn-icon:focus-visible {

@@ -464,7 +464,7 @@ const canView = computed(() => auth.enabled(CAP.LOGS_READ, 'log.view'))
           :aria-label="follow ? '停止跟随' : '实时跟随'" @click="toggleFollow">
           <Icon name="bolt" :size="15" /><span class="tool-label">{{ follow ? '停止跟随' : '实时跟随' }}</span>
         </button>
-        <RefreshBtn collapsible :disabled="!canView || follow"
+        <RefreshBtn :disabled="!canView || follow"
           :title="!canView ? '无 log.view 权限' : (follow ? '实时跟随中无需手动刷新' : '')" @click="load()" />
         <!-- 向前翻：以当前最早一条为界再取一批（见 loadOlder 注释）。上限不放大是因为
              2000 行是服务端的内存保护——靠游标翻页在同样内存下能看到任意早。 -->
@@ -596,15 +596,9 @@ const canView = computed(() => auth.enabled(CAP.LOGS_READ, 'log.view'))
    仍靠右；组内按钮不收缩，避免「实时跟随」等文字被压窄折行撑高整行。 */
 .tools-actions { display: flex; align-items: center; gap: 12px; margin-left: auto; flex-wrap: wrap; justify-content: flex-end; }
 .tools-actions > * { flex-shrink: 0; }
-/* 窄屏（≤1400，与 RefreshBtn 的 collapsible 及文件页工具行同档）动作按钮收成纯图标：
-   本行控件多（6 个下拉/输入 + 2 个勾选 + 5 个按钮 + 刷新），全文字态在 1440 视口下
-   控件自身就要 ~1070px，动作组再占 ~540px，只能整组折到第二行。收起文字后按
-   「图标 15 + 左右内边距 28」算每个按钮约 105→43px，这一组省下 ~280px。
-   ⚠ 文字只在 CSS 里隐藏（仍在 DOM 中）；可访问名称与悬停提示由模板里的
-     aria-label（短名）+ title（长解释）承载，别删。 */
-@media (max-width: 1400px) {
-  .tools-actions .tool-label { display: none; }
-}
+/* 收字规则见 main.css 的 `.tool-label`（≤1400 只留图标）：本行控件多（6 个下拉/输入
+   + 2 个勾选 + 5 个按钮 + 刷新），文字态在 1440 视口下整组会折到第二行；收字后每个
+   按钮约 105→43px。⚠ 可访问名称 = aria-label（短名），悬停 = title（长解释），别删。 */
 .ctl { width: auto; min-width: 0; }
 .ctl.chk { display: inline-flex; align-items: center; gap: 5px; font-size: var(--fs-12); color: var(--c-text-dim); user-select: none; }
 .ctl.chk.on { color: var(--c-text); }

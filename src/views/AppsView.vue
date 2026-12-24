@@ -366,21 +366,23 @@ onMounted(() => { void load(); void loadCatalog(); void loadSystemUsers() })
               </label>
             </td>
             <td class="col-actions">
+              <!-- 宽屏「图标 + 文字」，≤1400 由 main.css 的 .tool-label 统一收成纯图标。
+                   文字被收起后 aria-label 是唯一可访问名称（其中带应用名，便于读屏区分行）。 -->
               <button class="btn-ghost btn-sm" :disabled="actionDisabled(a, 'start')"
-                :aria-label="`${ACTION_LABEL.start} ${a.name}`" :title="actionTitle(a, 'start')" @click="act(a, 'start')"><Icon name="play" :size="13" /></button>
+                :aria-label="`${ACTION_LABEL.start} ${a.name}`" :title="actionTitle(a, 'start')" @click="act(a, 'start')"><Icon name="play" :size="13" /><span class="tool-label">{{ ACTION_LABEL.start }}</span></button>
               <button class="btn-ghost btn-sm" :disabled="actionDisabled(a, 'stop')"
-                :aria-label="`${ACTION_LABEL.stop} ${a.name}`" :title="actionTitle(a, 'stop')" @click="act(a, 'stop')"><Icon name="stop" :size="13" /></button>
+                :aria-label="`${ACTION_LABEL.stop} ${a.name}`" :title="actionTitle(a, 'stop')" @click="act(a, 'stop')"><Icon name="stop" :size="13" /><span class="tool-label">{{ ACTION_LABEL.stop }}</span></button>
               <button class="btn-ghost btn-sm" :disabled="actionDisabled(a, 'restart')"
-                :aria-label="`${ACTION_LABEL.restart} ${a.name}`" :title="actionTitle(a, 'restart')" @click="act(a, 'restart')"><Icon name="refresh" :size="13" /></button>
+                :aria-label="`${ACTION_LABEL.restart} ${a.name}`" :title="actionTitle(a, 'restart')" @click="act(a, 'restart')"><Icon name="refresh" :size="13" /><span class="tool-label">{{ ACTION_LABEL.restart }}</span></button>
               <button class="btn-ghost btn-sm" :disabled="!canViewLog || !a.enabled"
-                :aria-label="`日志 ${a.name}`" :title="logTitle(a)" @click="openLogs(a)"><Icon name="file" :size="13" /></button>
+                :aria-label="`日志 ${a.name}`" :title="logTitle(a)" @click="openLogs(a)"><Icon name="file" :size="13" /><span class="tool-label">日志</span></button>
               <button class="btn-ghost btn-sm" :disabled="!canManage || rowBusy(a.id)"
                 :aria-label="`编辑 ${a.name}`" :title="canManage ? '编辑' : '无 service.manage 权限'" @click="openEdit(a)">
-                <Icon name="edit" :size="13" />
+                <Icon name="edit" :size="13" /><span class="tool-label">编辑</span>
               </button>
               <button class="btn-ghost btn-sm" :disabled="!canManage || rowBusy(a.id)"
                 :aria-label="`删除 ${a.name}`" :title="canManage ? '删除' : '无 service.manage 权限'" @click="askRemove(a)">
-                <Icon name="trash" :size="13" />
+                <Icon name="trash" :size="13" /><span class="tool-label">删除</span>
               </button>
             </td>
           </tr>
@@ -451,8 +453,13 @@ onMounted(() => { void load(); void loadCatalog(); void loadSystemUsers() })
 .app-state{ width: 88px; }
 .app-unit { width: 190px; }
 .app-en   { width: 70px; }
-/* 6 个图标按钮（含新增的日志）+ 相邻 6px 间距 ≈ 204px，留出单元格内边距 */
-.app-acts { width: 236px; }
+/* 6 个「图标 + 文字」按钮（启动/停止/重启/日志/编辑/删除）各约 61px + 5×6 间距
+   + 单元格内边距 26 ≈ 422，取 430；≤1400 收成纯图标（.tool-label 收字）后回到
+   6×29 + 5×6 + 26 = 230，取 236。 */
+.app-acts { width: 430px; }
+@media (max-width: 1400px) {
+  .app-acts { width: 236px; }
+}
 /* 字段说明已统一收进 HintTip（悬停展开）：此处不再有常驻的 .hint-inline。 */
 .filter-sel { width: auto; flex: 0 1 150px; min-width: 120px; }
 </style>

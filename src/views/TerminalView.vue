@@ -503,33 +503,33 @@ onUnmounted(() => {
            aria-haspopup=menu——面板里有输入框和分段操作，套 menu 键盘模型会让读屏
            把普通按钮当菜单项跳过。面板 Teleport 到 body，见下方浮层。 -->
       <button ref="quickBtn" class="btn-ghost btn-sm" type="button"
-        :aria-expanded="quickOpen" aria-controls="quick-cmd-popup"
+        :aria-expanded="quickOpen" aria-controls="quick-cmd-popup" aria-label="快捷命令"
         :disabled="!enabled" title="快捷命令（保存在当前账号，跨设备同步）"
         @click="toggleQuick" @keydown.escape="onQuickEsc">
-        <Icon name="bolt" :size="14" /> 快捷命令
+        <Icon name="bolt" :size="14" /><span class="tool-label">快捷命令</span>
       </button>
       <!-- 会话开关：断开与重连是同一件事的两个方向，合并成一个按钮，按当前状态二选一。
            不并排放两个按钮——它们互斥，同时摆出来只会让用户判断"现在该点哪个"。
            连接本身是自动的（onMounted / openTab 都会建连），所以不需要「连接」按钮；
            会话状态改由标签上的状态点 + 终端内 [终端就绪]/[连接已关闭] 行表达。 -->
       <button v-if="connected" class="btn-ghost" type="button"
-        title="断开会话：shell 与它启动的进程一并结束，立刻归还并发名额"
+        title="断开会话：shell 与它启动的进程一并结束，立刻归还并发名额" aria-label="断开会话"
         @click="disconnect()">
-        <Icon name="stop" :size="15" /> 断开
+        <Icon name="stop" :size="15" /><span class="tool-label">断开</span>
       </button>
       <!-- 重连用 btn-ghost 而非 btn-primary：两个状态共用一个位置，权重必须一致，
            否则按下「断开」的瞬间按钮从幽灵色跳成橙色实心，视觉上像多出了一个主操作。
            需要醒目时靠 refresh 图标 + 文案本身，不靠颜色抢。 -->
       <button v-else class="btn-ghost" type="button" :disabled="!enabled"
-        title="重新建立终端会话"
+        title="重新建立终端会话" aria-label="重连"
         @click="reconnect()">
-        <Icon name="refresh" :size="15" /> 重连
+        <Icon name="refresh" :size="15" /><span class="tool-label">重连</span>
       </button>
       <!-- 清屏只清本机 xterm 缓冲，不写 PTY、不影响正在运行的命令。
            因此它不能被 clear 命令替代：命令跑着的时候输入进不了 shell。 -->
       <button class="btn-ghost" :disabled="!enabled" title="清空本机屏幕显示（不等于 clear 命令，不影响正在运行的命令）"
-        @click="clearScreen()">
-        <Icon name="eraser" :size="15" /> 清屏
+        aria-label="清屏" @click="clearScreen()">
+        <Icon name="eraser" :size="15" /><span class="tool-label">清屏</span>
       </button>
     </div>
     </div>

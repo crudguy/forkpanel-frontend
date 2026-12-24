@@ -337,8 +337,8 @@ const {
             </select>
           </label>
           <span v-if="tplNote" class="tpl-note">{{ tplNote }}</span>
-          <button v-if="canManage" type="button" class="btn-ghost btn-sm tpl-manage" @click="openTplManager">
-            <Icon name="gear" :size="13" /> 管理模板
+          <button v-if="canManage" type="button" class="btn-ghost btn-sm tpl-manage" aria-label="管理模板" @click="openTplManager">
+            <Icon name="gear" :size="13" /><span class="tool-label">管理模板</span>
           </button>
         </div>
         <!-- 一个模板都没有时，仍给管理入口（否则第一次就永远建不了模板） -->
@@ -495,15 +495,15 @@ const {
               </td>
               <td class="nowrap">
                 <button class="btn-ghost btn-sm" :disabled="!canManage || runBusy === j.id"
-                  title="立即执行一次（不等到表达式触发的时刻）" @click="runNow(j)">
-                  <Icon name="play" :size="14" /> {{ runBusy === j.id ? '提交中' : '执行' }}
+                  title="立即执行一次（不等到表达式触发的时刻）" aria-label="执行" @click="runNow(j)">
+                  <Icon name="play" :size="14" /><span class="tool-label">{{ runBusy === j.id ? '提交中' : '执行' }}</span>
                 </button>
                 <button class="btn-ghost btn-sm" :disabled="historyBusy"
-                  title="查看面板手动触发的执行记录" @click="openHistory(j)">历史</button>
+                  title="查看面板手动触发的执行记录" aria-label="历史" @click="openHistory(j)"><Icon name="clock" :size="14" /><span class="tool-label">历史</span></button>
                 <button class="btn-ghost btn-sm" :disabled="!canManage"
-          :title="canManage ? '' : '无 cron.manage 权限'" @click="openEdit(j)">编辑</button>
+          :title="canManage ? '' : '无 cron.manage 权限'" aria-label="编辑" @click="openEdit(j)"><Icon name="edit" :size="14" /><span class="tool-label">编辑</span></button>
                 <button class="btn-ghost btn-sm danger" :disabled="!canManage"
-          :title="canManage ? '' : '无 cron.manage 权限'" @click="del = j">删除</button>
+          :title="canManage ? '' : '无 cron.manage 权限'" aria-label="删除" @click="del = j"><Icon name="trash" :size="14" /><span class="tool-label">删除</span></button>
               </td>
             </tr>
             <tr v-if="!pageRows.length"><td colspan="8">
@@ -799,14 +799,18 @@ const {
 .job-meta .badge { margin-right: 4px; padding: 0 5px; font-size: var(--fs-12); line-height: 16px; }
 
 /* 任务表列宽：固定像素而非百分比——百分比在窄屏会把「命令」均摊到 37px。
-   命令为唯一弹性列；上次执行/下次预览各自容两行，操作列容三个按钮不折行。 */
+   命令为唯一弹性列；上次执行/下次预览各自容两行，操作列容四个按钮不折行。 */
 col.w-cjid { width: 118px; }
 col.w-cjexpr { width: 116px; }
 col.w-cjcmd { width: auto; }
 col.w-cjuser { width: 72px; }
 col.w-cjlast { width: 168px; }
 col.w-cjnext { width: 140px; }
-col.w-cjacts { width: 252px; }
+col.w-cjacts { width: 300px; }  /* 4 个「图标+文字」按钮：4×61 + 3×6 + 26 内边距 = 288 */
+/* ≤1400 由全局 .tool-label 收字：4×29 + 18 + 26 = 160。 */
+@media (max-width: 1400px) {
+  col.w-cjacts { width: 160px; }
+}
 /* 上次执行：时间戳与结果徽标分两行，行高不再被徽标文案撑成两种 */
 .last-cell { white-space: normal; }
 .last-time { display: block; font-variant-numeric: tabular-nums; }

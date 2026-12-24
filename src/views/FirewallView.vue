@@ -482,8 +482,9 @@ onMounted(() => { load(); loadFail2ban() })
                   :disabled="busy || !canManage || !r.panel_managed || isCurrentSshAllow(r)"
                   :title="!r.panel_managed ? '用户自建规则不可删除'
                     : isCurrentSshAllow(r) ? SSH_DISABLE_HINT : '删除此规则（删除放行即禁用该端口）'"
+                  aria-label="删除"
                   @click="askDelete(r)">
-                  <Icon name="trash" :size="14" /> 删除
+                  <Icon name="trash" :size="14" /><span class="tool-label">删除</span>
                 </button>
               </td>
             </tr>

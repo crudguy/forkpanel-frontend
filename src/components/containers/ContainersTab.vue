@@ -312,25 +312,25 @@ const EXEC_NOTE = '进入容器执行命令（docker exec）需要 system.manage
               <td class="nowrap acts">
                 <button class="btn-ghost btn-sm" aria-label="启动" :disabled="!canManage || isActing(c.id) || !startable(c)"
                   :title="startable(c) ? '' : '当前状态不可启动'" @click="act(c, 'start')">
-                  <Icon name="play" :size="13" /><span class="btn-label">启动</span>
+                  <Icon name="play" :size="13" /><span class="tool-label">启动</span>
                 </button>
                 <button class="btn-ghost btn-sm" aria-label="停止" :disabled="stopDisabled(c)"
                   :title="stopTitle(c)" @click="act(c, 'stop')">
-                  <Icon name="stop" :size="13" /><span class="btn-label">{{ hasOp(c.id, 'stop') ? '停止中…' : '停止' }}</span>
+                  <Icon name="stop" :size="13" /><span class="tool-label">{{ hasOp(c.id, 'stop') ? '停止中…' : '停止' }}</span>
                 </button>
                 <button class="btn-ghost btn-sm" aria-label="重启" :disabled="!canManage || isActing(c.id) || !restartable(c)"
                   :title="restartable(c) ? '' : '仅运行中可重启'" @click="act(c, 'restart')">
-                  <Icon name="restart" :size="13" /><span class="btn-label">重启</span>
+                  <Icon name="restart" :size="13" /><span class="tool-label">重启</span>
                 </button>
                 <button class="btn-ghost btn-sm" aria-label="编辑" :disabled="!canManage || isActing(c.id)"
                   :title="canManage ? '编辑资源限制（CPU / 内存 / 重启策略；其余属性需重建容器）' : '需要 container.manage 权限'"
                   @click="editTarget = c">
-                  <Icon name="edit" :size="13" /><span class="btn-label">编辑</span>
+                  <Icon name="edit" :size="13" /><span class="tool-label">编辑</span>
                 </button>
                 <button class="btn-ghost btn-sm" aria-label="日志" :disabled="!canViewLogs || isActing(c.id)"
                   :title="canViewLogs ? '查看容器日志（docker logs，只读最近 N 行）' : '需要 container.view 权限'"
                   @click="logsTarget = c; logsOpen = true">
-                  <Icon name="file" :size="13" /><span class="btn-label">日志</span>
+                  <Icon name="file" :size="13" /><span class="tool-label">日志</span>
                 </button>
                 <button class="btn-ghost btn-sm" aria-label="终端"
                   :disabled="!canExec || isActing(c.id) || c.state !== 'running'"
@@ -338,11 +338,11 @@ const EXEC_NOTE = '进入容器执行命令（docker exec）需要 system.manage
                     ? '需要 system.manage 权限'
                     : (c.state !== 'running' ? '容器未运行，先启动再进入' : '进入容器执行命令（docker exec）')"
                   @click="execTarget = c; execOpen = true">
-                  <Icon name="terminal" :size="13" /><span class="btn-label">终端</span>
+                  <Icon name="terminal" :size="13" /><span class="tool-label">终端</span>
                 </button>
                 <button class="btn-ghost btn-sm danger" aria-label="删除" :disabled="!canManage || isActing(c.id) || !removable(c)"
                   :title="removable(c) ? '' : '正在重启中'" @click="delTarget = c; delForce = false">
-                  <Icon name="trash" :size="13" /><span class="btn-label">删除</span>
+                  <Icon name="trash" :size="13" /><span class="tool-label">删除</span>
                 </button>
               </td>
             </tr>
@@ -406,21 +406,24 @@ td.state-cell > .badge { flex: 0 0 auto; }
   /* 原始串隐藏后徽章只需 ~90px，18% 全给空白会把镜像列压到 88px（需 147）。 */
   col.w-state { width: 12%; }
 }
-/* ── 操作列默认只留图标 ──────────────────────────────────────────────
-   七个**带文字**的按钮要 540px，而这张表有 7 列。实测（真机 getBoundingClientRect）：
+/* ── 操作列：宽屏文字、窄屏图标（内容宽度绑定的例外档）──────────────
+   全站收字断点是 1400（main.css `.tool-label`），但这张表有 7 列、7 个**带文字**
+   按钮要 540px。实测（真机 getBoundingClientRect）：
    表格宽 = 视口 − 280，弹性列（镜像）只剩  0.53 × 表格宽 − 640：
      1440 视口 → 镜像 0px（名称列同时掉到 107px）
      1280 视口 → 镜像 0px
      1600 视口 → 镜像 60px（`hello-world:latest` 要 148px，只显示出 `he...`）
-   即镜像名在 1767 以下视口全部读不全 —— 文字态在常见分辨率下没有可用空间。
-   故默认图标化（按钮 67→29、列宽 540→270），镜像列回到 1600:230 / 1440:239 / 1280:130。
+   即镜像名在 1767 以下视口全部读不全 —— 文字态在 1400~1766 没有可用空间。
+   故本表把「文字态」的起点定在 1767（按内容宽度算，不是视口档位）：中间档保持
+   图标化（按钮 67→29、列宽 540→270），镜像列回到 1600:230 / 1440:239 / 1280:130。
+   ⚠ 这是全站唯一的例外。其余页面一律 1400；若哪天本表减到 ≤5 个动作，应直接并入
+     1400 档，不要再留第二个断点。
    ⚠ 可访问名称靠 aria-label（模板里恒给）：按钮 title 是「可操作时为空」的条件
-     表达式，图标化后只靠 title 会出现无名按钮。
-   ⚠ 超宽屏（≥1767）才恢复文字，那里镜像列还有 ≥148px。 */
+     表达式，图标化后只靠 title 会出现无名按钮。 */
 /* 7 个 29px 图标按钮 + 6×6 间距 + 左右内边距 = 265px（真机 scrollWidth），
    262px 会留 3px 溢出；取 270px 给足余量。 */
 col.w-acts { width: 270px; }
-.acts .btn-label { display: none; }
+.acts .tool-label { display: none; }
 .acts .btn-sm { padding: 4px 7px; }
 /* 图标化后按钮之间没有任何间距（实测相邻按钮 gap 全为 0）：模板里按钮间的换行空白
    被 Vue 的 whitespace 压缩丢掉了，而 `td` 不是 flex 容器、没有 gap 可用。
@@ -431,7 +434,7 @@ col.w-acts { width: 270px; }
      7×67 + 6×6 间距 + 单元格左右内边距 26。此前按 6 个按钮留的 500px 把「删除」
      裁掉 18px（真机 getBoundingClientRect：按钮 right=1927 > 单元格 right=1909）。 */
   col.w-acts { width: 540px; }
-  .acts .btn-label { display: inline; }
+  .acts .tool-label { display: inline; }
   .acts .btn-sm { padding: 4px 10px; }
 }
 /* ── 窄屏紧凑档（≤1140）─────────────────────────────────────────────

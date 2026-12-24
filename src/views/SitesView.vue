@@ -558,22 +558,23 @@ async function batchDelete() {
             <td v-if="shown('tls')"><span class="badge" :class="tlsState(s).cls" :title="tlsState(s).title">{{ tlsState(s).label }}</span></td>
             <!-- 操作列补常驻文字（审计 U2）：纯图标靠 hover title 才能辨认，触屏无 hover、
                  新手也分不清哪个是删除。列宽 w-sacts 现按「5 个带文字按钮」实测（含行级停止/启动）。
-                 文字装在 .btn-label 里：≤1799px 由本文件收起只留图标（见下方
-                 td.col-actions 规则），否则 5 个按钮在 210px 窄列里会横向溢出、后两个
-                 按钮被 overflow:hidden 裁掉；≤720px 再由 main.css 统一收起。 -->
+                 文字装在 .tool-label 里：≤1400 由 main.css 统一收起只留图标（窄列里 5 个
+                 按钮的文字会横向溢出/被裁），多出的宽度让给根目录弹性列。
+                 ⚠ 收字后 aria-label 是唯一可访问名称——每个按钮都必须带（title 可能是空条件式）。 -->
             <td class="col-actions">
-              <button class="btn-ghost btn-sm" :disabled="!canManage || anyBusy" title="编辑" @click="openEdit(s)"><Icon name="edit" :size="13" /><span class="btn-label">编辑</span></button>
-              <button class="btn-ghost btn-sm" :disabled="!canReload || anyBusy" :title="canReload ? '按磁盘上现有配置重载 Web 服务器（不重新渲染，改配置请用「编辑」）' : '需 Web 服务器'" @click="reloadSite(s)"><Icon name="refresh" :size="13" /><span class="btn-label">{{ rowBusyId === s.id && rowBusyAction === 'reload' ? '重载中…' : '重载' }}</span></button>
+              <button class="btn-ghost btn-sm" :disabled="!canManage || anyBusy" title="编辑" aria-label="编辑" @click="openEdit(s)"><Icon name="edit" :size="13" /><span class="tool-label">编辑</span></button>
+              <button class="btn-ghost btn-sm" :disabled="!canReload || anyBusy" :title="canReload ? '按磁盘上现有配置重载 Web 服务器（不重新渲染，改配置请用「编辑」）' : '需 Web 服务器'" aria-label="重载" @click="reloadSite(s)"><Icon name="refresh" :size="13" /><span class="tool-label">{{ rowBusyId === s.id && rowBusyAction === 'reload' ? '重载中…' : '重载' }}</span></button>
               <!-- 停止 / 启动只翻转 enabled：停用摘掉 Web 服务器配置但保留站点定义，
                    重新启动时按保留的定义重建下发。用户不必删掉站点再新建。
                    启动在途时按钮切换为「停止」且保持可点——长耗时启动可手动中断。 -->
               <button class="btn-ghost btn-sm" :disabled="toggleDisabled(s)" :title="toggleTitle(s)"
+                :aria-label="toggleLabel(s)"
                 @click="toggleSite(s)">
                 <Icon :name="toggleIcon(s)" :size="13" />
-                <span class="btn-label">{{ toggleLabel(s) }}</span>
+                <span class="tool-label">{{ toggleLabel(s) }}</span>
               </button>
-              <button class="btn-ghost btn-sm" :disabled="!sslReady || anyBusy" :title="sslReady ? '为该站点申请 / 续签证书' : sslHint" @click="rowSsl?.applySsl(s)"><Icon name="lock" :size="13" /><span class="btn-label">证书</span></button>
-              <button class="btn-ghost btn-sm danger" :disabled="!canManage || anyBusy" title="删除" @click="delTarget = s"><Icon name="trash" :size="13" /><span class="btn-label">删除</span></button>
+              <button class="btn-ghost btn-sm" :disabled="!sslReady || anyBusy" :title="sslReady ? '为该站点申请 / 续签证书' : sslHint" aria-label="证书" @click="rowSsl?.applySsl(s)"><Icon name="lock" :size="13" /><span class="tool-label">证书</span></button>
+              <button class="btn-ghost btn-sm danger" :disabled="!canManage || anyBusy" title="删除" aria-label="删除" @click="delTarget = s"><Icon name="trash" :size="13" /><span class="tool-label">删除</span></button>
             </td>
           </tr>
 
@@ -754,20 +755,19 @@ table.fixed th, table.fixed td { overflow: hidden; }
       一起放大，把唯一弹性列（根目录）压到 **9px**——连表头都看不见。
    现在非弹性列一律实测 px，余量全部给弹性列；装不下就让表格横向滚动（tableMinW）。 */
 
-col.w-sacts { width: 400px; }  /* 5 个带文字按钮并排：各 67px + 4×6 间距 = 359，加单元格左右内边距 26
+col.w-sacts { width: 400px; }  /* 5 个「图标+文字」按钮并排：各 67px + 4×6 间距 = 359，加单元格左右内边距 26
                                   = 385；取 400 留 15px 余量。⚠️ 内边距要从里面扣——按内容宽刚好算会
                                   让最后一个按钮掉到第二行（实测行高翻倍）。
-                                  ⚠️ 400px 按 1920 表宽实测；<1800px 收纯图标见下方 @media。 */
-/* 中宽屏动作列收纯图标：
-   1×40(sel) + 1×400(sacts 带文字) + 其余固定列，在 <1800px 会超过表宽——动作列收成纯图标
-   后只需 5×29 + 4×6 间距 + 单元格内边距 34 = 203px（与 <=720 全局规则同规格），取 210 留余量
-   （与 useSiteColumns.ts 的 ACTS_W 一致，它参与 tableMinW 计算）。
-   按钮可辨识性由 title / aria-label 保留（<=720 本就只显图标）。 */
-@media (max-width: 1799px) {
+                                  ⚠️ 400px 按 1920 表宽实测；≤1400 收纯图标见下方 @media。 */
+/* 动作列收纯图标（≤1400，与全局 .tool-label 同档）：
+   动作列收成纯图标后只需 5×29 + 4×6 间距 + 单元格内边距 26 ≈ 195px，取 210 留余量
+   （与 useSiteColumns.ts 的图标档 ACTS_W_ICON 一致，它参与 tableMinW 计算）。
+   按钮可辨识性由 aria-label（短名）+ title（长解释）保留。
+   ⚠ 原规则写在 1799（内容宽度绑定）：1440 视口下默认列合计 1114px ≤ 表宽 1160，
+   文字态放得下，故并入全站 1400 档；只有用户额外打开可选列时才横向滚动。 */
+@media (max-width: 1400px) {
   col.w-sacts { width: 210px; }
-  /* ⚠ 原选择器写成 `.actions ...`，而模板类名是 `td.col-actions`，规则从未命中：
-     1440px 实测多按钮溢出单元格，「证书」「删除」完全不可见。 */
-  td.col-actions .btn-label { display: none; }
+  /* 收字由全局 .tool-label 负责；这里只补窄档的列宽与按钮内边距。 */
   td.col-actions .btn-sm { padding: 4px 7px; }
 }
 /* 状态列两个徽章各自标明所属维度，避免「运行中 / 未同步」被读成同一维度的矛盾状态 */

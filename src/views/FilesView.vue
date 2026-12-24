@@ -449,17 +449,16 @@ function full(p: string) {
         </div>
         <HelpBtn title="文件管理说明" aria-label="文件管理说明" :expanded="helpOpen" @click="helpOpen = true" />
         <label class="hid"><input type="checkbox" :checked="showHidden" @change="setShowHidden(($event.target as HTMLInputElement).checked)" /> 显示隐藏</label>
-        <!-- 工具行按钮的「文字 → 图标」降级（≤1400）。四个纯导航/辅助动作
-             （上级 / 刷新 / 新建文件夹 / 回收站）收成图标，合计省 192px。
-             「上传」是主操作且要显示分片进度文案（如 `big.iso（3/12 片）`），
-             隐藏文字会丢掉唯一的进度反馈，故保留文字。
+        <!-- 工具行按钮的「文字 → 图标」降级规则见 main.css `.tool-label`（≤1400）：
+             上级 / 刷新 / 新建文件夹 / 回收站收成图标，合计省 192px。
+             「上传」是**唯一例外**：主操作且要显示分片进度文案（如 `big.iso（3/12 片）`），
+             隐藏文字会丢掉唯一的进度反馈，故文字不进 `.tool-label`、始终显示。
              ⚠ 文字被 CSS 隐藏后，可访问名称只剩 aria-label —— 每个降级按钮都必须带
-               （刷新按钮由 RefreshBtn 的 collapsible 分支自带），否则读屏用户面对
-               一排无名图标。判据只能在真机读 accessibility name，jsdom 不求值媒体查询。 -->
+               （刷新按钮同样带 aria-label），否则读屏用户面对一排无名图标。 -->
         <button class="btn-ghost" :disabled="!isAllowedPath(parentPath(path))" title="上一级目录" aria-label="上一级目录" @click="up">
           <Icon name="chevron-left" :size="14" /><span class="tool-label">上级</span>
         </button>
-        <RefreshBtn :disabled="loading" collapsible @click="() => load()" />
+        <RefreshBtn :disabled="loading" @click="() => load()" />
         <button v-if="canWriteHere" class="btn-ghost" :disabled="loading" title="新建文件夹" aria-label="新建文件夹" @click="askMkdir">
           <Icon name="plus" :size="15" /><span class="tool-label">新建文件夹</span>
         </button>
@@ -544,19 +543,19 @@ function full(p: string) {
             <td class="num">{{ fmtDateTime(e.modified) }}</td>
             <td class="nowrap acts">
               <!-- 宽屏：纯文字按钮（.acts-ico 默认 display:none，零视觉变化）。
-                   <=1200：文字换成图标（见 <style> 里的媒体查询）——5 个带文字按钮
+                   ≤1400：文字换成图标（见 <style> 里的媒体查询）——5 个带文字按钮
                    要 292px，加上其余固定列共 814px，1024 宽下表格只能横向滚。 -->
               <button v-if="e.kind === 'file' && !e.sensitive" class="btn-ghost btn-sm"
-                title="下载" aria-label="下载" @click="download(e)"><Icon name="download" :size="14" class="acts-ico" /><span class="btn-label">下载</span></button>
+                title="下载" aria-label="下载" @click="download(e)"><Icon name="download" :size="14" class="acts-ico" /><span class="tool-label">下载</span></button>
               <button v-if="canWrite && e.kind === 'file' && !e.sensitive" class="btn-ghost btn-sm"
-                title="编辑" aria-label="编辑" @click="open(e)"><Icon name="note" :size="14" class="acts-ico" /><span class="btn-label">编辑</span></button>
+                title="编辑" aria-label="编辑" @click="open(e)"><Icon name="note" :size="14" class="acts-ico" /><span class="tool-label">编辑</span></button>
               <!-- 重命名 / 权限（审计 F3）：行内直接入口，目录与文件均可 -->
               <button v-if="canWrite && !e.sensitive" class="btn-ghost btn-sm"
-                title="重命名" aria-label="重命名" @click="askRename(e)"><Icon name="edit" :size="14" class="acts-ico" /><span class="btn-label">重命名</span></button>
+                title="重命名" aria-label="重命名" @click="askRename(e)"><Icon name="edit" :size="14" class="acts-ico" /><span class="tool-label">重命名</span></button>
               <button v-if="canWrite && !e.sensitive" class="btn-ghost btn-sm"
-                title="权限" aria-label="权限" @click="askChmod(e)"><Icon name="key" :size="14" class="acts-ico" /><span class="btn-label">权限</span></button>
+                title="权限" aria-label="权限" @click="askChmod(e)"><Icon name="key" :size="14" class="acts-ico" /><span class="tool-label">权限</span></button>
               <button v-if="canWrite && !e.sensitive" class="btn-ghost btn-sm danger"
-                title="删除" aria-label="删除" @click="confirmDel = { name: e.name, isDir: e.kind === 'dir' }"><Icon name="trash" :size="14" class="acts-ico" /><span class="btn-label">删除</span></button>
+                title="删除" aria-label="删除" @click="confirmDel = { name: e.name, isDir: e.kind === 'dir' }"><Icon name="trash" :size="14" class="acts-ico" /><span class="tool-label">删除</span></button>
             </td>
           </tr>
         </tbody>
@@ -746,16 +745,11 @@ function full(p: string) {
   .fp-head-row > .tools-row { flex-wrap: nowrap; gap: 8px; }
   .fp-head-row > .tools-row > .tools-actions { display: contents; }
 }
-/* 工具行文字的「只留图标」降级（≤1400）。与表格行内的 `.btn-label` 刻意分开：
-   那个类由全局 main.css 在 ≤1200 隐藏，而工具行需要更早（≤1400）降级，共用一个类
-   会互相牵制。实测（真机 getBoundingClientRect）：上级 78→44、刷新 79→45、
-   新建文件夹 121→45、回收站 93→45，合计省 192px。
-   ⚠ 文字收起后按钮的可访问名称只剩 aria-label（见模板注释），别删。 */
+/* 工具行文字的收字规则由 main.css 的 `.tool-label`（≤1400）统一负责，这里只补
+   筛选框的基准宽度：换行判据取的是**基准宽度**，仍按 260 算会让这一行更早整组换行
+   （深路径：205 + 12 + 681 = 898 > 1200 视口的 786；收到 140 后 205 + 12 + 561 = 778，
+   刚好还是一行）。实测收字后上级 78→44、新建文件夹 121→45、回收站 93→45。 */
 @media (max-width: 1400px) {
-  .fp-head-row > .tools-row .tool-label { display: none; }
-  /* 筛选框基准宽度同步收到 140：换行判据取的是**基准宽度**，仍按 260 算会让这一行
-     更早整组换行（深路径：205 + 12 + 681 = 898 > 1200 视口的 786；收到 140 后
-     205 + 12 + 561 = 778，刚好还是一行）。 */
   .fp-head-row > .tools-row > .tools-actions > .fsearch { flex: 0 1 140px; min-width: 110px; }
 }
 /* 多页签标签栏（2026-10-16）：与容器页 TabBar 同源但形态不同——可关闭标签条
@@ -902,18 +896,18 @@ col.w-facts { width: 280px; }
 
 /* 操作列随宽度换形态（S-04）：
    宽屏纯文字（`.acts-ico` 默认不显示 ⇒ 与改动前逐像素一致）；
-   <=1200 换成纯图标：5 个带文字按钮实测要 292px，加上其余固定列共 814px，
-   而 1024 宽下可用宽度只有 734 ⇒ 表格被迫横向滚动，768 更糟（712 可用）。
-   图标态 5×28 + 4×6 间距 = 164，加单元格内边距 26 = 190，取 196 留余量；
-   收窄后固定列合计 690px，1024/768 都不再需要横滚。
-   ⚠ 与 SitesView 的差异是刻意的：那边一直显示「图标+文字」，这里宽屏保持纯文字，
+   ≤1400（与全局 `.tool-label` 同档）换成纯图标：5 个带文字按钮实测要 292px，
+   加上其余固定列共 814px，而 1024 宽下可用宽度只有 734 ⇒ 表格被迫横向滚动，
+   768 更糟（712 可用）。图标态 5×28 + 4×6 间距 = 164，加单元格内边距 26 = 190，
+   取 196 留余量；收窄后 1024/768 都不再需要横滚。
+   ⚠ 与 SitesView 的差异是刻意的：那边宽屏是「图标+文字」，这里宽屏保持纯文字，
      避免为了窄屏降级而改动宽屏的列宽分配（名称列是唯一弹性列，改它会牵动整表）。
    ⚠ 可辨识性由 title + aria-label 保留，点击目标不变。 */
 .acts-ico { display: none; }
-@media (max-width: 1200px) {
+@media (max-width: 1400px) {
   col.w-facts { width: 196px; }
   .acts .acts-ico { display: inline-block; vertical-align: -2px; }
-  .acts .btn-label { display: none; }
+  .acts .tool-label { display: none; }
   .acts .btn-sm { padding: 4px 7px; }
 }
 </style>

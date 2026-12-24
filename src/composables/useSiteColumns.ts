@@ -8,7 +8,7 @@
  *
  * ⚠ 本模块只管「列渲染与否」和「宽度几何」，不碰任何业务数据。
  */
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useNarrow, useTableCols } from '@/composables/useTablePrefs'
 
 // 默认收起 4 个次要列（根目录 / 类型 / 特性 / 上次下发），主表只剩
@@ -51,9 +51,21 @@ const NARROW_HIDDEN = ['root', 'kind', 'feat', 'applied']
 
 /** 选择列宽 */
 const SEL_W = 40
-/** 与 main.css `@media (max-width:1799px) { col.w-sacts }` 一致；≥1800 时容器够宽，
- *  下限根本用不上，故这里恒取窄档值即可，不必把断点也复制到 JS。 */
-const ACTS_W = 210 // 5 个带文字按钮收纯图标后的实测宽：5×29 + 4×6 + 内边距 34
+/** 操作列宽：与 main.css / SitesView 的 `col.w-sacts` 同档——
+ *  ≥1401 文字态 400（5 个「图标+文字」按钮），≤1400 图标态 210（5×29 + 4×6 + 内边距）。
+ *  它参与 tableMinW：按错档会让整表下限少算 190px，fixed 布局下被压的正是操作列。 */
+const ACTS_W_TEXT = 400
+const ACTS_W_ICON = 210
+
+/** 与 main.css / SitesView 的收字断点（max-width:1400）同一个值——两处必须一起改。 */
+const ACTS_NARROW_MQ = '(max-width: 1400px)'
+const actsNarrowMq = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+  ? window.matchMedia(ACTS_NARROW_MQ)
+  : null
+const actsNarrow = ref(actsNarrowMq?.matches ?? false)
+actsNarrowMq?.addEventListener('change', (e) => {
+  actsNarrow.value = e.matches
+})
 
 export function useSiteColumns() {
   // 解构成顶层 ref 后由本函数逐个返回：模板里 `cols.hidden` 拿到的是 Ref 对象
@@ -79,7 +91,8 @@ export function useSiteColumns() {
    *  低于它就让表格横向滚动（容器 .card.flush 自带 overflow-x:auto）——
    *  11 列在 1160px 表宽里本来就不可能都可读，硬挤的结果是某列被压到 0。 */
   const tableMinW = computed(
-    () => SEL_W + ACTS_W + SITE_COLS.filter((c) => shown(c.id)).reduce((s, c) => s + c.w, 0),
+    () => SEL_W + (actsNarrow.value ? ACTS_W_ICON : ACTS_W_TEXT)
+      + SITE_COLS.filter((c) => shown(c.id)).reduce((s, c) => s + c.w, 0),
   )
 
   /** 行展开 / 空态行的 colspan：必须等于**实际渲染的列数**（含选择列与操作列），

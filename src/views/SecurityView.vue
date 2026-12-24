@@ -374,9 +374,9 @@ const {
                 <td class="muted" :title="e.detail">{{ e.detail.length > 80 ? `${e.detail.slice(0, 80)}…` : e.detail }}</td>
                 <td class="col-actions">
                   <button v-if="canBanIp" class="btn-ghost btn-sm" type="button"
-                    :title="BAN_IP_HINT" :disabled="banBusy === e.ip"
+                    :title="BAN_IP_HINT" :disabled="banBusy === e.ip" aria-label="封禁该 IP"
                     @click="banFromLog(e.ip)">
-                    {{ banBusy === e.ip ? '封禁中…' : '封禁' }}
+                    <Icon name="shield" :size="13" /><span class="tool-label">{{ banBusy === e.ip ? '封禁中…' : '封禁' }}</span>
                   </button>
                   <span v-else class="muted tiny" :title="BAN_IP_HINT">不可管理</span>
                 </td>
@@ -425,7 +425,7 @@ const {
                   <td class="muted" :title="fmtDateTime(s.created_at)">{{ fmtAgo(s.created_at) }}</td>
                   <td class="muted mono">{{ s.idle_secs < 60 ? `${s.idle_secs}s` : `${Math.floor(s.idle_secs / 60)}m` }}</td>
                   <td class="nowrap">
-                    <button class="btn-ghost btn-sm danger" @click="askRevoke(s)"><Icon name="logout" :size="14" /> 吊销</button>
+                    <button class="btn-ghost btn-sm danger" aria-label="吊销会话" @click="askRevoke(s)"><Icon name="logout" :size="14" /><span class="tool-label">吊销</span></button>
                   </td>
                 </tr>
               </tbody>

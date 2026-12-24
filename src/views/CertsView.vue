@@ -288,8 +288,8 @@ const { close: closeDelCert } = useModal(() => !!delCert.value, delBox, () => (d
         <button v-if="q" class="btn-ghost btn-sm" type="button" title="清空搜索" @click="q = ''">清空</button>
         <HelpBtn title="证书说明" aria-label="证书说明" :expanded="helpOpen" @click="helpOpen = true" />
         <!-- 下载根证书：全局动作，始终可达（零站点也能进）；下载后需自行导入才会消除告警 -->
-        <button class="btn-ghost btn-sm" title="下载后需自行导入系统/浏览器才会消除 HTTPS 告警" @click="downloadCa">
-          <Icon name="shield" :size="15" /> 下载根证书
+        <button class="btn-ghost btn-sm" title="下载后需自行导入系统/浏览器才会消除 HTTPS 告警" aria-label="下载根证书" @click="downloadCa">
+          <Icon name="shield" :size="15" /><span class="tool-label">下载根证书</span>
         </button>
         <RefreshBtn :disabled="busy" sm @click="load()" />
         <button class="btn-primary" :disabled="!sslReady" :title="sslReady ? '为某站点申请证书' : sslHint" @click="openApply">
@@ -336,10 +336,10 @@ const { close: closeDelCert } = useModal(() => !!delCert.value, delBox, () => (d
             </td>
             <td class="col-actions">
               <button class="btn-ghost btn-sm" :disabled="!sslReady || busy" :title="sslReady ? '续期' : sslHint" @click="renewCert(c)">
-                <Icon name="refresh" :size="13" /><span class="btn-label">续期</span>
+                <Icon name="refresh" :size="13" /><span class="tool-label">续期</span>
               </button>
               <button class="btn-ghost btn-sm danger" :disabled="!canSsl || busy" :title="canSsl ? '删除' : '无 ssl.manage 权限'" @click="delCert = c">
-                <Icon name="trash" :size="13" /><span class="btn-label">删除</span>
+                <Icon name="trash" :size="13" /><span class="tool-label">删除</span>
               </button>
             </td>
           </tr>
@@ -471,6 +471,11 @@ table.fixed { table-layout: fixed; width: 100%; }
 .cert-left { width: 78px; }
 .cert-auto { width: 112px; }
 .cert-acts { width: 168px; }
+/* 操作列两个「图标 + 文字」按钮（续期/删除）；≤1400 由全局 .tool-label 收字后
+   2×29 + 6 间距 + 26 内边距 = 90，取 100 留余量。 */
+@media (max-width: 1400px) {
+  .cert-acts { width: 100px; }
+}
 /* 操作列下限（审计 U-窄屏）：auto 布局下 col 的 width 只是建议、会被压到按钮
    min-content（实测 64px 竖堆）；统一由公共 .col-actions 的 nowrap 与窄屏 min-width 兜底。 */
 

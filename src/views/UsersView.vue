@@ -274,12 +274,12 @@ onMounted(() => { if (canManage.value) load() })
                 <span v-if="u.role === 'owner'" class="muted"
                       title="引导账号受保护：不可编辑、不可删除">—</span>
                 <button v-if="u.role !== 'owner'" class="btn-ghost btn-sm" :disabled="!canManage"
-          :title="canManage ? '' : '无 user.manage 权限'" @click="openEdit(u)">
-                  <Icon name="edit" :size="14" /> 编辑
+          :title="canManage ? '' : '无 user.manage 权限'" aria-label="编辑" @click="openEdit(u)">
+                  <Icon name="edit" :size="14" /><span class="tool-label">编辑</span>
                 </button>
                 <button v-if="u.role !== 'owner'" class="btn-ghost btn-sm danger" :disabled="!canManage"
-          :title="canManage ? '' : '无 user.manage 权限'" @click="askDelete(u)">
-                  <Icon name="trash" :size="14" /> 删除
+          :title="canManage ? '' : '无 user.manage 权限'" aria-label="删除" @click="askDelete(u)">
+                  <Icon name="trash" :size="14" /><span class="tool-label">删除</span>
                 </button>
               </td>
             </tr>
@@ -421,7 +421,11 @@ onMounted(() => { if (canManage.value) load() })
 .w-ustate { width: 7%; }
 .w-umfa { width: 8.5%; }
 .w-ulogin { width: 14%; }
-.w-uacts { width: 150px; }    /* 编辑 + 删除两个带文字按钮 */
+.w-uacts { width: 160px; }    /* 编辑 + 删除两个「图标+文字」按钮：2×61 + 6 间距 + 26 内边距 = 154 */
+/* ≤1400 由全局 .tool-label 收字：2×29 + 6 + 26 = 90，取 100。 */
+@media (max-width: 1400px) {
+  .w-uacts { width: 100px; }
+}
 /* 「操作」列 sticky 右：弹窗（Teleport 到 body、z-index:50）会盖住列表中段，
    把这一列钉在右侧，无论弹窗开多大都能看到「编辑/删除」，避免"用户会隐藏"。
    z-index 必须 > thead 的 2，否则被吸顶表头压住；背景用 --c-surface 与行底色一致。

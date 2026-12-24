@@ -161,7 +161,12 @@ function parseCols(css, prefix) {
     .filter((c) => c.cls.startsWith(prefix))
 }
 const WIDE_RE = /@media\s*\(\s*min-width:\s*1440px\s*\)/
-const { block: wideCss, rest: baseCss } = takeMedia(wafCss, WIDE_RE)
+const { block: wideCss, rest: baseCssAll } = takeMedia(wafCss, WIDE_RE)
+// 操作按钮收字档（≤1400）：模板表操作列在窄档要收窄（图标态 130px）。
+// 它同样写 `col.w-tacts{width:…}`，不分块会被 [16c]「恰好 7 条」一起数进来（假红），
+// 也会把两档宽度相加（230+130）当成基础档总和（假红）——故与宽屏档同样先剥离。
+const NARROW_RE = /@media\s*\(\s*max-width:\s*1400px\s*\)/
+const { block: narrowCss, rest: baseCss } = takeMedia(baseCssAll, NARROW_RE)
 
 // 解析链路自检：块提取必须真把两档拆开（坏样本里块内的宽度不得混进基础档）
 const PROBE_MEDIA = 'col.w-wfname { width:auto } @media (min-width: 1440px) { col.w-wfname { width:180px } }'
@@ -195,7 +200,17 @@ const tplBaseDefs = parseCols(baseCss, 'w-t')
 const tplBaseSum = tplBaseDefs.reduce((n, c) => n + c.px, 0)
 check(tplBaseDefs.length === TPL_COLS.length && TPL_COLS.every((c) => tplBaseDefs.some((d) => d.cls === c)),
   `[16c] 基础档模板表 ${tplBaseDefs.length} 条固定列集合不变`)
-check(tplBaseSum >= 700 && tplBaseSum <= 900, `[16d] 基础档模板表总和 ${tplBaseSum}px 落在 [700,900]`)
+// 文字态（≥1401）：1440 视口容器 1160px，模板表 7 列总和 994px 仍给名称列留 ~160px。
+// 1280 视口走下面的收字档（图标态），故这里上限按 1400 档放宽到 1010。
+check(tplBaseSum >= 700 && tplBaseSum <= 1010, `[16d] 基础档模板表总和 ${tplBaseSum}px 落在 [700,1010]`)
+// 收字档（≤1400）：操作列收窄到图标态，总和必须回到 1280 视口（容器 1000px）可容纳的范围。
+const tplNarrowDefs = parseCols(narrowCss, 'w-t')
+const tplNarrowActs = tplNarrowDefs.find((d) => d.cls === 'w-tacts')?.px ?? 0
+const tplNarrowSum = tplBaseDefs.reduce((n, c) => n + (c.cls === 'w-tacts' ? tplNarrowActs : c.px), 0)
+check(tplNarrowActs > 0 && tplNarrowActs < (tplBaseDefs.find((d) => d.cls === 'w-tacts')?.px ?? 0),
+  `[16f] ≤1400 收字档给出更窄的模板表操作列（当前 ${tplNarrowActs}px）`)
+check(tplNarrowSum >= 700 && tplNarrowSum <= 900,
+  `[16g] 收字档模板表总和 ${tplNarrowSum}px 落在 [700,900]：1280 视口容器 1000px 下弹性列有余量`)
 check(/col\.w-tname\s*\{\s*width:\s*auto\s*;?\s*\}/.test(baseCss), '[16e] 基础档模板表名称列仍是唯一弹性列（width:auto）')
 
 // ── 宽屏档：两张表都按内容实宽等比放大，名称列不再独吞余量 ──
