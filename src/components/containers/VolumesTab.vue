@@ -84,9 +84,9 @@ const VOLUMES_NOTE = '面板只读列举 Docker 卷；创建 / 删除卷未接�
           </thead>
           <tbody>
             <tr v-for="v in pageRows" :key="v.name">
-              <td class="mono ellipsis" :title="v.name">{{ v.name }}</td>
+              <td class="mono ellipsis-col" :title="v.name">{{ v.name }}</td>
               <td class="mono dim">{{ v.driver || '—' }}</td>
-              <td class="mono dim ellipsis" :title="v.mountpoint">{{ v.mountpoint || '—' }}</td>
+              <td class="mono dim ellipsis-col" :title="v.mountpoint">{{ v.mountpoint || '—' }}</td>
             </tr>
           </tbody>
         </table>

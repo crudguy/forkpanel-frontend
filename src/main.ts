@@ -10,7 +10,7 @@ import '@/styles/dialog-form.css'
 import { applyTheme } from '@/composables/theme'
 import { tableNav } from '@/composables/tableNav'
 import { loginRedirect } from '@/composables/sessionRedirect'
-import { createGlobalErrorHandlers } from '@/composables/globalErrors'
+import { GLOBAL_ERROR_TEXT, createGlobalErrorHandlers } from '@/composables/globalErrors'
 import { toast } from '@/composables/useToast'
 
 applyTheme()
@@ -41,12 +41,13 @@ function notifyGlobalError(text: string): void {
  * 最后一道兜底：错误边界（ErrorBoundary）拦不住的那些——watcher / 生命周期钩子 /
  * 异步 setup 里抛出的异常。只进 console 用户永远看不到，所以必须给可见反馈。
  *
+ * ⚠ 文案与 globalErrors 同一句固定中文：`err.message` 常是英文内部串（TypeError 等），
+ * 原样弹给用户既泄露实现细节，又会让同一类异常出现两种提示。细节只进 console。
  * ⚠ 与边界分工：边界捕获后返回 false 阻止冒泡，所以不会重复弹两次。
  */
 app.config.errorHandler = (err, _instance, info) => {
-  const msg = err instanceof Error ? err.message : String(err)
   console.error(`[panel] 未捕获异常（${info}）：`, err)
-  notifyGlobalError(`页面出现异常：${msg}`)
+  notifyGlobalError(GLOBAL_ERROR_TEXT)
 }
 
 // Vue 组件树之外的异常（动态 import 失败、async 事件处理器抛出的 rejection 等）

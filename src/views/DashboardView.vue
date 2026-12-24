@@ -704,9 +704,6 @@ onUnmounted(() => { es?.close() })
 /* 原生勾选框复位 width（全局 input{width:100%}） */
 .lay-row input { width: auto; }
 
-.sec-head { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: var(--fs-14); margin-bottom: 14px; }
-.sec-head :deep(.icon) { color: var(--c-primary); }
-
 /* 需要关注：待办列表，复用全局 badge-* 药丸；整行可点、一键直达对应页。 */
 /* 数据到达前后「待办列表 ↔ 正常态」会差一行高度，卡片一缩一放会把下方
    运行状态/系统信息整体顶动（实测 CLS 0.0199、上下摆 26px）。给卡片一个

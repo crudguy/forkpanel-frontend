@@ -348,16 +348,16 @@ onMounted(() => { void load(); void loadCatalog(); void loadSystemUsers() })
         </thead>
         <tbody>
           <tr v-for="a in pageRows" :key="a.id">
-            <td class="ellipsis" :title="a.name">{{ a.name }}</td>
+            <td class="ellipsis-col" :title="a.name">{{ a.name }}</td>
             <td class="dim">{{ a.runtime_label }}</td>
             <td class="mono">{{ a.port }}</td>
-            <td class="ellipsis" :title="a.domains.join(', ')">
+            <td class="ellipsis-col" :title="a.domains.join(', ')">
               {{ a.domains.length ? a.domains.join(', ') : '—' }}
             </td>
             <td>
               <span class="badge" :class="stateBadge(a.state).cls">{{ stateBadge(a.state).text }}</span>
             </td>
-            <td class="mono ellipsis dim" :title="a.unit">{{ a.unit }}</td>
+            <td class="mono ellipsis-col dim" :title="a.unit">{{ a.unit }}</td>
             <td>
               <label class="switch" :title="a.enabled ? '点击停止托管（撤站点 + 删单元）' : '点击托管（装单元 + 建站点）'">
                 <input type="checkbox" :checked="a.enabled" :disabled="!canManage || rowBusy(a.id)"

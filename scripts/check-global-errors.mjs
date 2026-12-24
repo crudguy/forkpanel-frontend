@@ -48,6 +48,20 @@ if (!/window\.addEventListener\s*\(\s*'error'\s*,\s*globalErrors\.onError\s*\)/.
   errors.push('main.ts 未把 globalErrors.onError 挂到 window 的 error')
 }
 
+// ── 1b) errorHandler 的文案：必须走 GLOBAL_ERROR_TEXT，不得回显 err.message ──
+// 2026-12-24 复盘 S-04：两套兜底各写一句，TypeError 的英文内部串会直达用户界面。
+const handler = main.match(/app\.config\.errorHandler\s*=\s*\([^)]*\)\s*=>\s*\{([\s\S]*?)\n\}/)?.[1] ?? ''
+if (!handler) {
+  errors.push('main.ts 里找不到 app.config.errorHandler 的函数体（扫描器失效或接线被删）')
+} else {
+  if (!/GLOBAL_ERROR_TEXT/.test(handler)) {
+    errors.push('errorHandler 没有使用 GLOBAL_ERROR_TEXT：两套兜底文案会再次漂移')
+  }
+  if (/err\.message|String\(err\)|\$\{msg\}/.test(handler)) {
+    errors.push('errorHandler 把 err.message 回显给用户：内部英文串会泄露到生产界面')
+  }
+}
+
 // ── 2) 模块活性：两个入口都必须真的会弹提示 ──
 const shows = (mod.match(/show\s*\(\s*\)/g) || []).length
 if (shows !== 2) {
@@ -67,4 +81,4 @@ if (errors.length) {
   console.error('check-global-errors: FAIL')
   process.exit(1)
 }
-console.log(`check-global-errors: PASS（main.ts 接线齐全，两个入口均会提示；活性 ${listeners} 个监听）`)
+console.log(`check-global-errors: PASS（main.ts 接线齐全，两个入口均会提示且共用固定文案；活性 ${listeners} 个监听）`)

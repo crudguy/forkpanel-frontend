@@ -318,7 +318,7 @@ function isFailed(t: Task) { return t.state === 'failed' }
                 :aria-label="sel?.id === t.id ? `关闭任务 #${t.id} 详情` : `查看任务 #${t.id} 详情`"
                 @keydown.enter="toggle(t)" @keydown.space.prevent="toggle(t)" style="cursor:pointer">
               <td class="mono">{{ t.id }}</td>
-              <td class="mono dim ellipsis" :title="t.key || t.kind">{{ t.key || t.kind }}</td>
+              <td class="mono dim ellipsis-col" :title="t.key || t.kind">{{ t.key || t.kind }}</td>
               <td>
                 <span class="badge" :class="stateClass(t.state)">{{ stateText(t.state) }}</span>
                 <span v-if="t.needs_human" class="badge" title="任务被中断，需人工确认后续影响">需人工</span>

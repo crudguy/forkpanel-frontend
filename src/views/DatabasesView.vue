@@ -433,14 +433,14 @@ defineExpose({ form, busy, canManage })
           </tr></thead>
           <tbody>
             <tr v-for="c in connRows" :key="c.id">
-              <td class="ellipsis" :title="c.name">{{ c.name }}</td>
+              <td class="ellipsis-col" :title="c.name">{{ c.name }}</td>
               <td class="remark-cell col-opt">
                 <InlineRemark :model-value="c.remark" :editable="canManage"
                   :saver="(v) => saveRemark(c, v)" />
               </td>
               <td>{{ engineLabel(c.engine) }}</td>
               <td class="mono">{{ c.host ?? '—' }}{{ c.port ? ':' + c.port : '' }}</td>
-              <td class="dim mono ellipsis" :title="c.default_db ?? ''">{{ c.default_db ?? '—' }}</td>
+              <td class="dim mono ellipsis-col" :title="c.default_db ?? ''">{{ c.default_db ?? '—' }}</td>
               <td>
                 <!-- 该字段只代表「外部客户端有无安装」，不代表连接可达。
                      旧文案「可用」会让用户在绿色徽标下点备份然后失败，且无从归因。 -->

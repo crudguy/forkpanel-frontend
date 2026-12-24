@@ -135,6 +135,9 @@ export const UI_GUARDS = [
   // 2026-12-19 概览卡片 id：后端 CARD_IDS 校验布局 PATCH、前端 overviewCards / CARD_LABEL
   // 各维护一份，任一端增删卡片另一端没跟上时 tsc/build/单测全绿（保存布局 400 / 新卡片进不了布局）。
   'check-dashboard-cards.mjs',
+  // 2026-12-24 复盘 S-05/S-06：.ellipsis 绑了表格专用的 max-width:0 逼出 3 处绕过；
+  // .muted 在安全页被改成另一种灰。样式问题 jsdom 抓不到，只能扫源码钉职责划分。
+  'check-utility-classes.mjs',
 ]
 
 let failed = 0

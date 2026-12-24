@@ -613,7 +613,7 @@ tbody tr:last-child td { border-bottom: none; }
 .num { font-variant-numeric: tabular-nums; }
 
 /* 数据表显式列宽（与站点/证书/进程页统一范式：table-layout:fixed + colgroup，
-   长文本列 .ellipsis 截断、完整值走 title 悬停）。各视图在 <colgroup> 用 .w-* 指定列宽，
+   长文本列用 .ellipsis-col 截断、完整值走 title 悬停）。各视图在 <colgroup> 用 .w-* 指定列宽，
    弹性列用 width:auto 吸收剩余宽度。窄屏（<=720px）由下方 .card.flush table.fixed 转回 auto。 */
 table.fixed { table-layout: fixed; width: 100%; }
 table.fixed th, table.fixed td { overflow: hidden; }
@@ -621,7 +621,13 @@ table.fixed th, table.fixed td { overflow: hidden; }
    带文字的操作按钮会被竖堆成多行（实测证书页操作列压到 64px、按钮换行）——统一
    保单行。列宽下限由各视图在自身 scoped 里按按钮实宽给（.acts 的 min-width）。 */
 table.fixed tbody td:last-child { white-space: nowrap; }
-.ellipsis { max-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 通用省略三件套：**不含** max-width。max-width:0 只在 table.fixed 的列里有意义，
+   放进通用类会让 flex 行里的元素被压成 0 宽（WAF 套用弹窗、站点配置路径都为此绕过）。
+   表格列用 .ellipsis-col；非表格元素一律用 .ellipsis（守卫 check-utility-classes.mjs）。 */
+.ellipsis, .ellipsis-col { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 表格单元格专用：max-width:0 让 fixed 布局按 colgroup 分到的宽度截断文本。
+   ⚠ 只允许落在 <td> 上——在 flex/grid 子项上用它等于把元素宽度钉成 0。 */
+.ellipsis-col { max-width: 0; }
 .nowrap { white-space: nowrap; }
 
 /* 数据表操作列（图标 / 文字按钮混排）：恒单行、不换行。此前 Sites .actions /
@@ -1143,7 +1149,7 @@ label.has-err input, label.has-err select { border-color: var(--c-danger); }
    **按序**分配，而 display:none 的单元格不占列槽——于是后续可见单元格整体
    前移，第 5 个可见列会落进第 3 个 col 的宽度槽。实测症状：WAF 列拿到根目录
    的弹性宽度 203px、操作列只剩状态列的 39px，4 个按钮竖堆成 4 行（行高 247px）。
-   故窄屏一并转回 auto 布局让浏览器按内容分配；此时 .ellipsis 的 max-width:0
+   故窄屏一并转回 auto 布局让浏览器按内容分配；此时 .ellipsis-col 的 max-width:0
    必须解除（否则弹性列被压成 0 宽），改由换行 + break-all 兜住超长域名。
    ⚠️ 选择器必须压过各视图 scoped 里的 `table.fixed[data-v-*]`（0,2,1）：
    组件样式后注入，平手时它赢——实测 `.card table.fixed`（同为 0,2,1）与裸
@@ -1152,7 +1158,7 @@ label.has-err input, label.has-err select { border-color: var(--c-danger); }
 @media (max-width: 720px) {
   th.col-opt, td.col-opt { display: none; }
   .card.flush table.fixed { table-layout: auto; }
-  .card.flush table.fixed td.ellipsis {
+  .card.flush table.fixed td.ellipsis-col {
     max-width: none; white-space: normal; overflow: visible;
     text-overflow: clip; word-break: break-all;
     /* auto 布局按 min-content 分配，而 break-all 的 min-content 极小——主列

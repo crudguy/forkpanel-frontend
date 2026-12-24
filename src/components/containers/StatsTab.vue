@@ -75,12 +75,12 @@ usePolling({ fn: () => load(true), ms: 3000, enabled: () => props.active && auto
           </thead>
           <tbody>
             <tr v-for="s in stats" :key="s.name">
-              <td class="mono ellipsis" :title="s.name">{{ s.name }}</td>
+              <td class="mono ellipsis-col" :title="s.name">{{ s.name }}</td>
               <td class="mono">{{ s.cpu_perc || '—' }}</td>
-              <td class="mono ellipsis" :title="s.mem_usage">{{ s.mem_usage || '—' }}</td>
+              <td class="mono ellipsis-col" :title="s.mem_usage">{{ s.mem_usage || '—' }}</td>
               <td class="mono">{{ s.mem_perc || '—' }}</td>
-              <td class="mono ellipsis" :title="s.net_io">{{ s.net_io || '—' }}</td>
-              <td class="mono ellipsis" :title="s.block_io">{{ s.block_io || '—' }}</td>
+              <td class="mono ellipsis-col" :title="s.net_io">{{ s.net_io || '—' }}</td>
+              <td class="mono ellipsis-col" :title="s.block_io">{{ s.block_io || '—' }}</td>
               <td class="mono th num">{{ s.pids || '—' }}</td>
             </tr>
           </tbody>

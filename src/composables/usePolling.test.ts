@@ -143,6 +143,30 @@ describe('usePolling', () => {
     expect(fn).toHaveBeenCalledTimes(3)
   })
 
+  it('上一跳未完成时不发新的请求（慢后端 / 重试期间不叠加）', async () => {
+    let release: (() => void) | null = null
+    const fn = vi.fn(() => new Promise<void>((r) => { release = r }))
+    usePolling({ fn, ms: 1000 })
+    // 10 个周期过去，第一次调用一直挂着：不能排第二跳
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(fn).toHaveBeenCalledTimes(1)
+    release!()
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(fn).toHaveBeenCalledTimes(2)
+  })
+
+  it('在途期间回可见不补拉（避免隐藏切回时再叠一个请求）', async () => {
+    const fn = vi.fn(() => new Promise<void>(() => { /* 永不 settle */ }))
+    usePolling({ fn, ms: 30_000 })
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(fn).toHaveBeenCalledTimes(1)
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true })
+    document.dispatchEvent(new Event('visibilitychange'))
+    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true })
+    document.dispatchEvent(new Event('visibilitychange'))
+    expect(fn).toHaveBeenCalledTimes(1)
+  })
+
   it('同步 throw 收敛到 onError（P1-21）', () => {
     const onError = vi.fn()
     const fn = vi.fn(() => {

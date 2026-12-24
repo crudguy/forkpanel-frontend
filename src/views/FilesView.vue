@@ -660,7 +660,7 @@ async function runMenu(id: string) {
               <input v-if="!e.sensitive" type="checkbox" :aria-label="`选择 ${e.name}`"
                 :checked="selectedSet.has(e.name)" @change="toggle(e)" />
             </td>
-            <td class="ellipsis" :title="e.name">
+            <td class="ellipsis-col" :title="e.name">
               <a href="#" class="fname" @click.prevent="enter(e)">
                 <Icon :name="e.kind === 'dir' ? 'folder' : 'file'" :size="15" />
                 {{ e.name }}

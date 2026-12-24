@@ -338,8 +338,8 @@ const {
             <tr v-for="p in planRows" :key="p.id">
               <td class="num">{{ p.id }}</td>
               <td>{{ backupKindLabel(p.kind) }}</td>
-              <td class="mono ellipsis" :title="p.target">{{ p.target }}</td>
-              <td class="dim mono ellipsis" :title="p.dest_dir">{{ p.dest_dir }}</td>
+              <td class="mono ellipsis-col" :title="p.target">{{ p.target }}</td>
+              <td class="dim mono ellipsis-col" :title="p.dest_dir">{{ p.dest_dir }}</td>
               <td class="col-opt num">{{ p.keep_count }}</td>
               <td :class="p.encrypt ? 'col-opt' : 'dim col-opt'">{{ p.encrypt ? '已加密' : '未加密' }}</td>
               <td class="dim">
@@ -453,7 +453,7 @@ const {
           </tr></thead>
           <tbody>
             <tr v-for="a in artRows" :key="a.name">
-              <td class="mono ellipsis" :title="a.name">{{ a.name }}</td>
+              <td class="mono ellipsis-col" :title="a.name">{{ a.name }}</td>
               <td>{{ fmtSize(a.size) }}</td>
               <td class="dim">{{ fmtDateTime(a.mtime) }}</td>
               <td><a class="btn-ghost btn-sm" :href="artifactDownloadUrl(curArtifacts.plan.id, a.name)" download>下载</a></td>
@@ -483,7 +483,7 @@ const {
             </tr></thead>
             <tbody>
               <tr v-for="n in remoteRows" :key="n">
-                <td class="mono ellipsis" :title="n">{{ n }}</td>
+                <td class="mono ellipsis-col" :title="n">{{ n }}</td>
                 <td>
                   <button class="btn-ghost btn-sm danger" :disabled="!canManage || busy"
                     title="先从远端下载到临时文件，再走同一条恢复流程（仍会先备份当前态）"
@@ -531,7 +531,7 @@ const {
           </tr></thead>
           <tbody>
             <tr v-for="b in sysRows" :key="b.name">
-              <td class="mono ellipsis" :title="b.name">{{ b.name }}</td>
+              <td class="mono ellipsis-col" :title="b.name">{{ b.name }}</td>
               <td>{{ fmtSize(b.size) }}</td>
               <td class="dim">{{ fmtDateTime(b.mtime) }}</td>
               <td class="nowrap">

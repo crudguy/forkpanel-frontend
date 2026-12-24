@@ -359,10 +359,10 @@ onMounted(async () => {
         <thead><tr><th>能力</th><th>状态</th><th>后端</th><th>原因</th></tr></thead>
         <tbody>
           <tr v-for="[k, c] in caps" :key="k">
-            <td class="mono ellipsis" :title="k">{{ k }}</td>
+            <td class="mono ellipsis-col" :title="k">{{ k }}</td>
             <td><span class="badge" :class="c.supported ? 'badge-ok' : 'badge-danger'">{{ c.supported ? '可用' : '不可用' }}</span></td>
             <td class="dim">{{ c.backend ?? '—' }}</td>
-            <td class="dim ellipsis" :title="c.reason ?? ''">{{ c.reason ?? '—' }}</td>
+            <td class="dim ellipsis-col" :title="c.reason ?? ''">{{ c.reason ?? '—' }}</td>
           </tr>
         </tbody>
       </table>
@@ -404,7 +404,7 @@ onMounted(async () => {
           <tbody>
             <template v-for="r in pageRows" :key="r.name">
               <tr>
-                <td class="mono ellipsis" :title="r.name">{{ r.name }}</td>
+                <td class="mono ellipsis-col" :title="r.name">{{ r.name }}</td>
                 <td class="num">
                   <button class="perm-toggle" type="button"
                     :aria-expanded="expandedRole === r.name"

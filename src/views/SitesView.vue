@@ -521,9 +521,9 @@ async function batchDelete() {
             </td>
             <!-- 多域名：只列第一个 + 「+N」，完整列表走 title——否则 15% 列宽下
                  后半段被截掉，用户不知道到底配了几个域名。 -->
-            <td v-if="shown('dom')" class="ellipsis" :title="s.domains.join(', ')">{{ s.domains[0] ?? '—' }}<span
+            <td v-if="shown('dom')" class="ellipsis-col" :title="s.domains.join(', ')">{{ s.domains[0] ?? '—' }}<span
               v-if="s.domains.length > 1" class="dim tiny"> +{{ s.domains.length - 1 }}</span></td>
-            <td v-if="shown('root')" class="mono dim ellipsis col-opt" :title="s.root">{{ s.root }}</td>
+            <td v-if="shown('root')" class="mono dim ellipsis-col col-opt" :title="s.root">{{ s.root }}</td>
             <td v-if="shown('kind')" class="col-opt">{{ kindLabel(s.kind) }}</td>
             <!-- 特性（021）：访问控制 / 独立日志此前只能逐个点开编辑才知道，列表里一眼看不到 -->
             <td v-if="shown('feat')" class="col-opt feat-cell">

@@ -231,7 +231,7 @@ const IMAGES_NOTE = '删除镜像已接入面板（docker rmi，不带 -f）：�
           </thead>
           <tbody>
             <tr v-for="i in pageRows" :key="i.id + i.tag">
-              <td class="mono ellipsis" :title="i.repository">{{ i.repository }}</td>
+              <td class="mono ellipsis-col" :title="i.repository">{{ i.repository }}</td>
               <td><span class="badge">{{ i.tag }}</span></td>
               <td class="mono dim col-opt" :title="i.id">{{ shortId(i.id) }}</td>
               <td>{{ i.size }}</td>

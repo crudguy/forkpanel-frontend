@@ -625,7 +625,6 @@ const {
 .s-risk { color: var(--c-danger); }
 .dot.na { background: var(--c-text-dim); opacity: .55; }
 .cur-badge { margin-left: 6px; font-size: var(--fs-12); padding: 1px 7px; border-radius: 999px; background: var(--c-ok-soft); color: var(--c-ok); }
-.muted { color: var(--c-text-mute); }
 .mono { font-family: var(--mono); }
 .nowrap { white-space: nowrap; }
 .ops-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 8px; }

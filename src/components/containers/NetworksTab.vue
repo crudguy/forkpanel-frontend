@@ -98,7 +98,7 @@ const NETWORKS_NOTE = '面板只读列举 Docker 网络；创建 / 删除网络�
           </thead>
           <tbody>
             <tr v-for="n in pageRows" :key="n.id">
-              <td class="mono ellipsis" :title="n.name">{{ n.name }}</td>
+              <td class="mono ellipsis-col" :title="n.name">{{ n.name }}</td>
               <td class="mono dim">{{ driverText(n.driver) }}</td>
               <td class="mono dim">{{ n.scope || '—' }}</td>
               <td class="mono dim" :title="n.id">{{ shortId(n.id) }}</td>

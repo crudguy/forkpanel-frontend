@@ -366,7 +366,7 @@ watch(() => props.site?.id ?? null, (id) => {
                 {{ confStale ? '未同步' : '手动维护' }}</span>
             </span>
             <span v-if="confLoading" class="dim tiny">加载中…</span>
-            <span v-else class="mono dim tiny conf-path"
+            <span v-else class="mono dim tiny conf-path ellipsis"
               :title="confPath || '尚未下发：保存「并应用」后生成'">{{ confPath || '尚未下发' }}</span>
             <!-- 字节数：超长配置此前完全没有量级感知（后端 64 KiB 上限只在提交后才报错） -->
             <span v-if="!confLoading && confText" class="dim tiny conf-size"
@@ -485,7 +485,7 @@ watch(() => props.site?.id ?? null, (id) => {
         <div class="modal-head">
           <Icon name="file" :size="16" />
           <span class="modal-title">编辑配置原文 · {{ editing?.name }}</span>
-          <span v-if="confPath" class="mono dim tiny conf-path" :title="confPath">{{ confPath }}</span>
+          <span v-if="confPath" class="mono dim tiny conf-path ellipsis" :title="confPath">{{ confPath }}</span>
           <span class="spacer" />
           <button class="modal-close" type="button" aria-label="关闭" @click="closeFull">
             <Icon name="close" :size="16" />
@@ -523,12 +523,9 @@ watch(() => props.site?.id ?? null, (id) => {
 .conf-title { display: flex; align-items: center; gap: 6px; font-size: var(--fs-13); font-weight: 600; color: var(--c-text); flex: none; }
 
 /* 配置路径：右对齐 + 最多占 56% 宽，超出省略号（完整路径走 title）。
-   ⚠️ 三件套必须写在这里、**不能**靠模板上的 `ellipsis` 类：main.css 的公共
-   `.ellipsis` 带 `max-width:0`，而本元素在 flex 行里（.conf-head），max-width:0
-   会把它压成 **0 宽**——路径整段看不见，只剩 title 悬停能看（改前实测 rect
-   [0,19]，是既有问题）。自包含之后，「宽度」与「截断方式」在同一处定义。 */
-.conf-path { margin-left: auto; max-width: 56%; text-align: right;
-  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+   截断交给 main.css 的公共 `.ellipsis`（三件套已与表格专用的 max-width:0 解耦，
+   在 flex 行里可直接用）；这里只负责宽度与对齐。 */
+.conf-path { margin-left: auto; max-width: 56%; text-align: right; }
 
 .conf-msg { margin: 0; white-space: pre-wrap; }
 

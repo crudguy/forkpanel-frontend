@@ -15,6 +15,9 @@
  * - `pauseWhenHidden`（默认 true）：标签隐藏即停链，恢复可见**立即补一次**再续。
  * - tick 失败（同步 throw / 异步 reject）一律收敛到 `onError`；不传则降级
  *   `console.error`——绝不留下静默的 unhandled rejection（P1-21）。
+ * - **在途保护**：上一跳的 Promise 未结束前不再发起新的调用。`client.ts` 单次
+ *   请求最长 15s、幂等 GET 还带 3 次重试——不拦的话 2s 档轮询在后端卡死时能叠出
+ *   十几个并发请求，把「慢」推成「被打满」，响应乱序还会让页面闪数据。
  * - 间隔下限 200ms：防手滑写 0/1 把后端打爆。
  * - 连续失败按 2/4/8/16 倍退避（封顶 30s），成功一次立即回到基准间隔：
  *   后端 500 或网络断时不能继续按固定频率施压。
@@ -49,7 +52,7 @@ export interface PollingOptions {
 }
 
 export interface PollingHandle {
-  /** 立即执行一次（不受 enabled / 隐藏态约束——显式调用即执行） */
+  /** 立即执行一次（不受 enabled / 隐藏态约束——显式调用即执行；上一跳未完成则跳过） */
   run: () => void
   /** 解除 stop() 的永久停止并按当前配置重新排队；不立即执行 */
   restart: () => void
@@ -69,6 +72,8 @@ export function usePolling(opts: PollingOptions): PollingHandle {
 
   let timer: ReturnType<typeof setTimeout> | undefined
   let stopped = false
+  // 在途标记：上一跳还在跑（慢请求 / 重试中）时跳过本跳，避免并发叠加。
+  let inFlight = false
   // 连续失败次数：用于指数退避。后端 500/网络断时若仍按固定频率重试，
   // 只会把故障期变成持续压力；成功一次即清零。
   let failures = 0
@@ -82,13 +87,18 @@ export function usePolling(opts: PollingOptions): PollingHandle {
   }
 
   /** 统一调用 fn：同步 throw 与异步 reject 都收敛到 onError（默认 console.error），
-   *  绝不变成静默的 unhandled rejection（P1-21）。**不 await**——保持自调度链不被拖住。 */
+   *  绝不变成静默的 unhandled rejection（P1-21）。**不 await**——保持自调度链不被拖住；
+   *  但用 `inFlight` 拦住并发的下一跳（上一跳未完不做第二次调用）。 */
   function safeRun() {
-    const ok = () => { failures = 0 }
+    if (inFlight) return
+    inFlight = true
+    const done = () => { inFlight = false }
+    const ok = () => { failures = 0; done() }
     const fail = (err: unknown) => {
       failures = Math.min(failures + 1, 8)
       if (onError) onError(err)
       else console.error('[usePolling] 轮询回调失败', err)
+      done()
     }
     try {
       const r = fn()

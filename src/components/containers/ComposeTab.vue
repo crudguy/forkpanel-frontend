@@ -365,14 +365,14 @@ const {
           </thead>
           <tbody>
             <tr v-for="s in stackRows" :key="s.project">
-              <td class="mono ellipsis" :title="s.project">
+              <td class="mono ellipsis-col" :title="s.project">
                 {{ s.project }}
                 <!-- 外部改过的文件必须显式标出来：面板不会覆盖它，用户得知道为什么改不动 -->
                 <span v-if="s.externally_modified" class="ext-mark"
                   title="compose.yaml 已在面板外被修改；面板不会覆盖它">外部修改</span>
               </td>
               <td class="mono dim">{{ s.services.length }}</td>
-              <td class="mono dim ellipsis" :title="s.dir">{{ s.dir }}</td>
+              <td class="mono dim ellipsis-col" :title="s.dir">{{ s.dir }}</td>
               <td class="stack-acts">
                 <button class="btn-primary btn-sm" type="button"
                   :disabled="!canManage || composeActDisabled('up')" :title="s.externally_modified ? 'compose.yaml 被外部改过，将按磁盘现有内容启动' : ''"
@@ -417,7 +417,7 @@ const {
           </thead>
           <tbody>
             <tr v-for="p in projRows" :key="p.name">
-              <td class="mono ellipsis" :title="p.name">
+              <td class="mono ellipsis-col" :title="p.name">
                 <!-- 项目名可点：展开该项目下的容器（下钻）。
                      按钮而非整行可点——整行点击与文字选择/复制路径会打架。 -->
                 <button class="drill-toggle" :aria-expanded="drillProject === p.name"
@@ -427,7 +427,7 @@ const {
                 </button>
               </td>
               <td class="mono dim">{{ p.status || '—' }}</td>
-              <td class="mono dim ellipsis" :title="p.config_files">{{ p.config_files || '—' }}</td>
+              <td class="mono dim ellipsis-col" :title="p.config_files">{{ p.config_files || '—' }}</td>
             </tr>
           </tbody>
         </table>
@@ -468,12 +468,12 @@ const {
           </thead>
           <tbody>
             <tr v-for="c in drillRows" :key="c.id">
-              <td class="mono ellipsis" :title="c.name">{{ c.name }}</td>
+              <td class="mono ellipsis-col" :title="c.name">{{ c.name }}</td>
               <td class="mono dim">{{ c.compose_service || '—' }}</td>
               <td>
                 <span class="badge" :class="containerStateBadge(c.state)">{{ containerStateLabel(c.state) }}</span>
               </td>
-              <td class="mono dim ellipsis" :title="c.image">{{ c.image }}</td>
+              <td class="mono dim ellipsis-col" :title="c.image">{{ c.image }}</td>
             </tr>
           </tbody>
         </table>

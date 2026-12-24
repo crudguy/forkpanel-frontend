@@ -10,10 +10,7 @@ import { ref } from 'vue'
 
 vi.mock('@/api/client', () => ({ api: { get: vi.fn() }, errorText: vi.fn((e: unknown) => String(e)) }))
 vi.mock('@/api/endpoints', () => ({
-  API: {
-    system: { overview: () => '/system/overview' },
-    metrics: { realtime: () => '/metrics/realtime' },
-  },
+  API: { system: { overview: () => '/system/overview' } },
 }))
 
 const { api } = await import('@/api/client')
@@ -82,28 +79,15 @@ describe('apply：SSE 字段子集必须合并', () => {
   })
 })
 
-describe('poll：首屏 CPU 对齐 + 错误态', () => {
-  it('以实时环形缓冲末样本覆盖 CPU（同 ts 下两个监控页读数一致）', async () => {
-    vi.mocked(api.get).mockImplementation(async (url: string) => {
-      if (url === '/system/overview') return { ...base(), cpu_pct: 51.14 }
-      if (url.includes('/metrics/realtime')) return { samples: [{ cpu: 10 }, { cpu: 54.41 }] }
-      throw new Error(`unexpected url ${url}`)
-    })
+describe('poll：单一数据源 + 错误态', () => {
+  it('每轮只打一次 overview，不再附带 metrics/realtime（前后端同版本，垫片已删）', async () => {
+    vi.mocked(api.get).mockResolvedValue({ ...base(), cpu_pct: 51.14 })
     const m = useDashboardOverview()
     await m.poll()
-    expect(m.ov.value!.cpu_pct).toBe(54.41)
-    expect(m.cpu.value).toBe('54.4')
-    expect(m.ovError.value).toBe('')
-  })
-
-  it('实时接口失败不影响 overview 落地（catch 返回 null）', async () => {
-    vi.mocked(api.get).mockImplementation(async (url: string) => {
-      if (url === '/system/overview') return base()
-      throw new Error('realtime down')
-    })
-    const m = useDashboardOverview()
-    await m.poll()
-    expect(m.ov.value!.cpu_pct).toBe(20)
+    expect(api.get).toHaveBeenCalledTimes(1)
+    expect(api.get).toHaveBeenCalledWith('/system/overview')
+    expect(m.ov.value!.cpu_pct).toBe(51.14)
+    expect(m.cpu.value).toBe('51.1')
     expect(m.ovError.value).toBe('')
   })
 

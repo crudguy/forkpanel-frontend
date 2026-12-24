@@ -126,13 +126,15 @@ const selRule = ruleFor(wafCss, /^\.evt-filters select$/)
 check(!!selRule && /width\s*:\s*auto/.test(selRule.body ?? ''), '[11] .evt-filters select 覆盖全局 width:100%')
 check(!!selRule && /flex\s*:\s*0\s+1\s+\d+px/.test(selRule.body ?? ''), '[12] .evt-filters select 用有限 flex-basis 保持同排')
 
-// ── 套用模板弹窗的站点勾选行：名称在 flex 行里，必须放开公共 .ellipsis 的 max-width:0 ──
-// main.css 的 `.ellipsis { max-width: 0 }` 是给「定宽表格列」截断用的；放进 flex 行
-// 会把元素压成 **0 宽**——站点名整段看不见，只剩复选框（用户反馈的"站点列表空白"）。
-// 与 SiteConfPanel 的 .conf-path 同坑，故在这里钉死「放开 + 吃满剩余宽度」两件事。
+// ── 套用模板弹窗的站点勾选行：名称在 flex 行里，必须能吃满剩余宽度 ──
+// 旧实现里 main.css 的 `.ellipsis { max-width: 0 }` 是给「定宽表格列」截断用的，
+// 放进 flex 行会把元素压成 **0 宽**——站点名整段看不见，只剩复选框（用户反馈的
+// "站点列表空白"），这里因此写过 `max-width: none` 的绕过。
+// 2026-12-24 复盘 S-05 起通用类已与表格解耦（`.ellipsis` 不含 max-width，
+// 表格列改用 `.ellipsis-col`），故本条改为：**不得再出现按页面的 max-width 补丁**。
 const pickEllipsis = ruleFor(wafCss, /^\.pick \.ellipsis$/)
-check(!!pickEllipsis && /max-width\s*:\s*none/.test(pickEllipsis.body ?? ''),
-  '[12b] .pick .ellipsis 放开 max-width:0（否则套用弹窗站点名 0 宽、列表看着空白）')
+check(!!pickEllipsis && !/max-width\s*:/.test(pickEllipsis.body ?? ''),
+  '[12b] .pick .ellipsis 不得再补 max-width（通用类已解耦，补丁属绕过写法）')
 check(!!pickEllipsis && /flex\s*:\s*1/.test(pickEllipsis.body ?? ''),
   '[12c] .pick .ellipsis 吃满剩余宽度（长站点名再走省略号）')
 

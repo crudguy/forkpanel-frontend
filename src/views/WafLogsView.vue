@@ -103,13 +103,13 @@ onMounted(async () => {
           <tbody>
             <tr v-for="e in events" :key="e.id">
               <td class="mono dim nowrap">{{ fmtDateTime(e.ts) }}</td>
-              <td class="ellipsis" :title="e.site">{{ e.site }}</td>
+              <td class="ellipsis-col" :title="e.site">{{ e.site }}</td>
               <td class="mono">{{ e.remote_addr }}</td>
               <td class="col-opt mono">{{ e.method }}</td>
-              <td class="mono ellipsis" :title="e.uri">{{ e.uri }}</td>
+              <td class="mono ellipsis-col" :title="e.uri">{{ e.uri }}</td>
               <td><span class="badge" :class="e.status === 429 ? 'badge-info' : 'badge-danger'">{{ e.status }} {{ evtStatusLabel(e.status) }}</span></td>
-              <td class="ellipsis" :title="e.rule || '未归因'">{{ evtRuleLabel(e.rule) }}</td>
-              <td class="mono dim ellipsis col-opt" :title="e.user_agent">{{ e.user_agent }}</td>
+              <td class="ellipsis-col" :title="e.rule || '未归因'">{{ evtRuleLabel(e.rule) }}</td>
+              <td class="mono dim ellipsis-col col-opt" :title="e.user_agent">{{ e.user_agent }}</td>
             </tr>
           </tbody>
         </table>

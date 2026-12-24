@@ -345,9 +345,9 @@ onMounted(load)
               <template v-for="(a, i) in rows" :key="a.id ?? i">
                 <tr class="data-row" @click="toggle(i)">
                   <td class="muted nowrap">{{ fmtDateTime(a.ts) }}</td>
-                  <td class="ellipsis" :title="a.actor">{{ a.actor }}</td>
+                  <td class="ellipsis-col" :title="a.actor">{{ a.actor }}</td>
                   <td class="mono">{{ a.action }}</td>
-                  <td class="muted ellipsis" :title="a.target || ''">{{ a.target || '—' }}</td>
+                  <td class="muted ellipsis-col" :title="a.target || ''">{{ a.target || '—' }}</td>
                   <td><span class="badge" :class="resClass(a.result)">{{ auditResultLabel(a.result) }}</span></td>
                   <td class="nowrap chev-cell">
                     <Icon name="chevron" :size="14" :class="{ rot: expanded === i }" />
@@ -384,7 +384,6 @@ onMounted(load)
 
 <style scoped>
 .box { height: 300px; border-radius: var(--radius); }
-.muted { color: var(--c-text-dim); }
 .nowrap { white-space: nowrap; }
 
 /* 筛选栏 */

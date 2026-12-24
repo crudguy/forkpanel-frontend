@@ -470,8 +470,8 @@ onMounted(() => { void load(); void loadEvents(); void loadAlert() })
           </thead>
           <tbody>
             <tr v-for="s in sitePageRows" :key="s.id" :class="{ 'row-focus': focusSiteId === s.id }">
-              <td class="ellipsis" :title="s.name">{{ s.name }}</td>
-              <td class="mono dim ellipsis" :title="s.domains.join(', ')">{{ s.domains.join(', ') }}</td>
+              <td class="ellipsis-col" :title="s.name">{{ s.name }}</td>
+              <td class="mono dim ellipsis-col" :title="s.domains.join(', ')">{{ s.domains.join(', ') }}</td>
               <td class="col-opt">{{ kindLabel(s.kind) }}</td>
               <td>
                 <input type="checkbox" v-model="drafts[s.id].on" :aria-label="`${s.name} 启用 WAF`"
@@ -607,15 +607,15 @@ onMounted(() => { void load(); void loadEvents(); void loadAlert() })
           </thead>
           <tbody>
             <tr v-for="t in tplPageRows" :key="t.id">
-              <td class="ellipsis" :title="`${t.name}${(t.method_allow ?? []).length ? `｜方法 ${(t.method_allow ?? []).length} 项` : ''}${(t.uri_rate_rules ?? []).length ? `｜路径 ${(t.uri_rate_rules ?? []).length} 条` : ''}${t.conn_idle_timeout ? `｜超时 ${t.conn_idle_timeout}s` : ''}`">{{ t.name }}</td>
+              <td class="ellipsis-col" :title="`${t.name}${(t.method_allow ?? []).length ? `｜方法 ${(t.method_allow ?? []).length} 项` : ''}${(t.uri_rate_rules ?? []).length ? `｜路径 ${(t.uri_rate_rules ?? []).length} 条` : ''}${t.conn_idle_timeout ? `｜超时 ${t.conn_idle_timeout}s` : ''}`">{{ t.name }}</td>
               <td>{{ wafProfileLabel(t.waf_profile) }}</td>
               <td class="num">{{ t.rate_per_sec || '不限速' }}</td>
               <td class="num col-opt">{{ t.rate_per_sec ? (t.burst || '自动') : '—' }}</td>
               <td class="num col-opt">{{ t.conn_max ? t.conn_max : '—' }}</td>
-              <td class="mono dim ellipsis col-opt" :title="showIps(t.ip_allow ?? [])">
+              <td class="mono dim ellipsis-col col-opt" :title="showIps(t.ip_allow ?? [])">
                 {{ (t.ip_allow ?? []).length ? showIps(t.ip_allow ?? []) : '—' }}
               </td>
-              <td class="mono dim ellipsis col-opt" :title="(t.ip_deny ?? []).join(', ')">
+              <td class="mono dim ellipsis-col col-opt" :title="(t.ip_deny ?? []).join(', ')">
                 {{ (t.ip_deny ?? []).length ? (t.ip_deny ?? []).join(', ') : '—' }}
               </td>
               <td class="col-actions">
@@ -683,13 +683,13 @@ onMounted(() => { void load(); void loadEvents(); void loadAlert() })
           <tbody>
             <tr v-for="e in events" :key="e.id">
               <td class="mono dim nowrap">{{ fmtDateTime(e.ts) }}</td>
-              <td class="ellipsis" :title="e.site">{{ e.site }}</td>
+              <td class="ellipsis-col" :title="e.site">{{ e.site }}</td>
               <td class="mono">{{ e.remote_addr }}</td>
               <td class="col-opt mono">{{ e.method }}</td>
-              <td class="mono ellipsis" :title="e.uri">{{ e.uri }}</td>
+              <td class="mono ellipsis-col" :title="e.uri">{{ e.uri }}</td>
               <td><span class="badge" :class="e.status === 429 ? 'badge-info' : 'badge-danger'">{{ e.status }} {{ evtStatusLabel(e.status) }}</span></td>
-              <td class="ellipsis" :title="e.rule || '未归因'">{{ evtRuleLabel(e.rule) }}</td>
-              <td class="mono dim ellipsis col-opt" :title="e.user_agent">{{ e.user_agent }}</td>
+              <td class="ellipsis-col" :title="e.rule || '未归因'">{{ evtRuleLabel(e.rule) }}</td>
+              <td class="mono dim ellipsis-col col-opt" :title="e.user_agent">{{ e.user_agent }}</td>
             </tr>
           </tbody>
         </table>
@@ -997,7 +997,7 @@ input.num::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 /* 套用弹窗的站点勾选列表 */
 .pick-list { display: flex; flex-direction: column; gap: 6px; max-height: 240px; overflow-y: auto; margin: 4px 0 8px; }
 .pick { display: flex; align-items: center; gap: 8px; font-size: var(--fs-13); }
-.pick .ellipsis { flex: 1 1 auto; min-width: 0; max-width: none; } /* 公共 .ellipsis 的 max-width:0 是表格列专用；flex 行里会把站点名压成 0 宽——套用弹窗只剩复选框、看着像列表空白 */
+.pick .ellipsis { flex: 1 1 auto; min-width: 0; } /* 公共 .ellipsis 只做省略三件套（不含 max-width:0），flex 行里直接可用；这里只需让它吃满剩余宽度 */
 .is-dim { opacity: .55; }
 /* 站点表列宽（中小屏 <1440）：名称为唯一弹性列（吸收剩余）；其余按实测控件宽定宽——
    此前名称/类型用百分比（10%/7%），同 SitesView 注释所述会把弹性列挤成 0，统一改 px。 */

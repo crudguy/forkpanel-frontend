@@ -290,12 +290,12 @@ const EXEC_NOTE = '进入容器执行命令（docker exec）需要 system.manage
           </thead>
           <tbody>
             <tr v-for="c in pageRows" :key="c.id">
-              <td class="mono ellipsis" :title="c.name">{{ c.name }}</td>
+              <td class="mono ellipsis-col" :title="c.name">{{ c.name }}</td>
               <td class="remark-cell">
                 <InlineRemark :model-value="c.remark" :editable="canManage"
                   :saver="(v: string) => saveRemark(c, v)" />
               </td>
-              <td class="mono dim ellipsis" :title="c.image">{{ c.image }}</td>
+              <td class="mono dim ellipsis-col" :title="c.image">{{ c.image }}</td>
               <!-- 状态单元格：中文徽章（归一化）+ docker 原始串（运行时长 / 退出码）。
                    ⚠ 原始串不是恒显示的：created / dead / removing 下 docker 的 Status
                    就是个与 State 同义的单词（`Created`），与徽章重复，拼起来是
@@ -307,7 +307,7 @@ const EXEC_NOTE = '进入容器执行命令（docker exec）需要 system.manage
                 <span v-if="statusDetail(c.state, c.status)" class="dim status-text"
                   :title="c.status">{{ statusDetail(c.state, c.status) }}</span>
               </td>
-              <td class="mono dim ellipsis" :title="c.ports">{{ c.ports || '—' }}</td>
+              <td class="mono dim ellipsis-col" :title="c.ports">{{ c.ports || '—' }}</td>
               <td class="mono dim col-opt" :title="c.id">{{ shortId(c.id) }}</td>
               <td class="nowrap acts">
                 <button class="btn-ghost btn-sm" aria-label="启动" :disabled="!canManage || isActing(c.id) || !startable(c)"
@@ -391,7 +391,7 @@ col.w-ports { width: 9%; }
 col.w-id { width: 112px; }
 col.w-acts { width: 540px; } /* 实际由下方媒体查询覆盖；此值与超宽屏文字档保持一致 */
 td.remark-cell { padding: var(--row-py) 10px; }
-.ellipsis { max-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 单元格截断走 main.css 的 .ellipsis-col（表格列专用），本组件不再私抄一份。 */
 /* 状态单元格：徽章 + 原始串一行，原始串吃满剩余宽度并 ellipsis。
    td 用 flex 只为「徽章不缩、原始串可缩」；行高仍由表格行决定。 */
 td.state-cell { display: flex; align-items: center; gap: 8px; min-width: 0; }

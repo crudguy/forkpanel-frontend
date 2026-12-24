@@ -318,8 +318,8 @@ const { close: closeDelCert } = useModal(() => !!delCert.value, delBox, () => (d
         </thead>
         <tbody>
           <tr v-for="c in pageRows" :key="c.id">
-            <td class="mono ellipsis" :title="c.domain">{{ c.domain }}</td>
-            <td class="ellipsis col-opt" :title="siteOf(c.domain)">{{ siteOf(c.domain) }}</td>
+            <td class="mono ellipsis-col" :title="c.domain">{{ c.domain }}</td>
+            <td class="ellipsis-col col-opt" :title="siteOf(c.domain)">{{ siteOf(c.domain) }}</td>
             <td class="col-opt">{{ certSourceLabel(c.source) }}</td>
             <td class="mono dim">{{ fmtDate(c.not_after) }}</td>
             <td :class="certLevel(c.days_left)">{{ c.days_left === null ? '—' : `${c.days_left} 天` }}</td>
@@ -483,7 +483,7 @@ sudo update-ca-certificates</pre>
 
 <style scoped>
 .sweep { display: flex; align-items: center; gap: 6px; color: var(--c-text-dim); font-size: var(--fs-12-5); }
-.ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 0; }
+/* 单元格截断走 main.css 的 .ellipsis-col（表格列专用），本页不再私抄一份。 */
 
 /* 表基础 + 列宽（独立一套，与站点表互不干扰） */
 table.fixed { table-layout: fixed; width: 100%; }

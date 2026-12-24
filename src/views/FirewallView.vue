@@ -472,7 +472,7 @@ onMounted(() => { load(); loadFail2ban() })
               <td><span class="badge" :class="r.action === 'allow' ? 'badge-ok' : 'badge-danger'">{{ fwActionLabel(r.action) }}</span></td>
               <td class="col-opt">{{ r.direction === 'in' ? '入站' : '出站' }}</td>
               <td class="mono">{{ r.source ?? '任意' }}</td>
-              <td class="dim ellipsis" :title="r.comment ?? ''">{{ r.comment ?? '—' }}</td>
+              <td class="dim ellipsis-col" :title="r.comment ?? ''">{{ r.comment ?? '—' }}</td>
               <td class="nowrap">
                 <span v-if="r.panel_managed" class="badge">面板管理</span>
                 <span v-else class="badge" title="面板不会删除用户自建规则">用户自建</span>

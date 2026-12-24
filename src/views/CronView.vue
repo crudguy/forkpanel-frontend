@@ -465,7 +465,7 @@ const {
           </tr></thead>
           <tbody>
             <tr v-for="j in pageRows" :key="j.id">
-              <td class="ellipsis" :title="j.id">
+              <td class="ellipsis-col" :title="j.id">
                 {{ j.id }}
                 <span class="job-meta">
                   <span class="badge" :title="j.max_overlap === 0 ? '并发上限 0：不限制' : '并发上限 1：互斥（防重入）'">{{ j.max_overlap === 0 ? '不限并发' : '互斥' }}</span>
@@ -473,7 +473,7 @@ const {
                 </span>
               </td>
               <td class="mono">{{ j.expr }}</td>
-              <td class="mono dim ellipsis" :title="j.command">{{ j.command }}</td>
+              <td class="mono dim ellipsis-col" :title="j.command">{{ j.command }}</td>
               <td class="col-opt">{{ j.user }}</td>
               <td>
                 <label class="switch switch-sm" :title="j.enabled ? '已启用，点击停用' : '已停用，点击启用'">

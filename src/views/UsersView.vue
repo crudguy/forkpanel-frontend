@@ -264,13 +264,13 @@ onMounted(() => { if (canManage.value) load() })
           </tr></thead>
           <tbody>
             <tr v-for="u in pageRows" :key="u.id">
-              <td class="ellipsis" :title="u.username">{{ u.username }}</td>
+              <td class="ellipsis-col" :title="u.username">{{ u.username }}</td>
               <td>
                 <span class="badge">{{ roleLabel(u.role) }}</span>
                 <span v-if="u.role === 'owner'" class="badge"
                       title="首启向导创建的初始管理员账号，受保护：不可删除、不可禁用">引导账号</span>
               </td>
-              <td class="muted ellipsis" :title="(u.allowed_roots || []).join(', ') || '不限制目录'">{{ (u.allowed_roots || []).join(', ') || '不限制目录' }}</td>
+              <td class="muted ellipsis-col" :title="(u.allowed_roots || []).join(', ') || '不限制目录'">{{ (u.allowed_roots || []).join(', ') || '不限制目录' }}</td>
               <td><span class="badge" :class="u.disabled ? 'badge-danger' : 'badge-ok'">{{ u.disabled ? '已禁用' : '正常' }}</span></td>
               <td><span class="badge" :class="u.mfa_enabled ? 'badge-ok' : 'badge-warn'">{{ u.mfa_enabled ? '已启用' : '未启用' }}</span></td>
               <td class="muted">{{ u.last_login_at ? fmtDateTime(u.last_login_at) : '从未登录' }}</td>
@@ -394,7 +394,6 @@ onMounted(() => { if (canManage.value) load() })
 .cmd { background: var(--c-bg); border: 1px solid var(--c-border); border-radius: var(--radius-sm);
        padding: 12px 14px; font-family: var(--mono); font-size: var(--fs-13); color: var(--c-primary); margin: 10px 0; }
 .nowrap { white-space: nowrap; }
-.muted { color: var(--c-text-dim); }
 .badge-ok { color: var(--c-ok); }
 .badge-danger { color: var(--c-danger); }
 

@@ -64,7 +64,29 @@ export const useAuthStore = defineStore('auth', () => {
     return null
   }
 
-  async function loadMe() {
+  /** 在途的 loadMe：并发调用（路由守卫 + 首屏视图）共享同一个 Promise。 */
+  let meInFlight: Promise<void> | null = null
+
+  /**
+   * 拉会话与偏好。
+   *
+   * ⚠ 一次 `loadMe` 是 4 个请求（auth/me + capabilities + preferences×2），而
+   * 路由守卫与首页挂载都会调它——不短路就会在默认落地页白打两遍。
+   * 两条去重：① 已登录且非 forced 直接返回（缓存命中）；
+   * ② 并发时返回同一个在途 Promise，而不是再发一轮。
+   */
+  async function loadMe(force = false): Promise<void> {
+    if (!force && me.value) return
+    if (meInFlight) return meInFlight
+    meInFlight = fetchMeAndPrefs()
+    try {
+      await meInFlight
+    } finally {
+      meInFlight = null
+    }
+  }
+
+  async function fetchMeAndPrefs() {
     loading.value = true
     try {
       const r = await api.get<Me & { capabilities: CapabilityMap }>(API.auth.me())
@@ -116,7 +138,8 @@ export const useAuthStore = defineStore('auth', () => {
     // `panel:unauthorized`（它会清会话并 push 登录路由，而人就站在登录页上）。
     // 同页首启向导已这么做，登录请求此前遗漏。
     await api.post(API.auth.login(), { username, password, totp }, { skipAuthRedirect: true })
-    await loadMe()
+    // forced：登录页可能是在旧会话（me 仍有值）上换账号，不能命中缓存。
+    await loadMe(true)
   }
 
   async function logout() {
