@@ -94,7 +94,9 @@ function tplSelect(root: HTMLElement): HTMLSelectElement {
 }
 
 function chkByText(root: HTMLElement, text: string): HTMLInputElement {
-  const label = [...root.querySelectorAll<HTMLElement>('.waf label')]
+  // 「启用 WAF」随 WAF 标题行提到 .waf-head，已不在 .waf 区块内；
+  // 只查 .waf label 是重构前的假设，会让本用例在实现正确时报「找不到复选框」。
+  const label = [...root.querySelectorAll<HTMLElement>('.waf-head label, .waf label')]
     .find((l) => (l.textContent ?? '').includes(text))
   const cb = label?.querySelector<HTMLInputElement>('input[type="checkbox"]')
   if (!cb) throw new Error(`找不到复选框：${text}`)
