@@ -81,7 +81,13 @@ export const router = createRouter({
           path: 'logs',
           component: () => import('@/views/LogCenterView.vue'),
           children: [
-            { path: '', name: 'logs', component: () => import('@/views/LogsView.vue'), meta: { title: '系统日志' } },
+            // 统一日志入口：系统/应用/网站三类原始日志共用 LogsView（只按 scope 过滤来源），
+            // WAF / SSH 是结构化事件表，各用专用视图；模块自身的日志弹窗/页签保持不动。
+            { path: '', name: 'logs', component: () => import('@/views/LogsView.vue'), props: { scope: 'system' }, meta: { title: '系统日志' } },
+            { path: 'apps', name: 'logs-apps', component: () => import('@/views/LogsView.vue'), props: { scope: 'apps' }, meta: { title: '应用日志' } },
+            { path: 'sites', name: 'logs-sites', component: () => import('@/views/LogsView.vue'), props: { scope: 'sites' }, meta: { title: '网站日志' } },
+            { path: 'waf', name: 'logs-waf', component: () => import('@/views/WafLogsView.vue'), meta: { title: 'WAF 日志' } },
+            { path: 'ssh', name: 'logs-ssh', component: () => import('@/views/SshLogsView.vue'), meta: { title: 'SSH 登录' } },
             { path: 'audit', name: 'logs-audit', component: () => import('@/views/AuditView.vue'), meta: { title: '审计日志' } },
           ],
         },

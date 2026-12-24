@@ -50,6 +50,9 @@ const REGISTRY = [
   R('views/TasksView.vue', 1),
   R('views/UsersView.vue', 1),
   R('views/WafView.vue', 3, { note: '站点/模板表接；拦截事件按页服务端取（接口无总数），事件流不做表头排序' }),
+  // 统一日志页的两个结构化事件 Tab：与模块页同一数据源，只读呈现，不做客户端分页/表头排序。
+  R('views/WafLogsView.vue', 1, { sort: false, client: false, note: 'WAF 威胁日志沿用服务端事件流（接口无总数、按页取）；分页用 TablePager 的「全部/每页」能力，表头排序无意义' }),
+  R('views/SshLogsView.vue', 1, { pager: false, sort: false, client: false, note: 'SSH 登录记录按服务端时间倒序 + 读取上限取最近记录，筛选走查询参数；与安全中心同一实现' }),
   R('components/containers/ComposeTab.vue', 3, { note: '编排 / 项目 / 下钻容器三张表各自独立分页' }),
   R('components/containers/ContainersTab.vue', 1),
   R('components/DnsCredSection.vue', 1, { pager: false, sort: false, client: false, note: 'DNS 凭据表：按 provider 唯一，行数上限等于「支持的提供商数」（当前 1 行，可预见的将来也只有个位数），分页与表头排序都没有意义' }),

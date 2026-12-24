@@ -3295,7 +3295,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 日志来源（panel/system/service/site-access/site-error/custom） */
+        /**
+         * 日志来源（系统/面板/应用单元/站点访问·错误/自定义文件）
+         * @description 返回统一日志页可读的全部来源。除 provider 枚举的系统/面板单元与站点日志文件外，
+         *     还会追加面板托管的**应用**（DB `apps` 中 enabled=1）——其 id 为 systemd 单元名
+         *     `panel-app-<name>.service`，kind=service，可像内置源一样 read / follow / stats / download。
+         */
         get: operations["get_logs_sources"];
         put?: never;
         post?: never;
@@ -5883,6 +5888,11 @@ export interface components {
             /** @example panel */
             id?: string;
             label?: string;
+            /**
+             * @description 源类别；service = systemd 单元（含面板应用 panel-app-<name>.service），file = 自定义/站点文件日志
+             * @enum {string}
+             */
+            kind?: "panel" | "system" | "service" | "site_access" | "site_error" | "file";
             readable?: boolean;
         };
         LogQuery: {

@@ -72,13 +72,20 @@ must((strip(navItems).match(/CAP\.METRICS_READ/g) ?? []).length === 1, '3',
   'navItems.ts 里 CAP.METRICS_READ 只在 ALWAYS_CAP 定义处出现 1 次')
 must(strip(navItems).includes('export const ALWAYS_CAP'), '3', 'ALWAYS_CAP 已导出')
 
-// ── [4] 非导航门控表：键集合恰好等于四项，不许悄悄增删 ──
+// ── [4] 非导航门控表：键集合恰好等于登记项，不许悄悄增删 ──
+// 2026-12-24 新增统一日志页的 4 个 Tab 门控：应用/网站读统一日志源（log.view + logs.read），
+// WAF 威胁日志读 block_events（site.view，不依赖 logs.read），SSH 登录解析 journald
+// （security.manage + logs.read）。四项均已与后端 require 对齐并有用例锁定。
 const policy = strip(src['src/composables/navPolicy.ts'] ?? '')
 const block = policy.slice(policy.indexOf('const EXTRA_GATES'), policy.indexOf('function normalize'))
 const keys = [...block.matchAll(/^\s*'(\/[^']+)':\s*\{/gm)].map((m) => m[1]).sort()
-const WANT = ['/cron/tasks', '/firewall/baseline', '/logs/audit', '/notifications'].sort()
-must(keys.length === 4 && JSON.stringify(keys) === JSON.stringify(WANT), '4',
-  `EXTRA_GATES 键集合恰好 4 项：${keys.join(', ')}`)
+const WANT = [
+  '/cron/tasks', '/firewall/baseline',
+  '/logs/apps', '/logs/audit', '/logs/sites', '/logs/ssh', '/logs/waf',
+  '/notifications',
+].sort()
+must(keys.length === 8 && JSON.stringify(keys) === JSON.stringify(WANT), '4',
+  `EXTRA_GATES 键集合恰好 8 项：${keys.join(', ')}`)
 must(block.includes("cap: null, perm: 'system.view'"), '4', '/notifications 显式声明 system.view')
 
 // ── [5] 路由守卫接线：取状态 + 纯决策 + 失败 toast ──

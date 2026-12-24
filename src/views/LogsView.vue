@@ -25,6 +25,15 @@ import HintTip from '@/components/HintTip.vue'
 import Icon from '@/components/Icon.vue'
 import RefreshBtn from '@/components/RefreshBtn.vue'
 
+/**
+ * 日志类别：同一组件被日志中心的多个子路由复用（系统 / 应用 / 站点）。
+ * 只影响「列出哪些来源」，读取/跟随/统计/下载的实现完全共用——这样应用与站点日志
+ * 不必各写一套查看器，模块自身的日志入口（应用弹窗、站点日志弹窗）也不受影响。
+ */
+const props = defineProps<{
+  scope?: 'system' | 'apps' | 'sites'
+}>()
+
 interface Src { id: string; label: string; kind: string }
 interface Line { ts: number | null; level: string | null; text: string }
 /** 入站时分配的稳定 id：超过 2000 行从头 splice 后，下标会前移而 id 不会 */
@@ -65,7 +74,13 @@ const SINCE_PRESETS = [
   { k: '24h', label: '最近 24 小时', sec: 86400 },
   { k: '7d', label: '最近 7 天', sec: 604800 },
 ] as const
-const FILE_KINDS = ['site-access', 'site-error', 'custom-file'] as const
+const FILE_KINDS = ['site_access', 'site_error', 'file'] as const
+/** 各类别包含的源 kind（取值与后端 /logs/sources 的 kind 字段一致） */
+const SCOPE_KINDS: Record<'system' | 'apps' | 'sites', readonly string[]> = {
+  system: ['system', 'panel'],
+  apps: ['service'],
+  sites: ['site_access', 'site_error'],
+}
 
 const auth = useAuthStore()
 const sources = ref<Src[]>([])
@@ -96,6 +111,30 @@ const autoRefresh = ref(0)
 let autoTimer: number | undefined
 
 const curSource = computed(() => sources.value.find(s => s.id === cur.value))
+/** 当前 Tab 对应的来源子集：来源列表仍是一次拉取，切 Tab 只改过滤，不重复请求 */
+const scopeSources = computed(() => {
+  const kinds = SCOPE_KINDS[props.scope ?? 'system']
+  return sources.value.filter(s => kinds.includes(s.kind))
+})
+const emptyMeta = computed(() => {
+  switch (props.scope ?? 'system') {
+    case 'apps':
+      return {
+        title: '暂无应用日志源',
+        hint: '在「应用」页创建并启用应用后，这里会列出各自的 systemd 单元日志（panel-app-<名称>.service）。',
+      }
+    case 'sites':
+      return {
+        title: '暂无站点日志源',
+        hint: '在「网站 → 编辑站点」开启独立日志后，这里会列出站点的访问 / 错误日志文件。',
+      }
+    default:
+      return {
+        title: '无可用日志源',
+        hint: '本机没有 journald，也未检测到可读的日志文件。',
+      }
+  }
+})
 const isFileSource = computed(() => FILE_KINDS.includes((curSource.value?.kind ?? '') as typeof FILE_KINDS[number]))
 /** 时间筛选只在 journald 源有意义；文件源行没有时间戳 → 禁用并诚实说明 */
 const sinceUnix = computed<number | undefined>(() => {
@@ -142,8 +181,20 @@ async function loadSources() {
     // TypeError，被 catch 吞成一句错误文案，连"无日志源"都显示不出来
     const list = r.sources ?? []
     sources.value = list
-    if (list.length && !cur.value) { cur.value = list[0].id }   // cur 变更由 watch 触发 load
+    pickSource()
   } catch (e) { error.value = errorText(e) }
+}
+
+/**
+ * 选出当前类别下的默认来源：已有选中且仍属于该类别就保留（切 Tab 回来不重置），
+ * 否则取该类别第一个。没有可用源时清空正文，避免把上一类别的日志留在页面上。
+ */
+function pickSource() {
+  const list = scopeSources.value
+  if (cur.value && list.some(s => s.id === cur.value)) return
+  if (follow.value) { follow.value = false; closeStream() }
+  cur.value = list[0]?.id ?? ''
+  if (!cur.value) { lines.value = []; capped.value = false; error.value = ''; noMoreOlder.value = false }
 }
 
 // 请求序号：快速切换日志源/改过滤条件时，旧请求可能后到并覆盖新结果——
@@ -408,6 +459,8 @@ onMounted(() => { applyAtQuery(); void loadSources() })
 onUnmounted(() => { closeStream(); if (autoTimer) clearInterval(autoTimer); loadSeq++ })
 // 切源：跟随中重开流，否则重新拉取
 watch(cur, () => { if (follow.value) openStream(); else load() })
+// 切类别（系统/应用/站点，同一组件复用于不同子路由）：重选默认源由 watch(cur) 触发读取
+watch(() => props.scope, pickSource)
 // 从监控页带新的 at 跳进来（同一组件复用，不会重新挂载）
 watch(() => route.query.at, () => { applyAtQuery(); if (cur.value) load() })
 // A8：改级别 / 时间筛选 → 重新拉取（筛选条件一并带进 stats 与 stream，口径一致）
@@ -429,8 +482,8 @@ const canView = computed(() => auth.enabled(CAP.LOGS_READ, 'log.view'))
       <!-- 筛选控件靠左、操作按钮靠右，两组分开对齐：操作按钮包成单个 .tools-actions
            flex 项用 margin-left:auto 推右，整组换行后仍靠右；若改用 .spacer，窄屏时
            spacer 留在上一行、按钮组掉到下一行左侧（参 FilesView 的同类处理）。 -->
-      <select v-model="cur" :disabled="!canView" class="ctl">
-        <option v-for="s in sources" :key="s.id" :value="s.id">{{ s.label }}</option>
+      <select v-model="cur" :disabled="!canView || !scopeSources.length" class="ctl">
+        <option v-for="s in scopeSources" :key="s.id" :value="s.id">{{ s.label }}</option>
       </select>
       <select v-model="level" class="ctl" :disabled="!canView" title="按级别筛选（与统计同口径）">
         <option v-for="o in LEVELS" :key="o.v" :value="o.v">{{ o.label }}</option>
@@ -552,7 +605,9 @@ const canView = computed(() => auth.enabled(CAP.LOGS_READ, 'log.view'))
 
       <pre ref="viewEl" class="view" :class="{ wrap: wrapLines }"><code v-for="d in display" :key="d.uid" :class="d.line.level?.toLowerCase()">
 <span class="ts" :title="fmtDateTimeSec(d.line.ts)">{{ fmtLogStamp(d.line.ts) }}</span> {{ d.line.text }}<button v-if="d.repeat > 1 && d.collapsed" class="fold-badge" type="button" @click="toggleGroup(d.uid)" :title="`展开重复的 ${d.repeat} 行`">×{{ d.repeat }} 展开</button></code></pre>
-      <EmptyState v-if="!lines.length && !error" :title="follow ? '等待新日志…' : '无匹配日志'" />
+      <!-- 无来源比「无匹配日志」更需要解释：分清楚是环境没有日志源，还是过滤后为空 -->
+      <EmptyState v-if="!scopeSources.length" :title="emptyMeta.title" :hint="emptyMeta.hint" />
+      <EmptyState v-else-if="!lines.length && !error" :title="follow ? '等待新日志…' : '无匹配日志'" />
     </template>
   </div>
 </template>

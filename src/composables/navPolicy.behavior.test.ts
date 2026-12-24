@@ -39,6 +39,19 @@ describe('F-05 gateForPath：门控表的结构与回退', () => {
     expect(gateForPath('/notifications')).toEqual({ cap: null, perm: 'system.view' })
   })
 
+  it('统一日志页各 Tab 的门控与后端 require 对齐，且互不牵连', () => {
+    expect(gateForPath('/logs/apps')).toEqual({ cap: CAP.LOGS_READ, perm: 'log.view' })
+    expect(gateForPath('/logs/sites')).toEqual({ cap: CAP.LOGS_READ, perm: 'log.view' })
+    // WAF 威胁日志读 block_events（后端 site.view），不依赖 logs.read
+    expect(gateForPath('/logs/waf')).toEqual({ cap: null, perm: 'site.view' })
+    // SSH 登录走 journald 解析：后端同时要求 security.manage + logs.read
+    expect(gateForPath('/logs/ssh')).toEqual({ cap: CAP.LOGS_READ, perm: 'security.manage' })
+
+    const auth = store(capsAllOk(), ALL_PERMS.filter((p) => p !== 'site.view'))
+    expect(whyDisabledForPath(auth, '/logs/waf')).toBe('权限不足')
+    expect(whyDisabledForPath(auth, '/logs')).toBeNull()
+  })
+
   it('动态子路径逐级回退继承父项，未登记路径放行（null）', () => {
     expect(gateForPath('/services/nginx.service')).toEqual({
       cap: CAP.SERVICE_MANAGE, perm: 'service.view',

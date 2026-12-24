@@ -36,6 +36,13 @@ const EXTRA_GATES: Record<string, NavGate> = {
   '/notifications': { cap: null, perm: 'system.view' },
   // 审计 Tab：页面用 enabled(LOGS_READ, 'audit.view')，不能再用 METRICS_READ 兜底
   '/logs/audit': { cap: CAP.LOGS_READ, perm: 'audit.view' },
+  // 统一日志页的其余 Tab：应用/网站日志仍读统一日志源（log.read），
+  // WAF 威胁日志读 block_events（后端要 site.view，不依赖 logs.read），
+  // SSH 登录解析 journald sshd（后端要 security.manage + logs.read）。
+  '/logs/apps': { cap: CAP.LOGS_READ, perm: 'log.view' },
+  '/logs/sites': { cap: CAP.LOGS_READ, perm: 'log.view' },
+  '/logs/waf': { cap: null, perm: 'site.view' },
+  '/logs/ssh': { cap: CAP.LOGS_READ, perm: 'security.manage' },
   // 安全基线 Tab：与 SecurityCenterView 原判据同值，收归单一来源
   '/firewall/baseline': { cap: CAP.FIREWALL_MANAGE, perm: 'security.manage' },
   // 任务中心 Tab：页面只判 task.view，不绑宿主能力
