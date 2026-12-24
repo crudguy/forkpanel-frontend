@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /**
- * 策略模板的 WAF 细项编辑器（051）：空闲连接超时 / 方法白名单 / 路径限速。
+ * 策略模板的 WAF 细项编辑器（051）：方法白名单 / IP 名单 / 路径限速。
+ * 空闲连接超时已上移到 WafView 模板弹窗的数值四列行（与并发连接数同行）。
  *
  * 单独成组件有两个原因：
  * ① WafView.vue 已贴上 `.vue ≤ 1123` 行数门禁，细项表单再塞进去必然超限；
@@ -37,21 +38,14 @@ function delUriRow(i: number) {
 
 <template>
   <div class="tpl-det">
-    <div class="tpl-row r2">
-      <label class="blk"><span class="blk-t">空闲连接超时（秒，0 = 不覆盖）</span>
-        <input v-model.number="form.connIdle" type="number" min="0" max="300" :disabled="disabled"
-          aria-label="空闲连接超时秒数"
-          title="超过该时长无新请求的连接会被关闭；0 = 沿用默认 75s。与限速、并发连接数正交" />
-      </label>
-      <div class="blk">
-        <span class="blk-t">方法白名单（全不选 = 按档位默认）</span>
-        <div class="tpl-methods">
-          <label v-for="m in WAF_METHODS" :key="m" class="m-opt">
-            <input type="checkbox" :checked="form.methods.includes(m)" :disabled="disabled"
-              :aria-label="`允许 ${m} 方法`" @change="toggleMethod(m)" />
-            <span class="mono">{{ m }}</span>
-          </label>
-        </div>
+    <div class="blk tpl-method-blk">
+      <span class="blk-t">方法白名单（全不选 = 按档位默认）</span>
+      <div class="tpl-methods">
+        <label v-for="m in WAF_METHODS" :key="m" class="m-opt">
+          <input type="checkbox" :checked="form.methods.includes(m)" :disabled="disabled"
+            :aria-label="`允许 ${m} 方法`" @change="toggleMethod(m)" />
+          <span class="mono">{{ m }}</span>
+        </label>
       </div>
     </div>
     <div class="tpl-row r2">
@@ -105,7 +99,10 @@ function delUriRow(i: number) {
 .tpl-row .blk-t { display: block; line-height: 20px; min-height: 40px; margin-bottom: 6px; }
 .tpl-row > .blk > input { margin-top: auto; }
 .is-dim { opacity: .55; }
-.tpl-methods { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px 10px; margin-top: 6px; }
+.tpl-method-blk { margin: 0; }
+.tpl-method-blk .blk-t { display: block; margin-bottom: 6px; }
+/* 七个方法一行排开（弹窗已加宽到 820px），窄屏（≤720px）退回两列 */
+.tpl-methods { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px 10px; margin-top: 6px; }
 .m-opt { display: flex; align-items: center; gap: 6px; font-size: var(--fs-13); cursor: pointer; white-space: nowrap; }
 .m-opt input { width: auto; flex: none; }
 .ur-head, .ur-row { display: grid; grid-template-columns: 1.4fr 1fr 1fr 46px; gap: 8px; align-items: center; }

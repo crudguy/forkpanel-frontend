@@ -761,7 +761,7 @@ onMounted(() => { void load(); void loadEvents(); void loadAlert() })
     <!-- 模板 新建 / 编辑 -->
     <Teleport to="body">
     <div v-if="tplModalOpen" class="mask" @click.self="closeTpl">
-      <div ref="tplBox" class="modal wide" role="dialog" aria-modal="true">
+      <div ref="tplBox" class="modal wide tpl-modal" role="dialog" aria-modal="true">
         <div class="modal-head">
           <h3 class="modal-title">{{ editingTplId == null ? '新建策略模板' : `编辑模板 ${tplForm.name}` }}</h3>
           <button class="modal-close" type="button" aria-label="关闭" @click="closeTpl">
@@ -782,8 +782,8 @@ onMounted(() => { void load(); void loadEvents(); void loadAlert() })
             <option value="strict">严格（+ 空 UA、非白名单方法，误杀率更高）</option>
           </select>
         </label>
-        <!-- 能并排的字段并成一行：数值三列、IP 名单两列（字段名/输入框排布见 .tpl-row） -->
-        <div class="tpl-row r3">
+        <!-- 数值四列并排（含空闲超时），IP 名单两列（字段名/输入框排布见 .tpl-row） -->
+        <div class="tpl-row r4">
           <label class="blk"><span class="blk-t">CC 限速（次/秒，0 = 不限速）</span>
             <input v-model.number="tplForm.rate" type="number" min="0" max="1000" :disabled="tplSaving" />
           </label>
@@ -795,8 +795,13 @@ onMounted(() => { void load(); void loadEvents(); void loadAlert() })
             <input v-model.number="tplForm.conn" type="number" min="0" max="10000" :disabled="tplSaving"
               title="每 IP 同时存活的连接数上限；与限速正交" />
           </label>
+          <label class="blk"><span class="blk-t">空闲连接超时（秒，0 = 不覆盖）</span>
+            <input v-model.number="tplForm.connIdle" type="number" min="0" max="300" :disabled="tplSaving"
+              aria-label="空闲连接超时秒数"
+              title="超过该时长无新请求的连接会被关闭；0 = 沿用默认 75s。与限速、并发连接数正交" />
+          </label>
         </div>
-        <!-- 细项（051）：空闲超时 / 方法白名单 / 路径限速 / IP 名单，与站点行同名设置同口径 -->
+        <!-- 细项（051）：方法白名单 / 路径限速 / IP 名单，与站点行同名设置同口径 -->
         <WafTemplateDetailFields :form="tplForm" :disabled="tplSaving" />
         <div class="modal-foot">
           <div class="modal-actions">
@@ -970,21 +975,22 @@ input.num::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 .row-focus > td:first-child { box-shadow: inset 3px 0 0 var(--c-primary); }
 .ip-cell .ip:disabled { opacity: .55; }
 .ip-cell .ip.dim { opacity: .55; }
-/* ── 模板弹窗：能并排的字段并成一行（7 行 → 4 行）──
+/* ── 模板弹窗：数值四列并排（含空闲超时）；比公共宽版再宽一档以容纳方法白名单整行 ──
    名称与档位仍各占整行：档位的选项文案长，并排会被 select 截断成「基础（SQLi / XSS / ...」。
    ⚠ `.modal .blk { margin: 12px 0 }` 是**简写**，网格子项必须归零，否则与 gap 叠加成 26px。 */
+.modal.wide.tpl-modal { width: min(820px, 94vw); }
 .tpl-row { display: grid; gap: 12px 14px; margin: 12px 0; }
-.tpl-row.r3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.tpl-row.r4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .tpl-row.r2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .tpl-row > .blk { margin: 0; display: flex; flex-direction: column; }
-/* 同一行三个字段名长短不一（「CC 限速（次/秒，0 = 不限速）」 vs 「并发连接数（0 = 不限）」）：
+/* 同一行四个字段名长短不一（「CC 限速（次/秒，0 = 不限速）」 vs 「并发连接数（0 = 不限）」）：
    统一占两行高，输入框才会横向对齐。窄屏单列时不需要（见下方媒体查询）。 */
 .tpl-row .blk-t { display: block; line-height: 20px; min-height: 40px; margin-bottom: 6px; }
 /* 文案极端折行时输入框靠 auto 沉到字段块底部，同排仍对齐（auto 吃到的余量不为负）。
    ⚠ 必须压过 `.modal .blk input` 的 margin-top:6px（那条是 (0,2,1)）。 */
 .tpl-row > .blk > input { margin-top: auto; }
 @media (max-width: 560px) {
-  .tpl-row.r3, .tpl-row.r2 { grid-template-columns: minmax(0, 1fr); }
+  .tpl-row.r4, .tpl-row.r2 { grid-template-columns: minmax(0, 1fr); }
   .tpl-row .blk-t { min-height: 0; }
   .tpl-row > .blk > input { margin-top: 6px; }
 }
