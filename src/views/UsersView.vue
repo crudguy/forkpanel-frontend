@@ -251,7 +251,10 @@ onMounted(() => { if (canManage.value) load() })
             <SortTh label="状态" :active="isSorted('disabled')" :dir="sortDir" @sort="toggleSort('disabled')" />
             <SortTh label="MFA" :active="isSorted('mfa_enabled')" :dir="sortDir" @sort="toggleSort('mfa_enabled')" />
             <SortTh label="最后登录" :active="isSorted('last_login_at')" :dir="sortDir" @sort="toggleSort('last_login_at')" />
-            <th class="uacts" />
+            <!-- 操作列表头必须带文字：此前是空 `<th />`，本列 150px 又只有行内按钮撑着，
+                 全新安装（只有 owner 行、按钮不渲染）时「最后登录」右侧就是一整条
+                 无名空白，看起来像表格没铺满容器。与站点/证书/进程页一致，标注「操作」。 -->
+            <th scope="col" class="uacts">操作</th>
           </tr></thead>
           <tbody>
             <tr v-for="u in pageRows" :key="u.id">
@@ -266,6 +269,10 @@ onMounted(() => { if (canManage.value) load() })
               <td><span class="badge" :class="u.mfa_enabled ? 'badge-ok' : 'badge-warn'">{{ u.mfa_enabled ? '已启用' : '未启用' }}</span></td>
               <td class="muted">{{ u.last_login_at ? fmtDateTime(u.last_login_at) : '从未登录' }}</td>
               <td class="nowrap uacts">
+                <!-- owner 行没有任何可执行动作（受保护，下面两个按钮都不渲染）。
+                     留空会让这一列看起来是一块无名空白，显式给一个「—」。 -->
+                <span v-if="u.role === 'owner'" class="muted"
+                      title="引导账号受保护：不可编辑、不可删除">—</span>
                 <button v-if="u.role !== 'owner'" class="btn-ghost btn-sm" :disabled="!canManage"
           :title="canManage ? '' : '无 user.manage 权限'" @click="openEdit(u)">
                   <Icon name="edit" :size="14" /> 编辑
