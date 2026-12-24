@@ -707,11 +707,17 @@ function onSslNotice(msg: string) { toast(msg, 'info') }
         <div class="adv-head">
           <span class="adv-title"><Icon name="file" :size="14" /> 站点日志</span>
         </div>
-        <div class="log-toggles">
+        <div class="log-col">
           <label class="chk-row"
             title="开启后由面板指定路径记录本站访问日志，可查看/下载/清空">
             <input type="checkbox" v-model="form.logAccess" :disabled="!webSupported" /> <span>记录访问日志（access.log）</span>
           </label>
+          <div class="log-actions" v-if="editing && form.logAccess">
+            <button class="btn-ghost btn-sm" :disabled="busy" type="button" @click="viewLog('access')"><Icon name="file" :size="13" /> 查看访问日志</button>
+            <button class="btn-ghost btn-sm" :disabled="busy" type="button" @click="clearLog('access')"><Icon name="trash" :size="13" /> 清空访问日志</button>
+          </div>
+        </div>
+        <div class="log-col">
           <label class="chk-row"
             title="开启后由面板指定路径记录本站错误日志">
             <input type="checkbox" v-model="form.logError" :disabled="!webSupported" /> <span>记录错误日志（error.log）</span>
@@ -725,16 +731,10 @@ function onSslNotice(msg: string) { toast(msg, 'info') }
               <option value="alert">alert</option> <option value="emerg">emerg</option>
             </select>
           </label>
-        </div>
-        <div class="log-actions" v-if="editing">
-          <button v-if="form.logAccess" class="btn-ghost btn-sm" :disabled="busy" type="button"
-            @click="viewLog('access')"><Icon name="file" :size="13" /> 查看访问日志</button>
-          <button v-if="form.logAccess" class="btn-ghost btn-sm" :disabled="busy" type="button"
-            @click="clearLog('access')"><Icon name="trash" :size="13" /> 清空访问日志</button>
-          <button v-if="form.logError" class="btn-ghost btn-sm" :disabled="busy" type="button"
-            @click="viewLog('error')"><Icon name="file" :size="13" /> 查看错误日志</button>
-          <button v-if="form.logError" class="btn-ghost btn-sm" :disabled="busy" type="button"
-            @click="clearLog('error')"><Icon name="trash" :size="13" /> 清空错误日志</button>
+          <div class="log-actions" v-if="editing && form.logError">
+            <button class="btn-ghost btn-sm" :disabled="busy" type="button" @click="viewLog('error')"><Icon name="file" :size="13" /> 查看错误日志</button>
+            <button class="btn-ghost btn-sm" :disabled="busy" type="button" @click="clearLog('error')"><Icon name="trash" :size="13" /> 清空错误日志</button>
+          </div>
         </div>
         <div class="log-confirm" v-if="clearAsk">
           <span>确定清空{{ clearAsk === 'access' ? '访问' : '错误' }}日志？将截断文件（保留并继续写入），不可恢复。</span>
@@ -1031,8 +1031,6 @@ function onSslNotice(msg: string) { toast(msg, 'info') }
 .modal-body .adv > .hint-note,
 .modal-body .adv > .adv-note,
 .modal-body .adv > .adv-warn,
-.modal-body .adv > .log-toggles,
-.modal-body .adv > .log-actions,
 .modal-body .adv > .log-confirm { grid-column: 1 / -1; }
 .adv-head { margin-bottom: 6px; }
 .adv-title { display: flex; align-items: center; gap: 6px; font-size: var(--fs-13); font-weight: 600; color: var(--c-text); }
@@ -1061,12 +1059,12 @@ function onSslNotice(msg: string) { toast(msg, 'info') }
 /* 021：IP 黑名单在白名单非空时禁用 + 视觉降权 */
 .is-dim { opacity: .5; }
 .is-dim textarea { pointer-events: none; }
-/* 站点日志开关与错误级别同行：下拉按内容宽，不随全局 select 拉满整行 */
-.log-toggles { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; }
-.log-level { display: inline-flex; align-items: center; gap: 8px; font-size: var(--fs-13); color: var(--c-text-dim); }
+/* 站点日志分两栏：访问/错误各自勾选、级别与查看/清空按钮归在同一栏内 */
+.log-col { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; }
+.log-level { display: flex; align-items: center; gap: 8px; font-size: var(--fs-13); color: var(--c-text-dim); }
 .log-level select { width: auto; margin-top: 0; font-size: var(--fs-12); }
 /* 021：站点日志操作区 + 内联清空确认条 */
-.log-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 0; }
+.log-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .log-confirm {
   display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
   margin: 8px 0 0; padding: 8px 10px; border-radius: var(--radius-xs);
