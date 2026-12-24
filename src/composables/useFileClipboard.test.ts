@@ -77,6 +77,15 @@ describe('粘贴', () => {
     expect(api.post).not.toHaveBeenCalled()
   })
 
+  it('目录不能粘贴到自身或子目录（避免递归自我复制）', async () => {
+    const { m, batchErr } = make()
+    m.copyEntries([entry('d', { kind: 'dir' })])
+    await m.pasteEntries('/srv/d/sub')
+    await m.pasteEntries('/srv/d')
+    expect(api.post).not.toHaveBeenCalled()
+    expect(batchErr.value).toContain('自身或子目录')
+  })
+
   it('同目录粘贴：不发请求，直接说明原因', async () => {
     const { m, batchErr } = make()
     m.copyEntries([entry('a.txt')])

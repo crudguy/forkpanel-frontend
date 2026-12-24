@@ -14,7 +14,7 @@
 import { computed, ref, type Ref } from 'vue'
 import { api, errorText } from '@/api/client'
 import { API } from '@/api/endpoints'
-import { parentPath } from '@/composables/filePath'
+import { parentPath, normalizePath } from '@/composables/filePath'
 import { toast } from '@/composables/useToast'
 import type { FileEntry } from '@/composables/useFileTabs'
 
@@ -96,8 +96,15 @@ export function useFileClipboard({ currentPath, full, batchErr, reload }: FileCl
   async function pasteEntries(dest = currentPath()) {
     const c = clip.value
     if (!c || clipBusy.value) return
+    const destNorm = normalizePath(dest)
+    // 目录粘到自己/子目录：后端 copy_dir 会边建边读，目标目录会进入遍历范围，
+    // 直到条目预算耗尽并留下几千层嵌套目录。前端先拒绝（批量「复制到…」同理）。
+    if (c.items.some((i) => i.kind === 'dir' && (destNorm === i.path || destNorm.startsWith(`${i.path}/`)))) {
+      batchErr.value = '不能把目录粘贴到它自身或子目录里'
+      return
+    }
     // 同目录粘贴：后端会逐项报「target exists」，但菜单上先说明原因更省一次往返。
-    if (c.items.every((i) => parentPath(i.path) === dest)) {
+    if (c.items.every((i) => parentPath(i.path) === destNorm)) {
       batchErr.value = c.mode === 'cut'
         ? '剪切源与目标目录相同，无需粘贴'
         : '目标目录与源目录相同；同名文件不会被覆盖，请先在别处粘贴后再改名'
@@ -111,7 +118,7 @@ export function useFileClipboard({ currentPath, full, batchErr, reload }: FileCl
         // 契约字段名是 paths；但**不要**先赋给名为 paths 的变量——check-bulk-scope
         // 要求「叫 paths 的变量」必须来自 selectedEntries（批量选择），剪贴板不是。
         paths: c.items.map((i) => i.path),
-        dest,
+        dest: destNorm,
       })
       if (r.fail_count > 0) {
         batchErr.value = `${c.mode === 'copy' ? '复制' : '移动'}完成：成功 ${r.ok_count}，` +
