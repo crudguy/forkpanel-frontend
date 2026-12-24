@@ -118,6 +118,8 @@ const fieldErrors = ref<Partial<Record<'username' | 'password', string>>>({})
 
 // 删除确认
 const delTarget = ref<UserOut | null>(null)
+// 删除确认框自己的错误位：页面级 error 在遮罩后面，用户只看到「点了没反应」
+const delErr = ref('')
 
 async function load() {
   await run(
@@ -203,11 +205,15 @@ async function save() {
   } catch (e) { formErr.value = errorText(e) }
   finally { saving.value = false }
 }
-function askDelete(u: UserOut) { delTarget.value = u }
+function askDelete(u: UserOut) { delErr.value = ''; delTarget.value = u }
 async function doDelete() {
   if (!delTarget.value) return
-  try { await api.del(API.users.remove(delTarget.value.id)); delTarget.value = null; load() }
-  catch (e) { error.value = errorText(e) }
+  delErr.value = ''
+  try {
+    await api.del(API.users.remove(delTarget.value.id))
+    delTarget.value = null
+    load()
+  } catch (e) { delErr.value = errorText(e) }
 }
 onMounted(() => { if (canManage.value) load() })
 </script>
@@ -377,7 +383,9 @@ onMounted(() => { if (canManage.value) load() })
 
     <ConfirmDialog :open="!!delTarget" danger title="删除用户"
       :detail="delTarget ? `将删除 ${delTarget.username}（${delTarget.role}），其登录会话会立即失效。` : ''"
-      @confirm="doDelete" @cancel="delTarget = null" />
+      @confirm="doDelete" @cancel="delErr = ''; delTarget = null">
+      <p v-if="delErr" class="err-bar form-msg" role="alert">{{ delErr }}</p>
+    </ConfirmDialog>
   </div>
 </template>
 

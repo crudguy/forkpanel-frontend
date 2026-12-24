@@ -109,6 +109,8 @@ function composeActDisabled(op: ComposeActionKey): boolean {
 }
 const composeDownOpen = ref(false)
 const composeDownTarget = ref<string | null>(null)
+/** down 失败原因：就地显示在确认框内（页面级 error 会被遮罩挡住） */
+const downErr = ref('')
 /** down 弹窗里展示的服务数，让用户在停之前看清影响范围 */
 const composeDownCount = computed(() => drillContainers.value.length)
 
@@ -248,26 +250,34 @@ function projectWorkingDir(project: string): string {
 
 function askComposeDown() {
   if (!drillProject.value) return
+  downErr.value = ''
   composeDownTarget.value = drillProject.value
   composeDownOpen.value = true
+}
+function cancelComposeDown() {
+  downErr.value = ''
+  composeDownOpen.value = false
+  composeDownTarget.value = null
 }
 
 async function doComposeDown() {
   const project = composeDownTarget.value
   if (!project || composeBusy.value) return
+  downErr.value = ''
   beginComposeOp('down')
   try {
     // confirm_token 由 ConfirmDialog 的 confirm-word 校验（必须是项目名本身）
     await api.post(API.containers.composeAct(project), { action: 'down', confirm_token: project })
     toast(`已停止并清理：${project}`)
     composeDownOpen.value = false
+    composeDownTarget.value = null
     drillProject.value = null
     await load()
   } catch (e) {
-    error.value = errorText(e)
+    // 失败留窗并就地显示原因；composeDownTarget 必须保留，否则确认词与重试都失效
+    downErr.value = errorText(e)
   } finally {
     endComposeOp('down')
-    composeDownTarget.value = null
   }
 }
 
@@ -479,11 +489,14 @@ const {
     <ConfirmDialog :open="composeDownOpen" danger title="停止并清理 Compose 项目"
       :detail="`将停止并移除项目「${composeDownTarget ?? ''}」的 ${composeDownCount} 个容器与其专用网络。`"
       :confirm-word="composeDownTarget ?? ''" @confirm="doComposeDown"
-      @cancel="composeDownOpen = false">
-      <p class="down-note">
-        <b>命名卷不会被删除</b>（面板不传 <code>-v</code>）——容器里的持久化数据仍保留在卷中，
-        重新 up 后会挂回原卷。若确实要连同卷一起删除，请用 <code>docker compose down -v</code> 手动执行。
-      </p>
+      @cancel="cancelComposeDown">
+      <div class="down-body">
+        <p v-if="downErr" class="err-bar form-msg" role="alert">{{ downErr }}</p>
+        <p class="down-note">
+          <b>命名卷不会被删除</b>（面板不传 <code>-v</code>）——容器里的持久化数据仍保留在卷中，
+          重新 up 后会挂回原卷。若确实要连同卷一起删除，请用 <code>docker compose down -v</code> 手动执行。
+        </p>
+      </div>
     </ConfirmDialog>
 
     <StackEditorDialog :open="stackEditOpen" :busy="stackBusy"
@@ -543,7 +556,9 @@ col.w-dstate { width: 96px; }
 .drill-warn { color: var(--c-warn); font-size: var(--fs-12); }
 .drill-empty { color: var(--c-text-mute); font-size: var(--fs-13); margin: 0; }
 
-/* down 弹窗里的"卷不会删"说明：用中性色而不是警示色——它讲的是"没你想的那么危险" */
+/* down 弹窗里的「卷不会删」说明：用中性色而不是警示色——它讲的是"没你想的那么危险" */
+.down-body { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+.down-body .err-bar { margin: 0; }
 .down-note {
   margin: 0;
   font-size: var(--fs-13);
