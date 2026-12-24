@@ -34,20 +34,22 @@ function make(site: Site | null = { id: 7, name: 'demo' } as unknown as Site) {
 beforeEach(() => { vi.clearAllMocks() })
 
 describe('查看日志', () => {
-  it('新标签打开下载端点并带 noopener', () => {
+  it('打开弹窗态而非新标签，记录日志类型', () => {
     const open = vi.spyOn(window, 'open').mockReturnValue(null)
     const { m } = make()
+    expect(m.viewKind.value).toBeNull()
     m.viewLog('access')
-    expect(open).toHaveBeenCalledWith(API.sites.logDownload(7, 'access'), '_blank', 'noopener')
+    expect(m.viewKind.value).toBe('access')
+    expect(open).not.toHaveBeenCalled()
+    m.closeView()
+    expect(m.viewKind.value).toBeNull()
     open.mockRestore()
   })
 
-  it('新建站点（editing=null）时不打开任何链接', () => {
-    const open = vi.spyOn(window, 'open').mockReturnValue(null)
+  it('新建站点（editing=null）时不打开弹窗', () => {
     const { m } = make(null)
     m.viewLog('error')
-    expect(open).not.toHaveBeenCalled()
-    open.mockRestore()
+    expect(m.viewKind.value).toBeNull()
   })
 })
 

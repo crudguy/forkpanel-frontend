@@ -24,12 +24,16 @@ export interface SiteLogDeps {
 export function useSiteLogs({ editing, busy, formError, errSeq }: SiteLogDeps) {
   /** 正在等待二次确认的日志类型；null = 无确认条 */
   const clearAsk = ref<'access' | 'error' | null>(null)
+  /** 正在查看的日志类型；null = 日志弹窗关闭。由 SiteLogDialog 就地展示内容。 */
+  const viewKind = ref<'access' | 'error' | null>(null)
 
-  /** 查看日志：浏览器新标签打开下载端点（text/plain 直接渲染/下载）。 */
+  /** 查看日志：开弹窗（不再新标签打开下载端点）。 */
   function viewLog(kind: 'access' | 'error') {
     if (!editing.value) return
-    window.open(API.sites.logDownload(editing.value.id, kind), '_blank', 'noopener')
+    viewKind.value = kind
   }
+
+  function closeView() { viewKind.value = null }
 
   /** 清空日志（截断而非删除）：先弹内联二次确认（避免误清空），确认后 POST。 */
   async function clearLog(kind: 'access' | 'error') {
@@ -53,5 +57,5 @@ export function useSiteLogs({ editing, busy, formError, errSeq }: SiteLogDeps) {
     finally { busy.value = false }
   }
 
-  return { clearAsk, viewLog, clearLog, cancelClear, confirmClear }
+  return { clearAsk, viewKind, viewLog, closeView, clearLog, cancelClear, confirmClear }
 }

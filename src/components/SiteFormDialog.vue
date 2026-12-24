@@ -46,6 +46,7 @@ import DirectoryPickerDialog from '@/components/DirectoryPickerDialog.vue'
 import SiteConfPanel from '@/components/SiteConfPanel.vue'
 import SiteSslSection from '@/components/SiteSslSection.vue'
 import SiteSaveAskDialog from '@/components/SiteSaveAskDialog.vue'
+import SiteLogDialog from '@/components/SiteLogDialog.vue'
 import { useSiteCaps } from '@/composables/useSiteCaps'
 import { useSiteDirPickers } from '@/composables/useSiteDirPickers'
 import { useSiteWafTemplate } from '@/composables/useSiteWafTemplate'
@@ -142,7 +143,7 @@ function initForm(s: Site | null) {
   confSpecBase.value = confSpecNow(form.value)
 }
 
-watch(() => props.open, (v) => { if (v) initForm(props.site) })
+watch(() => props.open, (v) => { if (v) initForm(props.site); else closeView() })
 
 // 自动续期扫描状态摘要：供编辑弹窗内 SSL 区展示"上次/下次扫描"
 function sweepSummary(): string {
@@ -220,7 +221,7 @@ const { save, resumeSave, saveAskLead } = useSiteSave({
 
 // 站点日志：查看 / 清空。清空失败必须落 formError（弹窗内可见），
 // 不能写页面级 error——那行提示会被遮罩盖住。
-const { clearAsk, viewLog, clearLog, cancelClear, confirmClear } = useSiteLogs({
+const { clearAsk, viewKind, viewLog, closeView, clearLog, cancelClear, confirmClear } = useSiteLogs({
   editing, busy, formError, errSeq,
 })
 
@@ -828,6 +829,7 @@ function onSslNotice(msg: string) { toast(msg, 'info') }
        ⚠️ 签发弹窗与根证书指引**不在这里**了：它们跟着证书区搬进了 <SiteSslSection>，
        同一个组件内自持开关，父级不必再转发。 -->
   <SiteSaveAskDialog v-model:open="saveAsk" :lead="saveAskLead" @choose="resumeSave" />
+  <SiteLogDialog :open="!!viewKind" :site="editing" :kind="viewKind" @close="closeView" />
 
 </template>
 
