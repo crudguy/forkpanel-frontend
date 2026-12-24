@@ -76,7 +76,8 @@ describe('帮助内容与导航项一致', () => {
 
   it('权限过滤：只保留有权限的那部分', () => {
     const got = pickQuickTasks((_cap, perm) => (perm === 'site.view' ? null : '权限不足'))
-    expect(got.map((t) => t.to)).toEqual(['/sites', '/certs'])
+    // WAF 与站点、证书同用 site.view，故三条都应保留。
+    expect(got.map((t) => t.to)).toEqual(['/sites', '/certs', '/waf'])
   })
 })
 
@@ -166,5 +167,53 @@ describe('外置内容接线', () => {
     expect(view).toContain('api.staticJson')
     // 兜底：静态 import CLI/FAQ 数据会把 ~20KB 正文重新编进 JS，体积直接退回外置前
     expect(view).not.toMatch(/import\s*\{[^}]*CLI_(?:GLOBALS|GROUPS)[^}]*\}\s*from/)
+  })
+})
+
+describe('帮助说明与页面功能保持同步', () => {
+  const descOf = (to: string) => MODULE_DOCS.find((m) => m.to === to)!.desc
+  const readView = (rel: string) => readFileSync(new URL(rel, import.meta.url), 'utf8')
+
+  it('关键页面的帮助说明覆盖页面现有核心能力', () => {
+    // 每项同时检查「帮助页说明」与「页面源码」：只改一边就会被拦下，
+    // 避免页面功能改名/增项后帮助页继续理直气壮地说旧话。
+    const checks: Array<{ to: string; page: string; tokens: string[] }> = [
+      { to: '/waf', page: '../views/WafView.vue', tokens: ['档位', 'CC 限速', '并发连接', '策略模板'] },
+      { to: '/settings', page: '../views/SettingsView.vue', tokens: ['AI 接入', '角色权限', '能力矩阵'] },
+      { to: '/databases', page: '../views/DatabasesView.vue', tokens: ['只读'] },
+      { to: '/users', page: '../views/UsersView.vue', tokens: ['目录白名单', 'MFA'] },
+      { to: '/firewall', page: '../views/SecurityView.vue', tokens: ['安全基线'] },
+      { to: '/terminal', page: '../views/TerminalView.vue', tokens: ['多页签', '15 分钟'] },
+      { to: '/sites', page: '../views/SitesView.vue', tokens: ['多路由'] },
+    ]
+    for (const c of checks) {
+      const desc = descOf(c.to)
+      const src = readView(c.page)
+      for (const token of c.tokens) {
+        expect(desc, `${c.to} 的帮助说明缺少「${token}」`).toContain(token)
+        expect(src, `${c.page} 中找不到「${token}」，帮助说明可能已与页面漂移`).toContain(token)
+      }
+    }
+    // WAF 已成为高频模块，常用操作必须能直达。
+    expect(QUICK_TASKS.some((t) => t.to === '/waf')).toBe(true)
+  })
+
+  it('WAF 的 FAQ 与页内帮助抽屉覆盖边界与关键字段', () => {
+    const wafFaq = FAQS.filter((f) => f.q.includes('WAF') || f.a.includes('WAF'))
+    expect(wafFaq.length).toBeGreaterThanOrEqual(4)
+    const faqText = wafFaq.map((f) => `${f.q}\n${f.a}`).join('\n')
+    for (const token of ['ModSecurity', '独立 access log', '策略模板', 'caddy', '档位', '限速', '连接数']) {
+      expect(faqText, `WAF FAQ 缺少「${token}」`).toContain(token)
+    }
+
+    const wafView = readView('../views/WafView.vue')
+    const start = wafView.indexOf('title="WAF 说明"')
+    expect(start).toBeGreaterThan(-1)
+    const end = wafView.indexOf('</HelpDrawer>', start)
+    expect(end).toBeGreaterThan(start)
+    const drawer = wafView.slice(start, end)
+    for (const token of ['并发连接数', '空闲连接超时', '方法白名单', '按路径限速', '策略模板']) {
+      expect(drawer, `WAF 帮助抽屉缺少「${token}」`).toContain(token)
+    }
   })
 })

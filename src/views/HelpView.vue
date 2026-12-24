@@ -98,7 +98,7 @@ const quick = computed(() => pickQuickTasks(auth.whyDisabled, (to) => whyDisable
     <section class="card">
       <div class="sec-head"><Icon name="terminal" :size="16" /> panel 终端命令
         <HintTip wide label="panel 终端命令说明">
-          <p>以下命令在服务器终端执行；面板内置终端页与 SSH 权限等价。标 ⚠ 的操作会影响数据、密钥或整台服务器，先读完「注意」再执行。每条都写明用途、适用场景、关键参数、前置条件与异常提示。</p>
+          <p>以下命令在服务器终端执行；面板内置终端页以面板进程身份执行命令，面板以 root 运行时等同于 root 权限。标 ⚠ 的操作会影响数据、密钥或整台服务器，先读完「注意」再执行。每条都写明用途、适用场景、关键参数、前置条件与异常提示。</p>
         </HintTip>
       </div>
       <div class="cli-globals">
