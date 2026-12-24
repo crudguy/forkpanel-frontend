@@ -193,4 +193,40 @@ describe('新建应用弹窗的分区导航', () => {
     expect(name.disabled).toBe(true)
     expect(name.value).toBe('web-api')
   })
+
+  /**
+   * 「留空则自动分配 site-<应用名>」这句 placeholder 必须真的落到请求里：
+   * PATCH 的 `run_user: null`/省略都表示「沿用库里现值」，此前编辑态提交的正是
+   * null —— 旧数据（run_user 为 NULL）留空保存等于什么都没做，既不建号也没降权，
+   * 进程继续以 root 跑。只有空串能让后端改回自动分配，故判据钉在请求体上。
+   */
+  it('编辑时运行用户留空 → PATCH 提交空串（= 改回自动分配）', async () => {
+    m = await mountView({
+      component: AppsView,
+      routes: {
+        ...ROUTES,
+        [API.apps.list()]: [{ ...APPS[0], run_user: null }],
+        // patch 与 list 同路径，按方法分流
+        [API.apps.patch(1)]: ({ method }) => (method === 'PATCH' ? {} : APPS),
+      },
+      perms: PERMS,
+    })
+    const edit = [...document.querySelectorAll<HTMLButtonElement>('button[title="编辑"]')][0]
+    if (!edit) throw new Error('找不到编辑按钮')
+    edit.click()
+    await m.flush()
+
+    const modal = document.querySelector<HTMLElement>('.app-modal')!
+    const runUser = modal.querySelector<HTMLInputElement>('[data-f="run_user"] input')!
+    expect(runUser.value).toBe('')
+
+    const save = [...modal.querySelectorAll<HTMLButtonElement>('button')]
+      .find(b => b.textContent?.trim() === '保存')
+    if (!save) throw new Error('找不到「保存」按钮')
+    save.click()
+    await m.flush()
+
+    expect(m.fake.count(API.apps.patch(1), 'PATCH')).toBe(1)
+    expect(m.fake.lastBody(API.apps.patch(1), 'PATCH')).toMatchObject({ run_user: '' })
+  })
 })

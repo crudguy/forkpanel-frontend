@@ -318,7 +318,12 @@ async function save() {
       runtime: form.value.runtime,
       workdir: form.value.workdir.trim(),
       exec_start: exec,
-      run_user: form.value.runUser.trim() || null,
+      // 运行用户：留空要**真的提交空串**，不能提交 null 或省略该字段。
+      // PATCH 的语义是「省略/null = 沿用库里现值」——编辑态提交 null 等于让
+      // 「留空则自动分配 site-<应用名>」这句 placeholder 完全不生效（旧数据
+      // run_user 为空时连自动建号都不会发生，进程继续以 root 跑）。
+      // 空串在后端被归一化成「自动分配」，见 ensure_run_user。
+      run_user: form.value.runUser.trim(),
       env: form.value.env.filter(r => r.k).map(r => [r.k, r.v]) as [string, string][],
       port: form.value.port ?? undefined,
       auto_restart: form.value.autoRestart,
@@ -530,7 +535,7 @@ const { close: modalClose } = useModal(() => props.open, modalBox, close)
                 <span v-if="fieldErrs.exec_start" class="field-err">{{ fieldErrs.exec_start }}</span>
               </label>
 
-              <label class="blk" :class="{ 'has-err': fieldErrs.run_user }" data-f="run_user">
+              <label class="blk full" :class="{ 'has-err': fieldErrs.run_user }" data-f="run_user">
                 <span class="blk-lb">运行用户<HintTip :text="runUserHintText" label="运行用户说明" /></span>
                 <input v-model="form.runUser" placeholder="留空则自动分配 site-&lt;应用名&gt;" list="app-run-user-suggest"
                   :aria-invalid="!!fieldErrs.run_user" @input="clearFieldErr('run_user')" />
@@ -697,25 +702,24 @@ const { close: modalClose } = useModal(() => props.open, modalBox, close)
 .app-modal .modal-body .sector { max-width: 900px; margin: 0 auto 22px;
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
   column-gap: 18px; row-gap: 14px; align-items: start; }
-/* 基础段两列：名称（自适应）/ 监听端口（88px 标签 + 约 100px 数字框）；
-   运行时另起一行（跨两列但限宽 420，不用把 select 拉成整行）。 */
+/* 基础段三列：名称（自适应）/ 监听端口（88px 标签 + 约 100px 数字框）/ 运行时。
+   运行时原来独占一行（跨两列但限宽 420），首屏白白多占一行；三项都是建应用时
+   必填的东西，同一行扫一眼就齐了。
+   剩余宽度按 名称 1 : 运行时 1.15 分配：运行时控件（select + 「系统包未装」整句
+   警告）比名称更需要横向空间，名称只是短标识（my-blog / 777hj）。 */
 .app-modal .modal-body .sector#sec-basic {
-  grid-template-columns: minmax(0, 1fr) 200px;
+  grid-template-columns: minmax(0, 1fr) 200px minmax(0, 1.15fr);
 }
-.app-modal .modal-body .sector#sec-basic > [data-f="runtime"] {
-  grid-column: 1 / -1;
-  max-width: 420px;
-}
-/* 短字段旁的勾选行占同行右列：运行用户只有 site-xxx 这么长，
-   让它独占一行、右边留白 430px 是纯浪费。底对齐后再留 9px，
-   使 20px 的勾选行落在 38px 输入框的垂直中线上。 */
+/* 短字段旁的勾选行占同行右列：底对齐后再留 9px，使 20px 的勾选行落在
+   38px 输入框的垂直中线上。（进程配置段的勾选行是独立一行，见下方覆盖） */
 .app-modal .modal-body .sector > .chk-row.chk-inline {
   grid-column: auto; align-self: end; margin: 0 0 9px; white-space: nowrap;
 }
-/* 进程配置：工作目录与启动命令各占整行（.full）；运行用户 340px 与它右侧的
-   「崩溃自动重启」同处最后一行，第 3 列留空吸收剩余宽度。 */
-.app-modal .modal-body .sector#sec-process {
-  grid-template-columns: 340px max-content 1fr;
+/* 进程配置：工作目录 / 启动命令 / 运行用户 三行同宽（都跨整行），
+   「崩溃自动重启」另起一行。运行用户此前固定 340px、勾选行并排在右侧，
+   输入框比上方启动命令短一截，看着像两套栅格。 */
+.app-modal .modal-body .sector#sec-process > .chk-row.chk-inline {
+  grid-column: 1 / -1; align-self: start; margin: 0;
 }
 /* 网站托管：域名（可能多个，吃剩余宽）+ 托管勾选（按内容宽） */
 .app-modal .modal-body .sector#sec-hosting {
