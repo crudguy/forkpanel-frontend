@@ -163,6 +163,22 @@ export function collapseCrumbs(crumbs: Crumb[], maxShown = 6): Crumb[] {
   ]
 }
 
+/**
+ * 路径框输入 → 绝对路径。
+ *
+ * 绝对路径（以 `/` 开头）归一化后原样返回；相对路径拼到当前目录下——用户在
+ * 文件管理器里输入「logs」这类短名时，预期是「当前目录下的 logs」而不是根目录。
+ *
+ * 刻意**不解析 `..`**：前端拼路径毫无意义，越界与穿越由后端沙箱拒绝；这里只负责
+ * 把「用户写的那串」变成可交给 `isAllowedPath` 与 `load()` 的形态。
+ * 空串返回当前目录（调用方应先判空，避免把「没改」当成「跳到根」）。
+ */
+export function resolveTypedPath(input: string, current: string): string {
+  const v = input.trim()
+  if (!v) return normalizePath(current)
+  return v.startsWith('/') ? normalizePath(v) : joinPath(current, v)
+}
+
 /** 八进制权限位（如 644 / 0755）：3-4 位 0-7，允许两侧空白。 */
 export function isOctalMode(v: string): boolean {
   return /^[0-7]{3,4}$/.test(v.trim())

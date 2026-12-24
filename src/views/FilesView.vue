@@ -34,6 +34,9 @@ import HelpDrawer from '@/components/HelpDrawer.vue'
 import { filterEntries, filterHint } from '@/composables/fileFilter'
 import { useFileTabs, type FileEntry as Entry } from '@/composables/useFileTabs'
 import { useFileBatch } from '@/composables/useFileBatch'
+import { useFileClipboard, copyText } from '@/composables/useFileClipboard'
+import { useFileMenu } from '@/composables/useFileMenu'
+import { useFilePathBar } from '@/composables/useFilePathBar'
 import { MULTIPART_THRESHOLD, useFileUpload } from '@/composables/useFileUpload'
 import { hasFiles, droppedFiles, createDragDepth, dropHint } from '@/composables/fileDrop'
 import {
@@ -42,6 +45,7 @@ import {
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import ChmodMatrix from '@/components/ChmodMatrix.vue'
 import TrashPanel from '@/components/TrashPanel.vue'
+import FilePropertiesDialog from '@/components/FilePropertiesDialog.vue'
 import LinedTextarea from '@/components/LinedTextarea.vue'
 import { toast } from '@/composables/useToast'
 import { useFileEditor } from '@/composables/useFileEditor'
@@ -87,6 +91,7 @@ const {
 /** 切/关标签时收起可能指向旧目录的浮层，避免保存/删除落到错目录。 */
 function resetTransient() {
   cancelOpen(); editing.value = null; ask.value = null; confirmDel.value = null; confirmBatchDel.value = false
+  menuOpen.value = false; propEntry.value = null; pathEditing.value = false
 }
 
 /**
@@ -378,6 +383,26 @@ const {
   resetSources: () => [page.value, size.value, path.value, filterQuery.value],
 })
 
+// ── 剪贴板（复制 / 剪切 / 粘贴）──
+// 页面内剪贴板：复制/剪切只记条目，粘贴时才调 /files/action；敏感条目不进剪贴板。
+const { clipCount, copyEntries, cutEntries, pasteEntries } = useFileClipboard({
+  currentPath: () => path.value,
+  full: (name) => full(name),
+  batchErr,
+  reload: () => load(),
+})
+
+// ── 右键 / 「更多」菜单 ──
+const menuBox = ref<HTMLElement | null>(null)
+const {
+  menuOpen, menuX, menuY, menuTarget, menuItems,
+  openMenu, closeMenu, closeAndRestore, onMenuKeydown, isRowFor,
+} = useFileMenu({
+  canWrite: () => canWrite.value,
+  clipCount: () => clipCount.value,
+  menuBox,
+})
+
 // 在线编辑器：deps 用只读 getter 取当前路径/写权限，error 与 load 仍由视图持有。
 // canWrite 在下方定义——这里传的是闭包，调用时（用户真正打开/保存时）才求值。
 const { editing, cancelOpen, open, save } = useFileEditor({
@@ -387,6 +412,8 @@ const { editing, cancelOpen, open, save } = useFileEditor({
   reload: () => load(),
 })
 const confirmDel = ref<{ name: string; isDir: boolean } | null>(null)
+/** 属性弹窗的目标条目（null = 关闭） */
+const propEntry = ref<Entry | null>(null)
 
 const fileInput = ref<HTMLInputElement | null>(null)
 
@@ -406,6 +433,79 @@ function full(p: string) {
   return joinPath(path.value, p)
 }
 
+// ── 路径输入框 ──
+// 显示态保留可点的面包屑（逐级进入）；点右侧「输入路径」切到文本框，回车跳转。
+const {
+  pathEditing, pathDraft, pathInput, beginPathEdit, cancelPathEdit, commitPathEdit,
+} = useFilePathBar({
+  currentPath: () => path.value,
+  isAllowed: isAllowedPath,
+  error,
+  navigate: (p: string) => load(p),
+})
+
+// ── 右键 / 「更多」菜单 ──
+/** 菜单作用域：右键未选中的行 → 只作用于该行；已选中 → 作用于当前选择。 */
+function rowMenuEntries(entry: Entry): Entry[] {
+  if (entry.sensitive) return [entry]
+  return selectedEntries.value.length ? selectedEntries.value : [entry]
+}
+function openRowMenuAt(x: number, y: number, entry: Entry, opener?: HTMLElement) {
+  if (!entry.sensitive && !selectedSet.value.has(entry.name)) {
+    selectedSet.value = new Set([entry.name])
+  }
+  openMenu({ kind: 'row', entry, entries: rowMenuEntries(entry) }, x, y, opener)
+}
+function onRowContext(ev: MouseEvent, entry: Entry) {
+  openRowMenuAt(ev.clientX, ev.clientY, entry)
+}
+function openRowMenuFromButton(ev: MouseEvent, entry: Entry) {
+  const r = (ev.currentTarget as HTMLElement).getBoundingClientRect()
+  openRowMenuAt(r.right - 8, r.bottom + 4, entry, ev.currentTarget as HTMLElement)
+}
+/** 空白区菜单：输入框 / 编辑器 / 弹窗里保持浏览器原生右键菜单。 */
+function onPageContext(ev: MouseEvent) {
+  const el = ev.target as HTMLElement
+  if (el.closest('tr, input, textarea, .modal, .drop-mask')) return
+  ev.preventDefault()
+  openMenu({ kind: 'blank' }, ev.clientX, ev.clientY)
+}
+
+/** 复制条目完整路径到系统剪贴板；空白菜单（entries 为空）复制当前目录。 */
+async function copyPaths(entries: Entry[]) {
+  const text = entries.length ? entries.map((e) => full(e.name)).join('\n') : path.value
+  const ok = await copyText(text)
+  if (!ok) { error.value = '浏览器未允许写入剪贴板，请手动复制路径'; return }
+  toast(entries.length > 1 ? `已复制 ${entries.length} 个路径` : '已复制路径')
+}
+
+/** 菜单动作分发：先取目标快照再关菜单（关闭会把焦点还给触发按钮）。 */
+async function runMenu(id: string) {
+  const t = menuTarget.value
+  closeAndRestore()
+  const entries = t.kind === 'row' ? t.entries : []
+  const entry = t.kind === 'row' ? t.entry : null
+  switch (id) {
+    case 'open': if (entry) enter(entry); break
+    case 'download': if (entry) await download(entry); break
+    case 'edit': if (entry) await open(entry); break
+    case 'copy': copyEntries(entries); break
+    case 'cut': cutEntries(entries); break
+    case 'paste': await pasteEntries(entry?.kind === 'dir' ? full(entry.name) : path.value); break
+    case 'rename': if (entry) askRename(entry); break
+    case 'chmod': if (entry) askChmod(entry); break
+    case 'delete':
+      if (entries.length > 1) confirmBatchDel.value = true
+      else if (entry) confirmDel.value = { name: entry.name, isDir: entry.kind === 'dir' }
+      break
+    case 'copyPath': await copyPaths(entries); break
+    case 'props': if (entry) propEntry.value = entry; break
+    case 'mkdir': askMkdir(); break
+    case 'upload': pickUpload(); break
+    case 'refresh': await load(); break
+  }
+}
+
 // fmtSize 已统一到 types.ts（此前此处与 TrashPanel 各写一份，BackupsView 是第三份且更差）
 </script>
 
@@ -415,7 +515,7 @@ function full(p: string) {
         「把文件丢到这块页面上」。用独立 div 而不用 PageLayout 的属性透传，
         是为了让绑定点显式可见（透传会让人看不出这些事件挂在哪个元素上）。 -->
    <div class="drop-zone" @dragenter="onDragEnter" @dragover="onDragOver"
-     @dragleave="onDragLeave" @drop="onDrop">
+     @dragleave="onDragLeave" @drop="onDrop" @contextmenu="onPageContext">
     <!-- 多页签与工具条同一行：标签栏 + 操作按钮共用一行，不单独占一行 -->
     <div class="fp-head-row">
     <div class="tabbar" role="tablist" aria-label="文件标签">
@@ -433,20 +533,29 @@ function full(p: string) {
     </div>
 
     <div class="tools-row">
-      <!-- A7 面包屑：路径分段可点直达；原先是整行 <code> 全路径 + 只有「上级」，
-           深目录要连点多级。当前目录（末段）为纯文本，其余为按钮。 -->
+      <!-- 路径导航：地址栏形态。显示态保留可点的面包屑（逐级进入），右侧 ✎ 切到
+           输入框后可输入绝对/相对路径回车跳转。`..` 不在此解析——由后端沙箱拒绝。 -->
       <!-- 多授权目录时直接切根：不经过 `/`，避免未授权根把用户挡在 50001。 -->
       <select v-if="allowedRoots.length > 1" class="root-pick" :value="currentRoot"
         aria-label="切换授权目录" title="切换授权目录" @change="switchRoot">
         <option v-for="r in allowedRoots" :key="r" :value="r">{{ r }}</option>
       </select>
-      <nav class="crumbs" aria-label="路径">
-        <template v-for="(c, i) in crumbsVisible" :key="c.to">
-          <span v-if="i > 0" class="sep" aria-hidden="true">/</span>
-          <button v-if="i < crumbsVisible.length - 1" class="crumb" type="button" :title="`跳到 ${c.to}`" @click="goto(c.to)">{{ c.label }}</button>
-          <span v-else class="crumb now" :title="path">{{ c.label }}</span>
-        </template>
-      </nav>
+      <div class="path-bar" :class="{ editing: pathEditing }">
+        <Icon name="folder" :size="14" class="path-ic" />
+        <input v-if="pathEditing" ref="pathInput" v-model="pathDraft" class="path-in" type="text"
+          aria-label="输入目录路径" autocomplete="off" spellcheck="false"
+          @keydown.enter.prevent="commitPathEdit" @keydown.esc.prevent="cancelPathEdit"
+          @blur="cancelPathEdit" />
+        <nav v-else class="crumbs" aria-label="路径">
+          <template v-for="(c, i) in crumbsVisible" :key="c.to">
+            <span v-if="i > 0" class="sep" aria-hidden="true">/</span>
+            <button v-if="i < crumbsVisible.length - 1" class="crumb" type="button" :title="`跳到 ${c.to}`" @click="goto(c.to)">{{ c.label }}</button>
+            <span v-else class="crumb now" :title="path">{{ c.label }}</span>
+          </template>
+        </nav>
+        <button v-if="!pathEditing" class="path-edit" type="button" aria-label="输入路径"
+          title="输入路径跳转" @click="beginPathEdit"><Icon name="edit" :size="13" /></button>
+      </div>
       <span class="spacer" />
       <!-- 动作组：搜索框 + 帮助 + 显示隐藏 + 五个按钮。合成**一个** flex 项，
            换行时整组一起下去——这样既不会出现「上传」单独掉在第二行的孤儿，
@@ -457,7 +566,6 @@ function full(p: string) {
              半成品的全文搜索会让用户以为「找不到 = 文件不存在」。
              type=search 自带 Esc 清空提示；清除按钮另给，兼容不显示原生叉的浏览器。 -->
         <div class="fsearch">
-          <Icon name="search" :size="14" />
           <input v-model="filterQuery" class="fsearch-in" type="search"
             :placeholder="entries.length ? `在 ${entries.length} 项中筛选…` : '筛选当前目录…'"
             aria-label="筛选当前目录的文件名" autocomplete="off" spellcheck="false" />
@@ -542,7 +650,8 @@ function full(p: string) {
           <th />
         </tr></thead>
         <tbody>
-          <tr v-for="e in pageRows" :key="e.name" :class="{ sens: e.sensitive }">
+          <tr v-for="e in pageRows" :key="e.name" :class="{ sens: e.sensitive }"
+            @contextmenu.prevent.stop="onRowContext($event, e)">
             <td v-if="canWrite" class="chk">
               <input v-if="!e.sensitive" type="checkbox" :aria-label="`选择 ${e.name}`"
                 :checked="selectedSet.has(e.name)" @change="toggle(e)" />
@@ -560,8 +669,8 @@ function full(p: string) {
             <td class="num">{{ fmtDateTime(e.modified) }}</td>
             <td class="nowrap acts">
               <!-- 宽屏：纯文字按钮（.acts-ico 默认 display:none，零视觉变化）。
-                   ≤1400：文字换成图标（见 <style> 里的媒体查询）——5 个带文字按钮
-                   要 292px，加上其余固定列共 814px，1024 宽下表格只能横向滚。 -->
+                   ≤1400：文字换成图标（见 <style> 里的媒体查询）——6 个按钮在
+                   1024 宽下会撑出横向滚动。行末「更多」始终是图标。 -->
               <button v-if="e.kind === 'file' && !e.sensitive" class="btn-ghost btn-sm"
                 title="下载" aria-label="下载" @click="download(e)"><Icon name="download" :size="14" class="acts-ico" /><span class="tool-label">下载</span></button>
               <button v-if="canWrite && e.kind === 'file' && !e.sensitive" class="btn-ghost btn-sm"
@@ -573,6 +682,11 @@ function full(p: string) {
                 title="权限" aria-label="权限" @click="askChmod(e)"><Icon name="key" :size="14" class="acts-ico" /><span class="tool-label">权限</span></button>
               <button v-if="canWrite && !e.sensitive" class="btn-ghost btn-sm danger"
                 title="删除" aria-label="删除" @click="confirmDel = { name: e.name, isDir: e.kind === 'dir' }"><Icon name="trash" :size="14" class="acts-ico" /><span class="tool-label">删除</span></button>
+              <!-- 更多（复制/剪切/粘贴/复制路径/属性…）：右键菜单的等价入口，
+                   触屏与键盘用户没有右键，必须留一个可聚焦按钮。始终为纯图标。 -->
+              <button class="btn-ghost btn-sm" title="更多操作（也可右键）" aria-label="更多操作"
+                aria-haspopup="menu" :aria-expanded="isRowFor(e.name)"
+                @click.stop="openRowMenuFromButton($event, e)"><Icon name="more-h" :size="14" /></button>
             </td>
           </tr>
         </tbody>
@@ -643,6 +757,26 @@ function full(p: string) {
       confirm-word="覆盖"
       @confirm="finishOverwrite(true)" @cancel="finishOverwrite(false)" />
 
+    <!-- 右键 / 「更多」菜单。必须 Teleport 到 body：本页卡片有 backdrop-filter，
+         不 Teleport 会被算成卡片盒子（与拖拽遮罩同一个坑）。
+         透明遮罩只负责「点别处关闭」；遮罩上的右键也直接关菜单，避免叠两层。 -->
+    <Teleport to="body">
+      <div v-if="menuOpen" class="ctx-mask" @click="closeMenu" @contextmenu.prevent="closeMenu" />
+      <div v-if="menuOpen" ref="menuBox" class="ctx-menu" role="menu" aria-label="文件操作"
+        :style="{ left: menuX + 'px', top: menuY + 'px' }" @keydown="onMenuKeydown">
+        <template v-for="(it, i) in menuItems" :key="it.id + '-' + i">
+          <div v-if="it.sep" class="ctx-sep" role="separator" />
+          <button v-else class="ctx-item" :class="{ danger: it.danger }" type="button"
+            role="menuitem" :disabled="it.disabled" @click="runMenu(it.id)">
+            <Icon v-if="it.icon" :name="it.icon" :size="14" />
+            <span>{{ it.label }}</span>
+          </button>
+        </template>
+      </div>
+    </Teleport>
+
+    <FilePropertiesDialog :entry="propEntry" :dir="path" @close="propEntry = null" />
+
     <!-- 通用输入弹窗（新建文件夹 / 重命名 / 权限 / 批量目标） -->
     <Teleport to="body">
     <div v-if="ask" class="mask" @click.self="closeAsk">
@@ -680,8 +814,14 @@ function full(p: string) {
 
       <h4>导航与排序</h4>
       <ul>
-        <li>面包屑可点击直达授权目录内的各级路径，层级过深时中间会折叠成「…」；授权范围外的上级目录不会出现。有多个授权目录时可用工具行的目录选择器直接切换。</li>
+        <li>路径栏里点目录可逐级进入，层级过深时中间会折叠成「…」；点右侧 ✎ 可输入路径，绝对路径直接跳转，相对路径按当前目录解析，回车生效。授权范围外的路径会被提示拒绝。</li>
         <li>点表头按名称、大小、修改时间排序；<strong>目录始终排在文件前面</strong>，当前排序列显示为主色。</li>
+      </ul>
+
+      <h4>右键菜单</h4>
+      <ul>
+        <li>在文件或目录上右键（或点行末「⋯」）可复制、剪切、重命名、查看属性、复制路径等；在空白处右键可粘贴、新建文件夹或复制当前路径。</li>
+        <li>「复制 / 剪切」只记在当前页面：进入目标目录后在空白处右键粘贴即可；粘贴遇到同名文件不会覆盖，会逐项说明原因。</li>
       </ul>
 
       <h4>上传与下载</h4>
@@ -745,8 +885,6 @@ function full(p: string) {
    两行，整行高度 38 → 61px —— 比换行更难看（实测）。唯一允许收缩的是筛选框：
    变窄仍能输入、仍能看全已输入的词，是这里唯一「缩了不丢信息」的元素。 */
 .fp-head-row > .tools-row > .tools-actions > *:not(.fsearch) { flex-shrink: 0; }
-/* 面包屑不参与收缩：被压窄会内部折行（3 段路径也折成两行）。 */
-.fp-head-row > .tools-row > .crumbs { flex: 0 0 auto; }
 /* ── 工具行控件统一 38px 高（2026-11-19）──
    align-items:center 只对齐几何中心，控件自身高度不齐时**上下边**仍参差。
    真机量测（1366，getBoundingClientRect）：上传 38.4 / 筛选 36.8 / 帮助 34 /
@@ -812,17 +950,30 @@ function full(p: string) {
   font: inherit; color: var(--c-text-dim); max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .crumbs .crumb:hover { background: var(--c-hover); color: var(--c-text); }
 .crumbs .crumb.now { font-weight: 600; color: var(--c-text); cursor: default; }
+/* 路径栏（地址栏形态）：显示态是可点的面包屑，点右侧 ✎ 切成输入框。
+   外框只在 :focus-within 时给主色，输入框自身不再叠一层边框/焦点环。 */
+.path-bar { display: flex; align-items: center; gap: 4px; flex: 0 1 460px;
+  height: 38px; min-width: 200px; padding: 0 4px 0 10px;
+  border: 1px solid var(--c-border-strong); border-radius: var(--radius-chip); background: var(--c-bg); }
+.path-bar:focus-within { border-color: var(--c-primary); box-shadow: 0 0 0 3px var(--c-primary-soft); }
+.path-ic { color: var(--c-text-dim); }
+.path-bar .crumbs { flex: 1 1 auto; flex-wrap: nowrap; overflow: hidden; }
+.path-in { flex: 1 1 auto; width: auto; min-width: 0; height: 30px; padding: 0 4px;
+  border: none; background: none; font-size: var(--fs-13); }
+.path-in:focus-visible { border: none; box-shadow: none; }
+.path-edit { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px;
+  padding: 0; border: none; background: none; border-radius: var(--radius-chip);
+  color: var(--c-text-dim); cursor: pointer; }
+.path-edit:hover { background: var(--c-hover); color: var(--c-text); }
 /* A7 排序表头：生效列给主色 + 手型；点击切换（后端排序）。 */
 th.sortable { cursor: pointer; user-select: none; }
 th.sortable:hover { color: var(--c-text); }
 th.sortable.on { color: var(--c-primary); }
 /* 目录内筛选框。刻意**不**复制 ContainersView 的 `.filter` 全量声明（那会变成
    第三份边框/高度/背景的副本）——这里只做布局与尺寸，外观全部继承 main.css 的
-   `input` 基础规则（含 :focus-visible 的主色环与 placeholder 色）。
-   搜索图标绝对定位在框内左侧，输入框给 padding-left 让位。 */
+   `input` 基础规则（含 :focus-visible 的主色环与 placeholder 色）。 */
 .fsearch { position: relative; display: flex; align-items: center; flex: 0 1 260px; min-width: 120px; }
-.fsearch > .icon { position: absolute; left: 9px; color: var(--c-text-dim); pointer-events: none; }
-.fsearch-in { padding: 7px 26px 7px 29px; font-size: var(--fs-13); }
+.fsearch-in { padding: 7px 26px 7px 11px; font-size: var(--fs-13); }
 /* 清除按钮：有内容才出现（v-if），压住原生 type=search 的取消叉（宽度给它留出）。 */
 .fsearch-x { position: absolute; right: 5px; display: inline-flex; align-items: center; justify-content: center;
   width: 18px; height: 18px; padding: 0; border: none; border-radius: 50%; cursor: pointer;
@@ -830,6 +981,24 @@ th.sortable.on { color: var(--c-primary); }
 .fsearch-x:hover { background: var(--c-hover); color: var(--c-text); }
 /* 过滤提示条：中性信息，不用 .warn（那是"出了状况"的黄色通道）。 */
 .filter-tip { margin: -4px 0 10px; font-size: var(--fs-12); color: var(--c-text-dim); }
+
+/* 右键 / 「更多」菜单：Teleport 到 body（避开卡片 backdrop-filter 包含块）。
+   透明遮罩只负责「点别处关闭」，菜单本体 z-index 60 与二级浮层同级。 */
+.ctx-mask { position: fixed; inset: 0; z-index: 59; background: transparent; }
+.ctx-menu { position: fixed; z-index: 60; display: flex; flex-direction: column; gap: 2px;
+  min-width: 190px; max-width: 300px; padding: 6px;
+  border: 1px solid var(--c-border-strong); border-radius: var(--radius);
+  background: var(--c-surface); box-shadow: var(--shadow-lg); }
+.ctx-sep { height: 1px; margin: 4px 6px; background: var(--c-border); }
+.ctx-item { display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 10px;
+  border: none; border-radius: var(--radius-chip); background: none; color: var(--c-text);
+  font: inherit; font-size: var(--fs-13); text-align: left; cursor: pointer; }
+.ctx-item:hover:not(:disabled), .ctx-item:focus-visible { background: var(--c-hover); }
+.ctx-item:disabled { color: var(--c-text-mute); cursor: default; }
+.ctx-item.danger { color: var(--c-danger); }
+.ctx-item.danger:hover:not(:disabled), .ctx-item.danger:focus-visible { background: var(--c-danger-soft); }
+.ctx-item .icon { color: var(--c-text-dim); }
+.ctx-item.danger .icon { color: inherit; }
 
 /* 拖拽上传作用域 + 文件页滚动模型。.drop-zone 定高成 flex column，让表格卡片
    flex:1 吃满剩余视口、.t-scroll 自身滚动 —— main.css 的 `.t-scroll>thead>th`
@@ -909,27 +1078,27 @@ tr.sens { background: var(--c-warn-bg); }
 /* 遮罩 / 弹窗框 / 标题 / 字段 / 操作条一律取 main.css 的公共式样 */
 /* .modal-actions 已取 main.css 公共规则（此前本页另抄一份） */
 /* 文件表列宽（站点表范式）：名称为唯一弹性列；操作列 320px 容下
-   下载 / 编辑 / 重命名 / 权限 / 删除 5 个带文字按钮。 */
+   下载 / 编辑 / 重命名 / 权限 / 删除 5 个带文字按钮 + 行末「更多」图标按钮。 */
 col.w-fchk { width: 48px; }   /* 勾选框 13px + 默认 margin 7px + 单元格内边距 26px = 46px，留 2px 余量 */
 col.w-fname { width: auto; }
 col.w-fsize { width: 90px; }
 col.w-fmode { width: 80px; }
 col.w-fowner { width: 80px; }
 col.w-fmtime { width: 140px; }
-col.w-facts { width: 280px; }
+col.w-facts { width: 320px; }
 
 /* 操作列随宽度换形态（S-04）：
    宽屏纯文字（`.acts-ico` 默认不显示 ⇒ 与改动前逐像素一致）；
    ≤1400（与全局 `.tool-label` 同档）换成纯图标：5 个带文字按钮实测要 292px，
-   加上其余固定列共 814px，而 1024 宽下可用宽度只有 734 ⇒ 表格被迫横向滚动，
-   768 更糟（712 可用）。图标态 5×28 + 4×6 间距 = 164，加单元格内边距 26 = 190，
-   取 196 留余量；收窄后 1024/768 都不再需要横滚。
+   加上行末「更多」图标按钮（34px）共 326px，而 1024 宽下可用宽度只有 734 ⇒
+   表格会被迫横向滚动，768 更糟（712 可用）。图标态 6×28 + 5×6 间距 = 198，
+   加单元格内边距 26 = 224，取 232 留余量；收窄后 1024/768 都不再需要横滚。
    ⚠ 与 SitesView 的差异是刻意的：那边宽屏是「图标+文字」，这里宽屏保持纯文字，
      避免为了窄屏降级而改动宽屏的列宽分配（名称列是唯一弹性列，改它会牵动整表）。
    ⚠ 可辨识性由 title + aria-label 保留，点击目标不变。 */
 .acts-ico { display: none; }
 @media (max-width: 1400px) {
-  col.w-facts { width: 196px; }
+  col.w-facts { width: 232px; }
   .acts .acts-ico { display: inline-block; vertical-align: -2px; }
   .acts .tool-label { display: none; }
   .acts .btn-sm { padding: 4px 7px; }

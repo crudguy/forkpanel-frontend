@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest'
 import {
   normalizePath, baseName, parentPath, joinPath, dirLabel,
-  buildCrumbs, buildAllowedCrumbs, collapseCrumbs, enclosingRoot, isOctalMode, isWithinRoots, type Crumb,
+  buildCrumbs, buildAllowedCrumbs, collapseCrumbs, enclosingRoot, isOctalMode, isWithinRoots,
+  resolveTypedPath, type Crumb,
 } from './filePath'
 
 describe('normalizePath', () => {
@@ -172,8 +173,23 @@ describe('collapseCrumbs', () => {
   })
 })
 
-describe('isOctalMode', () => {
-  it('3-4 位八进制', () => {
+describe('resolveTypedPath', () => {
+  it('绝对路径：去掉首尾空白与尾斜杠', () => {
+    expect(resolveTypedPath('  /home/u/  ', '/srv')).toBe('/home/u')
+  })
+  it('相对路径：拼到当前目录下', () => {
+    expect(resolveTypedPath('logs', '/srv')).toBe('/srv/logs')
+    expect(resolveTypedPath('a/b', '/')).toBe('/a/b')
+  })
+  it('空串返回当前目录（调用方应先判空，避免误跳根）', () => {
+    expect(resolveTypedPath('   ', '/srv/app')).toBe('/srv/app')
+  })
+  it('`..` 不在前端解析：原样拼交给后端沙箱判定', () => {
+    expect(resolveTypedPath('..', '/srv/app')).toBe('/srv/app/..')
+  })
+})
+
+describe('isOctalMode', () => {  it('3-4 位八进制', () => {
     expect(isOctalMode('644')).toBe(true)
     expect(isOctalMode('0755')).toBe(true)
   })

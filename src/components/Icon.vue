@@ -75,6 +75,12 @@ const ICONS: Record<string, string> = {
   close: '<path d="M6 6l12 12M18 6L6 18"/>',
   // 复制（当前可见文本）：两页叠放。LogView 的「复制」按钮使用
   copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/>',
+  // 剪切：文件右键菜单用。两片剪刀刃 + 两个环形手柄，与 copy 的「两页」明显区分。
+  scissors: '<circle cx="6" cy="6" r="2.4"/><circle cx="6" cy="18" r="2.4"/><path d="M8.1 7.4 20 18M20 6 8.1 16.6"/>',
+  // 粘贴：写字板 + 顶部夹子，与 copy（两页）区分。
+  clipboard: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 10h6M9 14h6M9 18h4"/>',
+  // 更多操作（行末「⋯」）：三个横排圆点，不用 menu（三条横线）以免与侧栏菜单混淆。
+  'more-h': '<circle cx="5" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.4" fill="currentColor" stroke="none"/>',
   'alert-circle': '<circle cx="12" cy="12" r="9"/><path d="M12 8v4.5M12 16h.01"/>',
   // 备注/说明（022）：便签形文档——本机说明卡与内联备注的标识
   note: '<path d="M5 4h14v13.5L14.5 21H5z"/><path d="M14.5 21v-3.5H19"/><path d="M8.5 9h7M8.5 12.5h7M8.5 16h4"/>',
