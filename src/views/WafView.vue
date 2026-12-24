@@ -61,6 +61,7 @@ import { useWafAlert } from '@/composables/useWafAlert'
 import { useWafTemplates } from '@/composables/useWafTemplates'
 import { useDraftLeaveGuard } from '@/composables/useDraftLeaveGuard'
 import { useWafUriRules } from '@/composables/useWafUriRules'
+import { useWafIdleTimeout } from '@/composables/useWafIdleTimeout'
 import { matchFields } from '@/composables/listSearch'
 
 
@@ -328,28 +329,10 @@ const {
 } = useWafUriRules(sites, drafts)
 
 // ── 空闲连接超时（第一波⑤，049）：逐站草稿编辑，与路径规则同款「格下小按钮 + 弹窗」 ──
-// 同样不加列；保存回草稿、随「应用」恒下发（conn_idle_timeout，0 也发，确保可清空）。
-const idleSiteId = ref<number | null>(null)
-const idleSec = ref<number>(0)
-const idleError = ref('')
-const idleName = computed(() => sites.value.find(s => s.id === idleSiteId.value)?.name ?? '')
-const idleOpen = computed(() => idleSiteId.value !== null)
-function openIdle(s: Site) {
-  idleSiteId.value = s.id
-  idleSec.value = drafts.value[s.id]?.connIdle ?? 0
-  idleError.value = ''
-}
-function closeIdle() { idleSiteId.value = null }
-function saveIdle() {
-  const n = idleSec.value
-  if (!Number.isInteger(n) || n < 0 || n > 300) {
-    idleError.value = '空闲连接超时需在 0 ~ 300 秒之间（0 = 不覆盖，沿用默认 75s）'
-    return
-  }
-  const d = idleSiteId.value != null ? drafts.value[idleSiteId.value] : undefined
-  if (d) d.connIdle = n
-  closeIdle()
-}
+// 状态、校验与写回见 useWafIdleTimeout；不加列，保存回草稿、随「应用」恒下发。
+const {
+  idleSec, idleError, idleName, idleOpen, openIdle, closeIdle, saveIdle,
+} = useWafIdleTimeout(sites, drafts)
 
 // ── 方法白名单（第一波⑦，050）：逐站草稿编辑 ──
 // 基础档也能配：想收紧请求方法时不必切到误杀率更高的严格档。

@@ -116,6 +116,20 @@ export function validateUriRulesInput(list: readonly UriRateRule[]): string {
 }
 
 /**
+ * 空闲连接超时表单的即时校验（返回错误文案；空串 = 通过）。
+ *
+ * 0 = 不覆盖（沿用 nginx 默认 75s），1~300 = 站点级 keepalive_timeout；
+ * 上限与后端 `WAF_CONN_IDLE_MAX` 一致。非整数（小数/NaN）后端会 400，这里先拦，
+ * 避免把错误留到「应用」时才弹在页面错误条上。
+ */
+export function validateIdleTimeout(sec: number): string {
+  if (!Number.isInteger(sec) || sec < 0 || sec > 300) {
+    return '空闲连接超时需在 0 ~ 300 秒之间（0 = 不覆盖，沿用默认 75s）'
+  }
+  return ''
+}
+
+/**
  * IP 名单归一（提交口径）：逗号/空格分隔 → 逗号拼接。
  *
  * ⚠ 这是**跨页共用**的口径，别在各页另写一份：本页 `WafView.vue` 与站点表单
