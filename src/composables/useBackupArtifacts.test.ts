@@ -57,7 +57,7 @@ beforeEach(() => {
 })
 
 describe('产物列表', () => {
-  it('打开成功：清空上一次选中的产物名，按时间倒序展示最新在前', async () => {
+  it('打开成功：默认选中 mtime 最新的一份，旧计划选择不串入，按时间倒序展示最新在前', async () => {
     vi.mocked(api.get).mockResolvedValue([
       artifact('b.tar.gz', 2, 200), artifact('c.tar.gz', 3, 300), artifact('a.tar.gz', 1, 100),
     ] as never)
@@ -69,11 +69,23 @@ describe('产物列表', () => {
 
     expect(api.get).toHaveBeenCalledWith(API.backups.artifacts(2))
     expect(m.curArtifacts.value?.plan.id).toBe(2)
-    expect(selName.value).toBe('')
+    // 默认目标是 mtime 最新的 c.tar.gz（不是旧计划的 old.tar.gz，也不是数组首项 b.tar.gz）
+    expect(selName.value).toBe('c.tar.gz')
     expect(error.value).toBe('')
     expect(m.artRows.value.map((x) => x.name)).toEqual(['c.tar.gz', 'b.tar.gz', 'a.tar.gz'])
     // 换计划时远端清单必须归零，否则会让人以为新计划在远端有产物
     expect(m.remoteItems.value).toBeNull()
+  })
+
+  it('清单为空时默认选中为空（不会残留上一计划的产物名）', async () => {
+    vi.mocked(api.get).mockResolvedValue([] as never)
+    const { m, selName } = make()
+    selName.value = 'old.tar.gz'
+
+    await m.showArtifacts(plan({ id: 2 }))
+
+    expect(selName.value).toBe('')
+    expect(m.curArtifacts.value?.items).toEqual([])
   })
 
   it('快速切换计划：先发的慢响应不能覆盖后发的清单', async () => {

@@ -151,14 +151,19 @@ export function useBackupArtifacts({ error, busy, selName }: BackupArtifactDeps)
   let artifactsSeq = 0
   async function showArtifacts(p: Plan) {
     error.value = ''
-    // 切换计划时必须清空上一次选中的产物名：否则在 A 计划选过产物后打开 B 计划，
-    // 恢复目标是 A 的产物（selName 全局复用），会导致误恢复。
+    // 切换计划时先清空上一次选中的产物名，避免 A 计划的选择串进 B 计划（selName 全局复用）。
+    // 拿到清单后默认选中 mtime 最新的一份：下拉框、恢复目标与界面默认排序（mtime 倒序）
+    // 三处一致，未选状态不再出现「下拉显示请选择、按钮却恢复了另一份」的误恢复口径。
     selName.value = ''
     const seq = ++artifactsSeq
     try {
       const items = await api.get<Artifact[]>(API.backups.artifacts(p.id))
       if (seq !== artifactsSeq) return   // 已切到别的计划，丢弃本次产物清单
-      curArtifacts.value = { plan: p, items: items ?? [] }
+      const list = items ?? []
+      curArtifacts.value = { plan: p, items: list }
+      selName.value = list.reduce<Artifact | null>(
+        (a, b) => (!a || (b.mtime ?? 0) > (a.mtime ?? 0) ? b : a), null,
+      )?.name ?? ''
       // 换计划时远端清单必须归零：留着上一份清单会让人以为 B 计划在远端有产物
       invalidateRemote()
       remoteItems.value = null

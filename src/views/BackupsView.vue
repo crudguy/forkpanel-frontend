@@ -425,9 +425,9 @@ const {
           </select>
           <button
             class="btn-ghost btn-sm danger"
-            :disabled="!canManage || busy || !curArtifacts.items.length"
+            :disabled="!canManage || busy || !selName"
             title="覆盖当前数据：任务内会先自动备份当前态，需手输确认词"
-            @click="askRestore(curArtifacts.plan, selName || curArtifacts.items[0]?.name || '')"
+            @click="askRestore(curArtifacts.plan, selName)"
           >
             <Icon name="restart" :size="13" /> 从此产物恢复（高危）
           </button>
