@@ -705,11 +705,13 @@ onUnmounted(() => {
   color: var(--c-text-dim); border-radius: var(--radius-chip); cursor: pointer;
 }
 .qc-x:hover:not(:disabled) { background: var(--c-hover); color: var(--c-primary); transform: none; }
-.qc-input-row { display: flex; align-items: center; gap: 8px; }
-.qc-input-row .btn-sm { white-space: nowrap; flex-shrink: 0; }
+.qc-input-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+/* 按钮不许被输入框压缩（文字换行成两行）：不缩 + 不折行 + 按内容定宽。
+   输入框给 flex-basis，空间不够时整行折到下一行，而不是把按钮挤扁。 */
+.qc-input-row .btn-sm { white-space: nowrap; flex: 0 0 auto; min-width: max-content; padding: 4px 12px; }
 /* flex 条里先 width:auto 压掉全局 input{width:100%}，再交给 flex 分配余量。 */
 .qb-input {
-  flex: 1 1 auto; min-width: 0; width: auto; height: 38px;
+  flex: 1 1 150px; min-width: 0; width: auto; height: 38px;
   font-family: var(--mono); font-size: var(--fs-13);
 }
 .qc-scroll { margin-top: 10px; max-height: min(420px, 60vh); overflow-y: auto; }
