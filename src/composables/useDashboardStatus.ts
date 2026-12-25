@@ -65,7 +65,9 @@ export function useDashboardStatus() {
 
   async function loadStatus() {
     // 各列表独立抓取，单点失败只让对应磁贴进入错误态（P1-20），不拖累整块渲染
-    try {
+    // 并发拉取，避免 5 个请求串行叠加延迟
+    await Promise.all([
+      (async () => { try {
       // 注意：服务列表是包装对象（{init_system, services}），不是裸数组
       const r = await api.get<{ services: { state: string }[] }>(API.services.list())
       const list = r.services ?? []
@@ -73,6 +75,8 @@ export function useDashboardStatus() {
         failed: list.filter(s => s.state === 'failed').length, ok: true }
       svcErr.value = ''
     } catch (e) { svcErr.value = errorText(e) }
+      })(),
+      (async () => {
     if (containerSupported.value) {
       // 能力双轨：container.view 只控制菜单/卡片可见（containerSupported 已判定），
       // 真正能否操作取决于 container.manage（守护进程可达性）。
@@ -88,18 +92,22 @@ export function useDashboardStatus() {
         ctUnavailable.value = cm?.reason || 'unknown'
       }
     }
-    try {
+      })(),
+      (async () => { try {
       const list = await api.get<{ enabled: boolean; deployed: boolean; waf_enabled: boolean }[]>(API.sites.list())
       site.value = { total: list.length, enabled: list.filter(s => s.enabled).length, ok: true }
       wafSites.value = list.map(s => ({ deployed: s.deployed, waf_enabled: s.waf_enabled }))
       siteErr.value = ''
     } catch (e) { siteErr.value = errorText(e) }
-    try {
+      })(),
+      (async () => { try {
       const list = await api.get<BackupPlanInfo[]>(API.backups.list())
       bk.value = { total: list.length, fail: list.filter(p => p.last_result === 'fail').length, ok: true,
         plans: list }
       bkErr.value = ''
     } catch (e) { bkErr.value = errorText(e) }
+      })(),
+    ])
   }
 
   /** 证书列表单独加载：只喂「需要关注」区，能力/权限不支持时不请求（能力位不撒谎）。 */
