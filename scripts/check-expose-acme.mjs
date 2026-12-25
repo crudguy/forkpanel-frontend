@@ -250,7 +250,25 @@ exactly(view, 'value="acme"', 1, 'ExposeWizardView.vue')
 exactly(view, 'no_tls: tlsMode.value', 1, 'ExposeWizardView.vue')
 
 // ── ⑥ 契约与类型：两份 openapi 逐字节一致 + 新字段齐全 ─────────────────
-if (feYaml !== beYaml) errors.push('前后端 openapi.yaml 不是逐字节一致')
+// 不一致有两种成因，日志里必须能区分，否则会把发布顺序问题误当成源码缺陷：
+//   ① 真漂移：改了契约只同步了一边；
+//   ② 跨仓版本不同步：前端副本先落地，后端那个提交还没 push，前端 CI 检出的
+//      后端 main 仍是旧树。2026-12-25 实盘：前端 37594e5 同步了 MFA enroll 的
+//      requestBody（对应后端 bf01503a5），后端尚未 push，前端 CI 只看到旧的
+//      ab292c9 ⇒ 本守卫判红，但日志只有一句「不是逐字节一致」，排查时被当成前端源码问题。
+// 判据不放松（不一致仍然判红），只是把首个差异位置与补救顺序写进日志。
+if (feYaml !== beYaml) {
+  const feLines = feYaml.split('\n')
+  const beLines = beYaml.split('\n')
+  let i = 0
+  while (i < Math.max(feLines.length, beLines.length) && feLines[i] === beLines[i]) i += 1
+  const clip = (s) => (s === undefined ? '（无此行）' : s.trim().slice(0, 120))
+  console.error(`  · 首个差异在第 ${i + 1} 行：`)
+  console.error(`      - 后端 ${join(BE, 'docs/api/openapi.yaml')}：${clip(beLines[i])}`)
+  console.error(`      + 前端 src/api/openapi.yaml：${clip(feLines[i])}`)
+  errors.push('前后端 openapi.yaml 不是逐字节一致'
+    + '（若前端副本来自后端尚未 push 的提交：先推后端仓，再重跑本守卫 / 前端 CI）')
+}
 for (const [needle, who] of [
   ['no_tls:', 'no_tls'],
   ['acme:', 'acme'],

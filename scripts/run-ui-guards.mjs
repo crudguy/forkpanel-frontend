@@ -141,17 +141,21 @@ export const UI_GUARDS = [
 ]
 
 let failed = 0
+// 失败名单单独收集：CI 日志被截断时，只剩这一行也能定位是哪条守卫红了。
+const failedNames = []
 for (const name of UI_GUARDS) {
   console.log(`\n== ${name} ==`)
   const r = spawnSync(process.execPath, [join(ROOT, 'scripts', name)], { stdio: 'inherit' })
   if (r.status !== 0) {
     failed += 1
+    failedNames.push(`${name}（exit ${r.status}）`)
     console.error(`✗ ${name} 未通过（exit ${r.status}）`)
   }
 }
 
 if (failed > 0) {
-  console.error(`\nFAIL：${failed}/${UI_GUARDS.length} 个 UI 守卫未通过`)
+  console.error(`\n失败清单（${failed}/${UI_GUARDS.length}）：${failedNames.join('、')}`)
+  console.error(`FAIL：${failed}/${UI_GUARDS.length} 个 UI 守卫未通过`)
   process.exit(1)
 }
 console.log(`\nPASS：${UI_GUARDS.length} 个 UI 守卫全部通过`)
