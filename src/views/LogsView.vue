@@ -25,6 +25,8 @@ import HintTip from '@/components/HintTip.vue'
 import Icon from '@/components/Icon.vue'
 import RefreshBtn from '@/components/RefreshBtn.vue'
 import { useEventStream } from '@/composables/useEventStream'
+import { createLogRowStore } from '@/composables/logRows'
+import { useLogViewport } from '@/composables/useLogViewport'
 
 /**
  * 日志类别：同一组件被日志中心的多个子路由复用（系统 / 应用 / 站点）。
@@ -45,9 +47,10 @@ function withUid(l: Line): LogLine { return { ...l, uid: ++lineSeq } }
 const MAX_KEEP = 2000
 /** 单次读取上限（与后端 MAX_LINES 一致）：翻页也按这个批量取 */
 const READ_MAX = 2000
-/** 列表总量上限：向前翻页会让行数持续增长（2000 行/批），而每行都是一个独立
- *  `<code>` 元素。2 万行是「DOM 仍流畅」与「能翻得够远」的折中；超出时从**底部**
- *  （较新）裁剪——用户正在看历史，先保证手上的这段不断档，刷新即恢复最新视图。 */
+/** 列表总量上限：向前翻页会让行数持续增长（2000 行/批）。渲染已窗口化（DOM 只留
+ *  可视区附近的行），这里的上限约束的是**内存里的行模型**；2 万行是"能翻得够远"与
+ *  "内存/行模型维护成本可接受"的折中。超出时从**底部**（较新）裁剪——用户正在看
+ *  历史，先保证手上的这段不断档，刷新即恢复最新视图。 */
 const OLDER_KEEP_MAX = 20000
 
 /** 「加载更早」游标：正在浏览的历史窗口的 until（Unix 秒，0 = 看最新）。
@@ -110,6 +113,23 @@ const copyDone = ref(false)
 // ③ 非跟随模式自动刷新（秒；0=关）。跟随由 SSE 实时推送，二者互斥
 const autoRefresh = ref(0)
 let autoTimer: number | undefined
+
+// 行模型 + 窗口化渲染（见 logRows.ts）：追加只动尾部一行，渲染只取可视区附近的
+// 若干行；未渲染的行用上下占位块撑高度，DOM 行数与日志总行数脱钩。
+const rowStore = createLogRowStore({
+  fold: () => foldRepeats.value,
+  expanded: () => expandedGroups.value,
+})
+const viewport = useLogViewport({
+  rows: () => rowStore.rows,
+  version: rowStore.version,
+  wrap: () => wrapLines.value,
+  pinned: () => follow.value,
+  getEl: () => viewEl.value,
+})
+const windowRows = viewport.visible
+const padTop = viewport.padTop
+const padBottom = viewport.padBottom
 
 const curSource = computed(() => sources.value.find(s => s.id === cur.value))
 /** 当前 Tab 对应的来源子集：来源列表仍是一次拉取，切 Tab 只改过滤，不重复请求 */
@@ -190,7 +210,10 @@ function pickSource() {
   if (cur.value && list.some(s => s.id === cur.value)) return
   if (follow.value) { follow.value = false; closeStream() }
   cur.value = list[0]?.id ?? ''
-  if (!cur.value) { lines.value = []; capped.value = false; error.value = ''; noMoreOlder.value = false }
+  if (!cur.value) {
+    lines.value = []; rowStore.rebuild(lines.value)
+    capped.value = false; error.value = ''; noMoreOlder.value = false
+  }
 }
 
 // 请求序号：快速切换日志源/改过滤条件时，旧请求可能后到并覆盖新结果——
@@ -219,9 +242,10 @@ async function load() {
     })
     if (seq !== loadSeq) return   // 已有更新的请求在途，丢弃本次结果
     lines.value = (r.lines ?? []).map(withUid); capped.value = r.capped
+    rowStore.rebuild(lines.value)
   } catch (e) {
     if (seq !== loadSeq) return
-    error.value = errorText(e); lines.value = []
+    error.value = errorText(e); lines.value = []; rowStore.rebuild(lines.value)
   }
 }
 
@@ -261,9 +285,11 @@ async function loadOlder() {
     const fresh = got.filter(l => !seen.has(`${l.ts ?? ''}\u0000${l.text}`))
     if (!fresh.length) { noMoreOlder.value = true; return }
     lines.value = [...fresh, ...lines.value].slice(0, OLDER_KEEP_MAX)
+    rowStore.rebuild(lines.value)
     olderUntil.value = earliest.ts
     await nextTick()
     if (viewEl.value && el) viewEl.value.scrollTop = viewEl.value.scrollHeight - distFromBottom
+    viewport.sync()
   } catch (e) {
     error.value = errorText(e)
   } finally {
@@ -283,9 +309,13 @@ const stream = useEventStream({
   events: {
     log: (ev) => {
       try {
-        lines.value.push(withUid(JSON.parse(ev.data) as Line))
-        if (lines.value.length > MAX_KEEP) {
-          lines.value.splice(0, lines.value.length - MAX_KEEP)
+        const line = withUid(JSON.parse(ev.data) as Line)
+        lines.value.push(line)
+        rowStore.append(line)
+        const drop = lines.value.length - MAX_KEEP
+        if (drop > 0) {
+          lines.value.splice(0, drop)
+          rowStore.trimHead(drop)
         }
         scrollBottom()
       } catch { /* 忽略坏帧 */ }
@@ -314,9 +344,17 @@ function scrollBottom() {
   if (scrollTimer) return
   scrollTimer = window.setTimeout(() => {
     scrollTimer = undefined
-    nextTick(() => { if (viewEl.value) viewEl.value.scrollTop = viewEl.value.scrollHeight })
+    void nextTick(() => {
+      if (viewEl.value) viewEl.value.scrollTop = viewEl.value.scrollHeight
+      // 窗口化后 scrollHeight 只是占位块算出的高度：滚到底还要把新的滚动位置读回来，
+      // 否则窗口仍停在追加前那一段，看起来像"新行没显示"。
+      viewport.sync()
+    })
   }, 100)
 }
+
+/** 滚动即重算窗口：不重算就会滚出已渲染的那一段，看到空白 */
+function onScroll() { viewport.sync() }
 
 /**
  * 下载当前日志源：沿用 grep / level / since 过滤，但**行数取后端上限 1 万**——
@@ -334,9 +372,11 @@ function downloadLog() {
 
 /** ② 复制当前视图：复制当前过滤（grep/level/since）+ 折叠后的可见文本，所见即所得 */
 async function copyView() {
-  if (!display.value.length) return
+  // 复制的是**整份行模型**（含窗口外的行），不是屏幕上这一屏——否则复制出去的内容
+  // 会随滚动位置漂移，而按钮的承诺是"当前过滤后的可见文本"。
+  if (!rowStore.rows.length) return
   // 格式与界面渲染一致：时钟前缀 + 空格 + 文本（文件源无时间戳时前缀为空）
-  const text = display.value.map(d => `${fmtDateTimeSec(d.line.ts)} ${d.line.text}`).join('\n')
+  const text = rowStore.rows.map(d => `${fmtDateTimeSec(d.line.ts)} ${d.line.text}`).join('\n')
   try {
     await navigator.clipboard.writeText(text)
     copyDone.value = true
@@ -401,33 +441,18 @@ function toggleStats() {
  * 纯前端、零契约变更；折叠发生在「已按 level/since/grep 过滤后的 lines」之上，
  * 与统计口径天然一致。expandedGroups 以首行的稳定 uid 为键：跟随超过上限从头
  * splice 时下标会前移，但 uid 不变，用户展开的分组不会被错位收起或清空。
+ *
+ * 分组本身在 rowStore 里维护：实时追加只改尾部（见 logRows.ts），这里只在
+ * 用户展开/收起、切换折叠开关时触发一次重建。
  */
-interface DispRow { line: LogLine; repeat: number; uid: number; collapsed: boolean }
-const display = computed<DispRow[]>(() => {
-  const ls = lines.value
-  if (!foldRepeats.value) {
-    return ls.map(l => ({ line: l, repeat: 1, uid: l.uid, collapsed: false }))
-  }
-  const out: DispRow[] = []
-  let i = 0
-  while (i < ls.length) {
-    let j = i + 1
-    while (j < ls.length && ls[j].text === ls[i].text) j++
-    const repeat = j - i
-    const collapsed = repeat > 1 && !expandedGroups.value.has(ls[i].uid)
-    out.push({ line: ls[i], repeat, uid: ls[i].uid, collapsed })
-    if (!collapsed && repeat > 1) {
-      for (let k = i + 1; k < j; k++) out.push({ line: ls[k], repeat: 1, uid: ls[k].uid, collapsed: false })
-    }
-    i = j
-  }
-  return out
-})
 function toggleGroup(uid: number) {
   const s = new Set(expandedGroups.value)
   if (s.has(uid)) s.delete(uid); else s.add(uid)
   expandedGroups.value = s
+  rowStore.rebuild(lines.value)
 }
+// 折叠开关一改，整份行模型的分组口径就变了：重建一次（用户动作，不在追加路径上）
+watch(foldRepeats, () => rowStore.rebuild(lines.value))
 
 // 直方图按当前最大桶归一，避免单一尖峰把其余柱压平
 const histMax = computed(() => Math.max(1, ...(stats.value?.histogram ?? []).map(b => b.count)))
@@ -444,6 +469,7 @@ function openStream() {
   if (!cur.value) return
   lines.value = []
   expandedGroups.value = new Set()
+  rowStore.rebuild(lines.value)
   stream.open()
 }
 
@@ -608,8 +634,9 @@ const canView = computed(() => auth.enabled(CAP.LOGS_READ, 'log.view'))
         </template>
       </section>
 
-      <pre ref="viewEl" class="view" :class="{ wrap: wrapLines }"><code v-for="d in display" :key="d.uid" :class="d.line.level?.toLowerCase()">
-<span class="ts" :title="fmtDateTimeSec(d.line.ts)">{{ fmtLogStamp(d.line.ts) }}</span> {{ d.line.text }}<button v-if="d.repeat > 1 && d.collapsed" class="fold-badge" type="button" @click="toggleGroup(d.uid)" :title="`展开重复的 ${d.repeat} 行`">×{{ d.repeat }} 展开</button></code></pre>
+      <!-- 窗口化渲染：只渲染可视区附近的行（windowRows），未渲染的行用上下占位块
+           撑出完整滚动高度。整行写成一行是有意的——<pre> 内换行会被当成真实空行。 -->
+      <pre ref="viewEl" class="view" :class="{ wrap: wrapLines }" @scroll="onScroll"><div v-if="padTop" class="log-pad" :style="{ height: `${padTop}px` }"></div><code v-for="d in windowRows" :key="d.line.uid" :data-row-uid="d.line.uid" :class="d.line.level?.toLowerCase()"><span class="ts" :title="fmtDateTimeSec(d.line.ts)">{{ fmtLogStamp(d.line.ts) }}</span> {{ d.line.text }}<button v-if="d.repeat > 1 && d.collapsed" class="fold-badge" type="button" @click="toggleGroup(d.line.uid)" :title="`展开重复的 ${d.repeat} 行`">×{{ d.repeat }} 展开</button></code><div v-if="padBottom" class="log-pad" :style="{ height: `${padBottom}px` }"></div></pre>
       <!-- 无来源比「无匹配日志」更需要解释：分清楚是环境没有日志源，还是过滤后为空 -->
       <EmptyState v-if="!scopeSources.length" :title="emptyMeta.title" :hint="emptyMeta.hint" />
       <EmptyState v-else-if="!lines.length && !error" :title="follow ? '等待新日志…' : '无匹配日志'" />
@@ -634,6 +661,12 @@ const canView = computed(() => auth.enabled(CAP.LOGS_READ, 'log.view'))
   font-size: var(--fs-12);
   line-height: 1.55;
 }
+/* 一行一个块盒：窗口化按行高算偏移与占位，行内盒（inline）的高度测不准；
+   块级化之后软换行也能被 offsetHeight 如实测出来。 */
+.view code { display: block; }
+/* 窗口上下占位：把未渲染行的空间留出来，滚动条才代表完整日志长度。
+   高度由 logWindow 计算（已渲染行的实测/估计高度之和），随滚动实时变化。 */
+.log-pad { width: 100%; pointer-events: none; }
 /* 时间戳：月日 + 秒（MM-DD HH:MM:SS）——等宽数字避免每行抖动；
    退到次要色，正文才是读日志时要看的。完整年份走 title。 */
 .ts { color: var(--c-text-dim); font-variant-numeric: tabular-nums; }
