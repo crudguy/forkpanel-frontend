@@ -353,7 +353,10 @@ onMounted(() => { load(); loadFail2ban() })
 </script>
 
 <template>
-  <div class="list-fill">
+  <!-- 刻意不用 .list-fill 整页定高：本页上方有「端口规则」表单与「入站生效状态」两个
+       常驻卡，定高会把规则表压到只剩一行（.shell:has(.list-fill) 还会锁死 100vh 不让
+       整页滚动）。保留普通滚动页，表格由 .content .t-scroll 的 max-height 自身限高。 -->
+  <div>
     <div class="tools-row">
       <div>
         <!-- 无可用后端时 `active/backend` 从未被赋值（请求被门控挡掉），此时若照常渲染
@@ -438,7 +441,7 @@ onMounted(() => { load(); loadFail2ban() })
       </section>
 
       <!-- 卡片按原始规则数渲染：搜不到时表体给独立空态，搜索框仍在，用户能就地清空 -->
-      <div class="card flush toolbar-card list-card" v-if="rules.length">
+      <div class="card flush toolbar-card" v-if="rules.length">
         <div class="card-toolbar">
           <span class="count">
             <template v-if="q.trim()">找到 {{ filteredRules.length }} / 共 {{ rules.length }} 条规则</template>
