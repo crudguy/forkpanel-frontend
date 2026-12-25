@@ -6368,7 +6368,14 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description 当前登录口令（身份复核，防被劫持会话自绑 TOTP） */
+                    password: string;
+                };
+            };
+        };
         responses: {
             /** @description ok */
             200: {
@@ -6379,7 +6386,7 @@ export interface operations {
                     "application/json": components["schemas"]["Envelope"];
                 };
             };
-            /** @description 已启用 MFA（需先关闭才能更换） */
+            /** @description 已启用 MFA（需先关闭才能更换）/ 当前口令不正确 */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -6411,7 +6418,7 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description 动态口令不正确 / 尚未 enroll */
+            /** @description 动态口令不正确 / 该口令已被使用（重放防护）/ 尚未 enroll */
             400: {
                 headers: {
                     [name: string]: unknown;

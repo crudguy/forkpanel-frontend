@@ -218,9 +218,12 @@ async function fix(c: BaselineItem) {
 
 // ── 两步验证（MFA / TOTP）：enroll / 校验 / 关闭见 useMfa.ts ──
 // mfaEnabled 初值来自 /auth/me 权威下发（审计 F8），不再靠错误文案反推。
+// enroll 需先复核当前口令（后端强制），故入口是口令弹窗而不是直接调接口。
 const {
   mfaEnrolling, mfaCode, mfaEnabled, disableMfa, mfaBox, closeMfa,
   mfaDisableCode, mfaDisableError, doEnroll, doVerify, doDisable,
+  enableMfa, mfaEnrollPwd, mfaEnrollPwdErr, mfaEnrollErr, mfaEnrollBox,
+  openEnroll, closeEnroll,
 } = useMfa({ acting, error })
 
 </script>
@@ -444,7 +447,7 @@ const {
             <div v-if="!mfaEnabled && !mfaEnrolling" class="ops-row">
               <button class="btn-primary" :disabled="acting"
                 title="登录时除密码外，还需验证器生成的 6 位动态口令"
-                @click="doEnroll">启用 MFA</button>
+                @click="openEnroll">启用 MFA</button>
             </div>
 
             <div v-else-if="mfaEnrolling" class="mfa-box">
@@ -509,6 +512,39 @@ const {
       :detail="pendingFix ? `将修改系统配置：${pendingFix.title}。后端流程：先备份原文件 → 写入 → sshd -t 校验 → 校验不通过自动回滚。若本机没有 sshd，后端会拒绝修改（不会写坏配置把你锁在门外）。` : ''"
       confirm-word="确认修复" @confirm="pendingFix && fix(pendingFix)" @cancel="pendingFix = null"
     />
+
+    <!-- 启用 MFA：先复核当前口令（后端 enroll 必带 password，失败不写密钥） -->
+    <Teleport to="body">
+    <div v-if="enableMfa" class="mask" @click.self="closeEnroll">
+      <div ref="mfaEnrollBox" class="modal" role="dialog" aria-modal="true">
+        <div class="modal-head">
+          <h3 class="modal-title">启用 MFA
+            <HintTip text="启用会写入长期第二因子，故先复核当前登录口令：会话被劫持（XSS / 共用终端 / 未及时登出）时，攻击者无法直接给自己绑 TOTP。" label="启用 MFA 需口令复核的说明" />
+          </h3>
+          <button class="modal-close" type="button" aria-label="关闭" @click="closeEnroll">
+            <Icon name="close" :size="16" />
+          </button>
+        </div>
+        <p v-if="mfaEnrollErr" class="err-bar form-msg" role="alert">
+          <Icon name="alert" :size="15" class="ic" /><span>{{ mfaEnrollErr }}</span>
+        </p>
+        <!-- 口令框语义与改密弹窗的「当前密码」一致：new-password 才能挡住浏览器自动填充
+             （否则本 origin 存的那份口令被直接填进来，复核这一关等于没有）。 -->
+        <label class="blk" :class="{ 'has-err': !!mfaEnrollPwdErr }">当前口令
+          <input v-model="mfaEnrollPwd" type="password" autocomplete="new-password"
+            :disabled="acting" @keyup.enter="doEnroll" />
+          <span v-if="mfaEnrollPwdErr" class="field-err" role="alert">{{ mfaEnrollPwdErr }}</span>
+        </label>
+        <div class="modal-foot">
+          <div class="modal-actions">
+            <button class="btn-ghost" :disabled="acting" @click="closeEnroll">取消</button>
+            <button class="btn-primary" :disabled="acting" @click="doEnroll">
+              {{ acting ? '提交中…' : '确认启用' }}</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    </Teleport>
 
     <!-- 关闭 MFA：出示第二因子（动态口令或恢复码） -->
     <Teleport to="body">

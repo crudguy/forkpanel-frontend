@@ -50,6 +50,18 @@ async function enroll(mounted: Mounted) {
   expect(btn, '「启用 MFA」按钮不存在，测试前提已失效').toBeTruthy()
   btn!.click()
   await mounted.flush()
+  // enroll 现在必须先复核当前口令（后端强制 password）：入口是口令弹窗，
+  // 不是直接调接口——不填口令就点确认会被前端挡下，拿不到密钥材料。
+  const pwd = document.body.querySelector<HTMLInputElement>('input[type="password"]')
+  expect(pwd, '口令复核输入框未渲染，测试前提已失效').toBeTruthy()
+  pwd!.value = 's3cret-pass-123'
+  pwd!.dispatchEvent(new Event('input'))
+  await mounted.flush()
+  const ok = [...document.body.querySelectorAll('button')]
+    .find((b) => (b.textContent ?? '').includes('确认启用'))
+  expect(ok, '口令弹窗的「确认启用」按钮不存在').toBeTruthy()
+  ok!.click()
+  await mounted.flush()
 }
 
 describe('MFA 扫码卡片：面板 logo 品牌头', () => {
