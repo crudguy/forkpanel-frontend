@@ -651,7 +651,7 @@ async function runMenu(id: string) {
           <th>权限</th>
           <th class="col-opt">属主</th>
           <SortTh class="num" label="修改时间" :active="sortBy === 'modified'" :dir="sortDir" @sort="setSortBy('modified')" />
-          <th />
+          <th class="acts">操作</th>
         </tr></thead>
         <tbody>
           <tr v-for="e in pageRows" :key="e.name" :class="{ sens: e.sensitive }"
@@ -1102,6 +1102,7 @@ col.w-facts { width: 320px; }
    ⚠ 与 SitesView 的差异是刻意的：那边宽屏是「图标+文字」，这里宽屏保持纯文字，
      避免为了窄屏降级而改动宽屏的列宽分配（名称列是唯一弹性列，改它会牵动整表）。
    ⚠ 可辨识性由 title + aria-label 保留，点击目标不变。 */
+.acts { width: 1%; white-space: nowrap; }
 .acts-ico { display: none; }
 @media (max-width: 1400px) {
   col.w-facts { width: 232px; }

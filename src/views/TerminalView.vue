@@ -706,6 +706,7 @@ onUnmounted(() => {
 }
 .qc-x:hover:not(:disabled) { background: var(--c-hover); color: var(--c-primary); transform: none; }
 .qc-input-row { display: flex; align-items: center; gap: 8px; }
+.qc-input-row .btn-sm { white-space: nowrap; flex-shrink: 0; }
 /* flex 条里先 width:auto 压掉全局 input{width:100%}，再交给 flex 分配余量。 */
 .qb-input {
   flex: 1 1 auto; min-width: 0; width: auto; height: 38px;
