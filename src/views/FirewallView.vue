@@ -60,7 +60,7 @@ const filteredRules = computed(() => rules.value.filter(r => matchFields(q.value
 ])))
 const { size, page, pageCount, pageRows, total, sortDir, toggleSort, changeSize, gotoPage, isSorted } =
   useTableControls<Rule>({
-    rows: filteredRules, defaultSize: 100, defaultSort: { key: 'ports', dir: 'asc' }, columns: ruleSortCols,
+    rows: filteredRules, defaultSize: 20, defaultSort: { key: 'ports', dir: 'asc' }, columns: ruleSortCols,
     persistKey: 'firewall.rules',
   })
 /** 改搜索词回第一页 */
