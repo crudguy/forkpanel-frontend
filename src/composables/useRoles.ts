@@ -115,7 +115,7 @@ export function useRoles() {
       await api.del(API.roles.item(name))
       delRole.value = null
       await loadRoles()
-    } catch (e) { roleErr.value = errorText(e) }
+    } catch (e) { delRole.value = null; roleErr.value = errorText(e) }
   }
 
   return {

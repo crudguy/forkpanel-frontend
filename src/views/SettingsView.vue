@@ -480,6 +480,7 @@ onMounted(async () => {
     <ConfirmDialog
       :open="!!delRole" danger title="删除角色"
       :detail="delRole ? `删除角色「${delRole}」？此操作不可撤销。` : ''"
+      :confirm-word="delRole ?? undefined"
       @confirm="delRole && deleteRole(delRole)" @cancel="delRole = null"
     />
 

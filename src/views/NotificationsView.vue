@@ -100,9 +100,9 @@ async function loadMore() {
     nextOffset.value = more.length === PAGE_SIZE ? offset + PAGE_SIZE : null
     allLoaded.value = more.length < PAGE_SIZE
   } catch (e) {
+    delTarget.value = null
     error.value = errorText(e)
-  } finally { loadingMore.value = false }
-}
+  }
 
 const markingId = ref<number | null>(null)
 async function markRead(n: NotificationItem) {

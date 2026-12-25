@@ -187,8 +187,8 @@ async function doKill() {
     await load()
   }
   catch (e) {
-    // 按钮已置灰，但能力位可能在会话期内翻转（后端重启后降权）
-    // ——这时要把 501 说成人话，而不是吐一句原始状态码。
+    // 失败时先关掉确认框，避免 .mask 遮住页面级错误条（F4 同类遗漏）。
+    killTarget.value = null
     if (isUnsupported(e)) {
       error.value = `当前环境不支持向进程发送信号（${auth.capabilities[CAP.PROCESS_SIGNAL]?.reason ?? '未知原因' }）`
     } else {
@@ -306,6 +306,7 @@ async function doKill() {
     <ConfirmDialog :open="!!killTarget" :danger="ACTION_META[action].danger"
       :title="killTitle"
       :detail="killTarget ? ACTION_DETAIL[action](killTarget) : ''"
+      :confirm-word="action === 'kill' ? '立即终止' : undefined"
       @confirm="doKill" @cancel="killTarget = null" />
   </PageLayout>
 </template>
