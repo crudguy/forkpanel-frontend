@@ -41,6 +41,7 @@ import { useAuthStore } from '@/stores/auth'
 import { CAP, unsupportedReason, type ExposeStatus, type ExposeApplyReq,
          type ExposeApplyResp, type ExposeRemoveResp, type Cert } from '@/api/types'
 import EmptyState from '@/components/EmptyState.vue'
+import DirectoryPickerDialog from '@/components/DirectoryPickerDialog.vue'
 import RiskBanner from '@/components/RiskBanner.vue'
 import Icon from '@/components/Icon.vue'
 import HintTip from '@/components/HintTip.vue'
@@ -75,6 +76,12 @@ const acmeEmail = ref('')
 const noFirewall = ref(false)
 const fullchain = ref('')
 const key = ref('')
+const pickerOpen = ref(false)
+const pickerTarget = ref<'fullchain' | 'key'>('fullchain')
+const pickerMode = ref<'file'>('file')
+function openFullchainPicker() { pickerTarget.value='fullchain'; pickerOpen.value=true }
+function openKeyPicker() { pickerTarget.value='key'; pickerOpen.value=true }
+function onPick(p: string) { if (pickerTarget.value==='fullchain') fullchain.value=p; else key.value=p; pickerOpen.value=false }
 /** 「用已有证书」可从证书列表选；不选时仍保留手填路径（兼容外部证书）。
  *  列表只在切到 custom 档时懒加载，避免本页无权限读证书时整页报错。 */
 const certs = ref<Cert[]>([])
@@ -455,16 +462,19 @@ onMounted(load)
             </label>
             <label class="field" :class="{ 'has-err': !!fieldErrors.cert }">
               <span class="lbl">证书链路径 <em>与私钥成对</em></span>
-              <input v-model="fullchain" placeholder="/etc/ssl/certs/panel.fullchain.pem" class="mono" />
+              <div class="input-row"><input v-model="fullchain" placeholder="/etc/ssl/certs/panel.fullchain.pem" class="mono" /><button type="button" class="btn-ghost btn-sm" @click="openFullchainPicker">浏览</button></div>
             </label>
             <label class="field" :class="{ 'has-err': !!fieldErrors.cert }">
               <span class="lbl">私钥路径<HintTip
                 text="证书链与私钥两个都给才算数；只给一个后端会拒绝（避免静默回退成自签）。"
                 label="私钥路径说明" /></span>
-              <input v-model="key" placeholder="/etc/ssl/private/panel.key" class="mono" />
+              <div class="input-row"><input v-model="key" placeholder="/etc/ssl/private/panel.key" class="mono" /><button type="button" class="btn-ghost btn-sm" @click="openKeyPicker">浏览</button></div>
               <span v-if="fieldErrors.cert" class="field-err" role="alert">{{ fieldErrors.cert }}</span>
             </label>
           </template>
+
+          <DirectoryPickerDialog :open="pickerOpen" mode="file" :initial-path="fullchain || '/'"
+            @select="onPick" @cancel="pickerOpen = false" />
 
           <label class="check">
             <input v-model="noFirewall" type="checkbox" />
@@ -516,6 +526,8 @@ onMounted(load)
 </template>
 
 <style scoped>
+.input-row { display: flex; gap: 6px; }
+.input-row input { flex: 1; }
 .expose-view { display: flex; flex-direction: column; gap: 4px; }
 .status-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 
