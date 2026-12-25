@@ -5,9 +5,10 @@
  * 设计：能力缺失时不渲染假数据（沿用原有纪律）；实时数据经 SSE，nano 档位退化为轮询。
  * 指标来源 /api/v1/system/overview，实时增量由 /api/v1/events/metrics 推送（字段同 overview 子集）。
  */
-import { onMounted, onUnmounted, ref, computed, watch } from 'vue'
+import { onMounted, ref, computed, watch } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import { usePolling } from '@/composables/usePolling'
+import { useEventStream } from '@/composables/useEventStream'
 import { api } from '@/api/client'
 import { API } from '@/api/endpoints'
 import { CAP, fmtDateTime, fmtUptime } from '@/api/types'
@@ -47,7 +48,19 @@ const {
   cpu, memPct, ovCards, hot, alerts,
 } = useDashboardOverview()
 
-let es: EventSource | undefined
+// 实时指标流：生命周期（重连计数 / 上限 / 卸载清理）统一在 useEventStream。
+// 断线必须在页面上可见；重连成功即清掉提示，避免面板长期停在旧读数却毫无迹象。
+const metricsStream = useEventStream({
+  url: () => API.events.metrics(),
+  events: {
+    metrics: (ev) => {
+      try { apply(JSON.parse((ev as MessageEvent).data)) } catch { /* 忽略坏帧 */ }
+    },
+  },
+  onOpen: () => { ovError.value = '' },
+  onError: () => { ovError.value = '实时指标连接中断，正在重连…' },
+  onGiveUp: (retries) => { ovError.value = `实时指标连接中断（连续 ${retries} 次重连失败），请刷新页面重试` },
+})
 // 轮询档（nano 档没有 SSE）：10s 一轮，隐藏暂停交给 usePolling。
 // pollingMode 为假时链空转（tick 里被 enabled 拦下），与 SSE 分支互斥不双跑。
 usePolling({ fn: poll, ms: 10_000, enabled: () => auth.pollingMode })
@@ -328,16 +341,9 @@ onMounted(async () => {
   if (auth.pollingMode) {
     // 轮询由上面的 usePolling 负责（链在 setup 时已建，此处无需再启动）
   } else {
-    es = new EventSource(API.events.metrics())
-    // 断线必须在页面上可见；重连成功即清掉提示，避免面板长期停在旧读数却毫无迹象
-    es.onerror = () => { ovError.value = '实时指标连接中断，正在重连…' }
-    es.onopen = () => { ovError.value = '' }
-    es.addEventListener('metrics', (ev) => {
-      try { apply(JSON.parse((ev as MessageEvent).data)) } catch { /* 忽略坏帧 */ }
-    })
+    metricsStream.open()
   }
 })
-onUnmounted(() => { es?.close() })
 </script>
 
 <template>

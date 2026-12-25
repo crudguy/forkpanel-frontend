@@ -98,7 +98,11 @@ describe('状态机', () => {
 describe('ContainersView 接线守卫', () => {
   const src = readFileSync(new URL('../views/ContainersView.vue', import.meta.url), 'utf8')
   it('订阅任务 SSE 且按 taskId 过滤、卸载时关闭', () => {
-    expect(src.includes('new EventSource(API.events.tasks())')).toBe(true)
+    // 建流本身统一走 useEventStream（重连上限/清理不在视图里各写一份），
+    // 视图必须真的接上这条流并与安装任务 id 对齐。
+    expect(src.includes('useEventStream(')).toBe(true)
+    expect(src.includes('API.events.tasks()')).toBe(true)
+    expect(src.includes('installTaskId.value')).toBe(true)
     expect(src.includes('closeInstallEs')).toBe(true)
   })
   it('终态轮询兜底在位（SSE 断线也不至于永远转圈）', () => {

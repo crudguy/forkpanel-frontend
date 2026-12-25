@@ -28,8 +28,10 @@ vi.mock('@/api/endpoints', () => ({
 
 const { api, isUnsupported } = await import('@/api/client')
 const {
-  useServiceLogs, MAX_KEEP, MAX_ES_RETRIES, SCROLL_THROTTLE_MS, followFailMessage,
+  useServiceLogs, MAX_KEEP, SCROLL_THROTTLE_MS, followFailMessage,
 } = await import('./useServiceLogs')
+// 重连上限的唯一出处（SSE 生命周期统一到 useEventStream 后不再各自定义一份）
+const { MAX_ES_RETRIES } = await import('./useEventStream')
 
 class FakeES {
   static last: FakeES | null = null

@@ -16,6 +16,9 @@ import { fileURLToPath } from 'node:url'
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const MAIN = join(ROOT, 'src/styles/main.css')
 const WAF = join(ROOT, 'src/views/WafView.vue')
+// 威胁事件表已抽成共享组件（WafView 与 WafLogsView 共用）：它的 colgroup 与
+// 列宽只能存在于组件里，视图再写一份就是本次要消除的漂移。
+const EVT = join(ROOT, 'src/components/WafEventTable.vue')
 
 function walk(dir, out = []) {
   for (const name of readdirSync(dir)) {
@@ -76,6 +79,8 @@ const files = walk(join(ROOT, 'src'))
 const mainCss = styleText(MAIN)
 const wafCss = styleText(WAF)
 const wafRaw = readFileSync(WAF, 'utf8')
+const evtCss = styleText(EVT)
+const evtRaw = readFileSync(EVT, 'utf8')
 
 // ── 全仓：td 选择器不得改 display（会失去 table-cell 身份） ──
 // 已知例外显式登记：容器页状态列是单 td 内徽章 + ellipsis，属他线既有实现，
@@ -193,11 +198,32 @@ const siteColgroup = colgroups[0] ?? ''
 const tplColgroup = colgroups[1] ?? ''
 const used = [...siteColgroup.matchAll(/class="(w-[a-z]+)"/g)].map((m) => m[1])
 const tplUsed = [...tplColgroup.matchAll(/class="(w-[a-z]+)"/g)].map((m) => m[1])
-check(colgroups.length === 3, `[16a] WAF 页恰好 3 组 colgroup（站点 / 模板 / 事件），当前 ${colgroups.length}`)
+check(colgroups.length === 2, `[16a] WAF 页恰好 2 组 colgroup（站点 / 模板；事件表已抽共享组件），当前 ${colgroups.length}`)
 check(used.length === 10 && used.includes('w-wfname') && EXPECT_COLS.every((c) => used.includes(c)),
   `[16] 站点表 colgroup 用齐 ${used.length} 列（含弹性列与 9 条固定列）`)
 check(tplUsed.length === 8 && tplUsed.includes('w-tname') && TPL_COLS.every((c) => tplUsed.includes(c)),
   `[16b] 模板表 colgroup 用齐 ${tplUsed.length} 列（含弹性列与 7 条固定列）`)
+
+// ── 共享威胁事件表（WafEventTable）：colgroup 与列宽只在组件里 ──
+// 漂移的具体形态：同一张 8 列表在两个页面各写一份列宽，改一处漏一处，
+// 宽屏下一处截断、一处留白，而所有构建/类型/DOM 测试全绿。
+const EVT_COLS = ['w-ets', 'w-etsite', 'w-etip', 'w-etm', 'w-eturi', 'w-etst', 'w-etrule', 'w-etua']
+/** 除唯一的弹性列（路径）外，其余 7 列必须是定宽 px */
+const EVT_FIXED = EVT_COLS.filter((c) => c !== 'w-eturi')
+const evtColgroups = [...evtRaw.matchAll(/<colgroup[^>]*>([\s\S]*?)<\/colgroup>/g)].map((m) => m[1])
+const evtUsed = [...(evtColgroups[0] ?? '').matchAll(/class="(w-et[a-z]+)"/g)].map((m) => m[1])
+const evtDefs = parseCols(evtCss, 'w-et')
+check(evtColgroups.length === 1 && evtUsed.length === EVT_COLS.length && EVT_COLS.every((c) => evtUsed.includes(c)),
+  `[16h] 共享事件表恰好 1 组 colgroup 且用齐 ${EVT_COLS.length} 列（当前 ${evtUsed.length}）`)
+check(evtDefs.length === EVT_FIXED.length && EVT_FIXED.every((c) => evtDefs.some((d) => d.cls === c)),
+  `[16i] 共享事件表内置 ${evtDefs.length} 条定宽列（列宽单一来源）`)
+check(/col\.w-eturi\s*\{\s*width:\s*auto\s*;?\s*\}/.test(evtCss), '[16j] 共享事件表路径列是唯一弹性列（width:auto）')
+check(!/col\.w-et/.test(wafCss), '[16k] WafView 不再自带事件表列宽（防第二份几何回流）')
+// 解析链路自检：colgroup 里漏掉一列必须能被 [16h] 的判据抓到
+const PROBE_EVT_BAD = `<colgroup>${EVT_COLS.slice(0, 7).map((c) => `<col class="${c}" />`).join('')}</colgroup>`
+const probeEvtUsed = [...PROBE_EVT_BAD.matchAll(/class="(w-et[a-z]+)"/g)].map((m) => m[1])
+check(!(probeEvtUsed.length === EVT_COLS.length && EVT_COLS.every((c) => probeEvtUsed.includes(c))),
+  '[16l] 负向：事件表 colgroup 少一列能被同一判据判红')
 const tplBaseDefs = parseCols(baseCss, 'w-t')
 const tplBaseSum = tplBaseDefs.reduce((n, c) => n + c.px, 0)
 check(tplBaseDefs.length === TPL_COLS.length && TPL_COLS.every((c) => tplBaseDefs.some((d) => d.cls === c)),

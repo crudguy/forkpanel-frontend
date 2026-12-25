@@ -49,9 +49,10 @@ const REGISTRY = [
   R('views/SitesView.vue', 1),
   R('views/TasksView.vue', 1),
   R('views/UsersView.vue', 1),
-  R('views/WafView.vue', 3, { note: '站点/模板表接；拦截事件按页服务端取（接口无总数），事件流不做表头排序' }),
-  // 统一日志页的两个结构化事件 Tab：与模块页同一数据源，只读呈现，不做客户端分页/表头排序。
-  R('views/WafLogsView.vue', 1, { sort: false, client: false, note: 'WAF 威胁日志沿用服务端事件流（接口无总数、按页取）；分页用 TablePager 的「全部/每页」能力，表头排序无意义' }),
+  R('views/WafView.vue', 2, { note: '站点/模板表接；拦截事件在共享组件 WafEventTable 里（按页服务端取、接口无总数，不做表头排序）' }),
+  // 统一日志页的 WAF 事件 Tab：表格本体与 WAF 页共用 WafEventTable（同一数据源、同一列宽），
+  // 只读呈现，分页仍由各页自己的 TablePager 接线。
+  R('components/WafEventTable.vue', 1, { pager: false, sort: false, client: false, note: '共享的 WAF 威胁事件表：服务端按页取（接口无总数），分页/排序由调用页的 TablePager 负责' }),
   R('views/SshLogsView.vue', 1, { pager: false, sort: false, client: false, note: 'SSH 登录记录按服务端时间倒序 + 读取上限取最近记录，筛选走查询参数；与安全中心同一实现' }),
   R('components/containers/ComposeTab.vue', 3, { note: '编排 / 项目 / 下钻容器三张表各自独立分页' }),
   R('components/containers/ContainersTab.vue', 1),

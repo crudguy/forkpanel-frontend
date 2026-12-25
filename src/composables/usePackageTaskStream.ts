@@ -15,6 +15,7 @@ import { ref, type Ref } from 'vue'
 import { api } from '@/api/client'
 import { API } from '@/api/endpoints'
 import { TASK_FINISHED, taskStateBadge, taskStateLabel, type TaskRun } from '@/api/types'
+import { useEventStream } from '@/composables/useEventStream'
 
 /** 一条任务条：pkg 用于「只禁同一个包」的并行门控，out 只留尾部若干行。 */
 export interface TaskWatch {
@@ -33,8 +34,6 @@ export interface PackageTaskStreamDeps {
   onSucceeded: () => void
 }
 
-/** 连续重连失败上限：超过就停流并提示，避免断网时 UI 长期停在「执行中」却无提示。 */
-export const MAX_ES_RETRIES = 5
 /** 日志只留尾部：apt 输出很长，别把内存撑爆。 */
 export const MAX_OUT_LINES = 10
 
@@ -43,8 +42,6 @@ export function usePackageTaskStream({ error, onSucceeded }: PackageTaskStreamDe
   const tasks = ref<TaskWatch[]>([])
   /** 已处理过终态的任务 id（SSE 与补同步会重复命中，去重）。 */
   const settled = new Set<number>()
-  let es: EventSource | null = null
-  let esRetries = 0
 
   function findTask(id: number) { return tasks.value.find(t => t.id === id) }
 
@@ -62,7 +59,7 @@ export function usePackageTaskStream({ error, onSucceeded }: PackageTaskStreamDe
     try { return JSON.parse(ev.data) as T } catch { return null }
   }
 
-  function stopWatch() { if (es) { es.close(); es = null } }
+  function stopWatch() { stream.close() }
 
   function dismissTask(id: number) {
     tasks.value = tasks.value.filter(t => t.id !== id)
@@ -81,54 +78,56 @@ export function usePackageTaskStream({ error, onSucceeded }: PackageTaskStreamDe
 
   function openTaskStream() {
     // 流是全局的（/events/tasks 广播所有任务），已连上就复用，绝不重开
-    if (es) { esRetries = 0; return }
-    esRetries = 0
-    es = new EventSource(API.events.tasks())
-    es.onopen = () => { esRetries = 0 }
+    stream.open()
+  }
+
+  // 生命周期（重连计数 / 上限 / 卸载清理）统一在 useEventStream；这里只写
+  // 「事件怎么落到任务行」与「放弃时怎么兜底」。多次 watchTask 复用同一条流靠 reuse。
+  const stream = useEventStream({
+    url: () => API.events.tasks(),
+    reuse: true,
     // 事件里带 id：按 id 落到对应任务行；不属于本页已知任务的事件直接忽略。
     // 收到 progress / log 就说明任务**真的开始跑了**（后端是拿到闸门之后才上报的），
     // 状态必须一并纠正：前端只在建行时写 'queued'，此后仅 finished 与补同步会更新，
     // 会漏掉 queued → running 这一跃迁，显示出「排队中 5%」这种自相矛盾的组合。
-    es.addEventListener('progress', (ev: MessageEvent) => {
-      const d = parseEv<{ id: number; percent: number }>(ev)
-      if (!d) return
-      const t = findTask(d.id)
-      if (!t) return
-      t.percent = d.percent ?? 0
-      if (t.state === 'queued') t.state = 'running'
-    })
-    es.addEventListener('log', (ev: MessageEvent) => {
-      const d = parseEv<{ id: number; line: string }>(ev)
-      if (!d) return
-      const t = findTask(d.id)
-      if (!t) return
-      if (t.state === 'queued') t.state = 'running'
-      const out = t.out ?? []
-      out.push(d.line)
-      t.out = out.slice(-MAX_OUT_LINES)
-    })
-    es.addEventListener('finished', (ev: MessageEvent) => {
-      const d = parseEv<{ id: number; state: string }>(ev)
-      if (!d) return
-      const t = findTask(d.id)
-      if (!t) return
-      t.state = d.state
-      void onTaskFinished(d.id, d.state)
-    })
-    // EventSource 断线会自动重连，但要给失败反馈与重连上限（同 LogsView 审计 P7）：
-    // 此前无上限，断网/后端重启时 UI 会长期停在「执行中」而没有任何提示。
-    es.onerror = () => {
-      esRetries += 1
-      if (esRetries > MAX_ES_RETRIES) {
-        stopWatch()
-        // 不清空列表（清空等于把用户正在看的任务弄丢）：尽力用 HTTP 补一次真实状态
-        const pending = tasks.value.filter(t => !FINISHED.has(t.state))
-        for (const t of pending) void syncTaskOnce(t.id)
-        const who = pending.map(t => t.label).join('、')
-        error.value = `任务进度实时推送已断开（连续 ${MAX_ES_RETRIES} 次重连失败）：${who || '进行中的任务'} 可能仍在执行，可到任务中心查看`
-      }
-    }
-  }
+    events: {
+      progress: (ev) => {
+        const d = parseEv<{ id: number; percent: number }>(ev)
+        if (!d) return
+        const t = findTask(d.id)
+        if (!t) return
+        t.percent = d.percent ?? 0
+        if (t.state === 'queued') t.state = 'running'
+      },
+      log: (ev) => {
+        const d = parseEv<{ id: number; line: string }>(ev)
+        if (!d) return
+        const t = findTask(d.id)
+        if (!t) return
+        if (t.state === 'queued') t.state = 'running'
+        const out = t.out ?? []
+        out.push(d.line)
+        t.out = out.slice(-MAX_OUT_LINES)
+      },
+      finished: (ev) => {
+        const d = parseEv<{ id: number; state: string }>(ev)
+        if (!d) return
+        const t = findTask(d.id)
+        if (!t) return
+        t.state = d.state
+        void onTaskFinished(d.id, d.state)
+      },
+    },
+    // 断网/后端重启时 UI 不能长期停在「执行中」而没有任何提示（审计 P7）：
+    // 连续失败超限后尽力用 HTTP 补一次真实状态，并把「可能仍在执行」说清楚。
+    onGiveUp: (retries) => {
+      // 不清空列表（清空等于把用户正在看的任务弄丢）
+      const pending = tasks.value.filter(t => !FINISHED.has(t.state))
+      for (const t of pending) void syncTaskOnce(t.id)
+      const who = pending.map(t => t.label).join('、')
+      error.value = `任务进度实时推送已断开（连续 ${retries} 次重连失败）：${who || '进行中的任务'} 可能仍在执行，可到任务中心查看`
+    },
+  })
 
   /** 入队 → 订阅之间存在时间差，极短的任务可能在连上 SSE 前就已结束；
       连上后补一次状态同步，避免进度条永远停在「执行中」。
@@ -171,6 +170,6 @@ export function usePackageTaskStream({ error, onSucceeded }: PackageTaskStreamDe
 
   return {
     tasks, pkgBusy, watchTask, stopWatch, dismissTask, taskBadge, taskStateText,
-    findTask, syncTaskOnce, onTaskFinished, MAX_ES_RETRIES,
+    findTask, syncTaskOnce, onTaskFinished,
   }
 }

@@ -17,7 +17,9 @@ vi.mock('@/api/client', () => ({
 const { api } = await import('@/api/client')
 const { API } = await import('@/api/endpoints')
 const { TASK_FINISHED, taskStateBadge, taskStateLabel } = await import('@/api/types')
-const { usePackageTaskStream, MAX_ES_RETRIES, MAX_OUT_LINES } = await import('./usePackageTaskStream')
+const { usePackageTaskStream, MAX_OUT_LINES } = await import('./usePackageTaskStream')
+// 重连上限的唯一出处（SSE 生命周期统一到 useEventStream 后不再各自定义一份）
+const { MAX_ES_RETRIES } = await import('./useEventStream')
 
 class FakeES {
   static last: FakeES | null = null

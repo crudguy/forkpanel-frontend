@@ -44,6 +44,7 @@ import TabBar from '@/components/TabBar.vue'
 import HelpDrawer from '@/components/HelpDrawer.vue'
 import { toast } from '@/composables/useToast'
 import { usePolling } from '@/composables/usePolling'
+import { useEventStream } from '@/composables/useEventStream'
 import { createInstallProgress, fmtElapsed } from '@/composables/installProgress'
 import ImagesTab from '@/components/containers/ImagesTab.vue'
 import StatsTab from '@/components/containers/StatsTab.vue'
@@ -95,35 +96,43 @@ const {
   onFinished: installProgFinished, tick: installProgTick,
 } = createInstallProgress()
 
-let installEs: EventSource | null = null
-function closeInstallEs() {
-  if (installEs) { installEs.close(); installEs = null }
-}
+// 安装任务流：生命周期（重连计数 / 上限 / 卸载清理）统一在 useEventStream，
+// 这里只按 taskId 过滤并写进度。此前 onerror 是空实现——断网后进度条停在半路，
+// 只有 4s 终态轮询在后台默默兜底，页面上看不出"实时推送已经没了"（审计 P7）。
+const installStream = useEventStream({
+  url: () => API.events.tasks(),
+  events: {
+    progress: (ev) => {
+      const d = parseEv<{ id: number; percent: number; message: string | null }>(ev)
+      if (!d) return
+      if (String(d.id) === installTaskId.value) installProgProgress(d.percent, d.message ?? '')
+    },
+    log: (ev) => {
+      const d = parseEv<{ id: number; line: string }>(ev)
+      if (!d) return
+      if (String(d.id) === installTaskId.value) installProgLog(d.line)
+    },
+    finished: (ev) => {
+      const d = parseEv<{ id: number; state: string }>(ev)
+      if (!d) return
+      if (String(d.id) === installTaskId.value) { installProgFinished(d.state); closeInstallEs() }
+    },
+  },
+  // 断线超限后如实说明「已退回定时查询」：终态仍由 pollInstallTerminal 兜底，功能不中断。
+  onGiveUp: (retries) => {
+    installMsg.value = `任务进度实时推送已断开（连续 ${retries} 次重连失败），已回退为定时查询`
+  },
+})
+
+function closeInstallEs() { installStream.close() }
 /** 单帧解析：坏帧直接丢弃，不阻断后续事件（与软件页 SSE 同口径）。 */
 function parseEv<T>(ev: MessageEvent): T | null {
   try { return JSON.parse(ev.data) as T } catch { return null }
 }
-function startInstallTracking(taskId: number) {
+function startInstallTracking() {
   closeInstallEs()
   if (!canTrackTask.value) return
-  const es = new EventSource(API.events.tasks())
-  installEs = es
-  es.addEventListener('progress', (ev: MessageEvent) => {
-    const d = parseEv<{ id: number; percent: number; message: string | null }>(ev)
-    if (!d) return
-    if (d.id === taskId) installProgProgress(d.percent, d.message ?? '')
-  })
-  es.addEventListener('log', (ev: MessageEvent) => {
-    const d = parseEv<{ id: number; line: string }>(ev)
-    if (!d) return
-    if (d.id === taskId) installProgLog(d.line)
-  })
-  es.addEventListener('finished', (ev: MessageEvent) => {
-    const d = parseEv<{ id: number; state: string }>(ev)
-    if (!d) return
-    if (d.id === taskId) { installProgFinished(d.state); closeInstallEs() }
-  })
-  es.onerror = () => { /* EventSource 自带重连；终态另有轮询兜底 */ }
+  installStream.open()
 }
 /** 终态兜底轮询：SSE 断线/丢事件时也能落到 done/failed。 */
 async function pollInstallTerminal() {
@@ -190,7 +199,7 @@ async function doInstall() {
       API.containers.install(), { confirm_token: '安装 Docker' })
     installTaskId.value = r.task_id
     installProgAccepted()
-    startInstallTracking(Number(r.task_id))
+    startInstallTracking()
     // 不再只发一条 toast：下方进度卡就地反馈下载/安装全程（含失败重试入口）
   } catch (e) {
     installError.value = errorText(e)

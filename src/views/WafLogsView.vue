@@ -9,12 +9,12 @@
 import { ref, onMounted } from 'vue'
 import { api, errorText } from '@/api/client'
 import { API } from '@/api/endpoints'
-import { fmtDateTime, type Site } from '@/api/types'
-import EmptyState from '@/components/EmptyState.vue'
+import type { Site } from '@/api/types'
 import HintTip from '@/components/HintTip.vue'
 import Icon from '@/components/Icon.vue'
 import RefreshBtn from '@/components/RefreshBtn.vue'
 import TablePager from '@/components/TablePager.vue'
+import WafEventTable from '@/components/WafEventTable.vue'
 import { ALL_PAGES_MAX_ROWS } from '@/composables/fetchAllPages'
 import { PAGE_SIZE_ALL } from '@/composables/useTableControls'
 import { useWafEvents } from '@/composables/useWafEvents'
@@ -25,7 +25,7 @@ const sitesErr = ref('')
 const {
   events, filters, loading, error, hasMore, allTruncated, size, page,
   threatLogTip, sitesWithoutLog,
-  loadEvents, changeSize, gotoPage, evtStatusLabel, evtRuleLabel,
+  loadEvents, changeSize, gotoPage,
 } = useWafEvents(sites)
 
 async function loadSites() {
@@ -89,34 +89,10 @@ onMounted(async () => {
         <button class="btn-ghost btn-sm err-retry" type="button" @click="loadEvents()">重试</button>
       </p>
 
-      <div v-if="events.length" class="t-scroll">
-        <table class="fixed" aria-label="WAF 威胁日志" v-table-nav>
-          <colgroup>
-            <col class="w-ets" /><col class="w-etsite" /><col class="w-etip" /><col class="w-etm" />
-            <col class="w-eturi" /><col class="w-etst" /><col class="w-etrule" /><col class="w-etua" />
-          </colgroup>
-          <thead><tr>
-            <th scope="col">时间</th><th scope="col">站点</th><th scope="col">来源 IP</th>
-            <th scope="col" class="col-opt">方法</th><th scope="col">路径</th><th scope="col">状态</th>
-            <th scope="col">命中规则</th><th scope="col" class="col-opt">UA</th>
-          </tr></thead>
-          <tbody>
-            <tr v-for="e in events" :key="e.id">
-              <td class="mono dim nowrap">{{ fmtDateTime(e.ts) }}</td>
-              <td class="ellipsis-col" :title="e.site">{{ e.site }}</td>
-              <td class="mono">{{ e.remote_addr }}</td>
-              <td class="col-opt mono">{{ e.method }}</td>
-              <td class="mono ellipsis-col" :title="e.uri">{{ e.uri }}</td>
-              <td><span class="badge" :class="e.status === 429 ? 'badge-info' : 'badge-danger'">{{ e.status }} {{ evtStatusLabel(e.status) }}</span></td>
-              <td class="ellipsis-col" :title="e.rule || '未归因'">{{ evtRuleLabel(e.rule) }}</td>
-              <td class="mono dim ellipsis-col col-opt" :title="e.user_agent">{{ e.user_agent }}</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-      <EmptyState v-else-if="!loading && !error" title="暂无 WAF 威胁事件"
-        hint="开启站点的独立 access log 后，被拦截的请求（403/405/429）会在这里出现" />
-      <div v-if="loading" class="skeleton box" />
+      <!-- 与 WAF 页「日志与告警」共用同一张事件表（模板 + 列宽单一来源） -->
+      <WafEventTable :events="events" :loading="loading" :error="error"
+        label="WAF 威胁日志" empty-title="暂无 WAF 威胁事件"
+        empty-hint="开启站点的独立 access log 后，被拦截的请求（403/405/429）会在这里出现" />
 
       <!-- 事件流无总数：TablePager 走 total=null 分支，只说「第 X 页」；「全部」按 500/批拉取 -->
       <TablePager :total="null" :page="page" :size="size" :has-next="hasMore"
@@ -126,15 +102,8 @@ onMounted(async () => {
 </template>
 
 <style scoped>
+/* 筛选条宽度收敛（事件表本体与列宽见 components/WafEventTable.vue） */
 .evt-filters { display: flex; gap: 8px; align-items: center; padding: 0 14px 10px; flex-wrap: wrap; }
 /* 全局 input/select{width:100%} 会让两个下拉各撑满一整行，按控件实宽收敛 */
 .evt-filters select { flex: 0 1 180px; width: auto; }
-col.w-ets { width: 150px; }
-col.w-etsite { width: 90px; }
-col.w-etip { width: 120px; }
-col.w-etm { width: 60px; }
-col.w-eturi { width: auto; }
-col.w-etst { width: 116px; }
-col.w-etrule { width: 104px; }
-col.w-etua { width: 150px; }
 </style>

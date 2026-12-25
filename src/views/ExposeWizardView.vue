@@ -47,6 +47,7 @@ import HintTip from '@/components/HintTip.vue'
 import RefreshBtn from '@/components/RefreshBtn.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import { toast } from '@/composables/useToast'
+import { useEventStream } from '@/composables/useEventStream'
 
 const auth = useAuthStore()
 
@@ -168,21 +169,46 @@ const taskPct = ref(0)
 const taskMsg = ref('')
 const taskLogs = ref<string[]>([])
 const tracking = ref(false)
-let es: EventSource | null = null
 let pollTimer: ReturnType<typeof setInterval> | undefined
-
-function closeTracking() {
-  if (es) { es.close(); es = null }
-  if (pollTimer !== undefined) { clearInterval(pollTimer); pollTimer = undefined }
-  tracking.value = false
-}
-onUnmounted(closeTracking)
 
 /** 单帧解析：坏帧直接丢弃，不阻断后续事件（与软件页 SSE 同口径）。 */
 function parseEv<T>(raw: unknown): T | null {
   if (typeof raw !== 'string') return null
   try { return JSON.parse(raw) as T } catch { return null }
 }
+
+// 任务流生命周期（重连计数 / 上限 / 卸载清理）统一在 useEventStream；
+// 此前 onerror 是空实现，断网后进度条停在半路而页面毫无提示（审计 P7）。
+const taskStream = useEventStream({
+  url: () => API.events.tasks(),
+  events: {
+    progress: (ev) => {
+      const d = parseEv<{ id: number; percent: number; message: string | null }>((ev as MessageEvent).data)
+      if (!d || d.id !== taskId.value) return
+      taskPct.value = d.percent
+      if (d.message) taskMsg.value = d.message
+    },
+    log: (ev) => {
+      const d = parseEv<{ id: number; line: string }>((ev as MessageEvent).data)
+      if (d && d.id === taskId.value) taskLogs.value.push(d.line)
+    },
+    finished: (ev) => {
+      const d = parseEv<{ id: number; state: string }>((ev as MessageEvent).data)
+      if (d && d.id === taskId.value) void finishTracking(d.state)
+    },
+  },
+  // 超限后如实说明「已退回定时查询」：终态仍由 pollTask 兜底，功能不中断。
+  onGiveUp: (retries) => {
+    taskMsg.value = `任务进度实时推送已断开（连续 ${retries} 次重连失败），已回退为定时查询`
+  },
+})
+
+function closeTracking() {
+  taskStream.close()
+  if (pollTimer !== undefined) { clearInterval(pollTimer); pollTimer = undefined }
+  tracking.value = false
+}
+onUnmounted(closeTracking)
 
 function startTracking(id: number) {
   closeTracking()
@@ -192,25 +218,7 @@ function startTracking(id: number) {
   taskMsg.value = '任务已提交，等待执行'
   taskLogs.value = []
   tracking.value = true
-  if (typeof EventSource !== 'undefined') {
-    const source = new EventSource(API.events.tasks())
-    es = source
-    source.addEventListener('progress', (ev: Event) => {
-      const d = parseEv<{ id: number; percent: number; message: string | null }>((ev as MessageEvent).data)
-      if (!d || d.id !== id) return
-      taskPct.value = d.percent
-      if (d.message) taskMsg.value = d.message
-    })
-    source.addEventListener('log', (ev: Event) => {
-      const d = parseEv<{ id: number; line: string }>((ev as MessageEvent).data)
-      if (d && d.id === id) taskLogs.value.push(d.line)
-    })
-    source.addEventListener('finished', (ev: Event) => {
-      const d = parseEv<{ id: number; state: string }>((ev as MessageEvent).data)
-      if (d && d.id === id) void finishTracking(d.state)
-    })
-    source.onerror = () => { /* EventSource 自带重连；终态另有轮询兜底 */ }
-  }
+  taskStream.open()
   pollTimer = setInterval(() => void pollTask(id), 4000)
 }
 

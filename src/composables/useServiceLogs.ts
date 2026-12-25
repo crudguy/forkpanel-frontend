@@ -10,11 +10,10 @@ import { ref, nextTick, type Ref } from 'vue'
 import { api, errorText, isUnsupported } from '@/api/client'
 import { API } from '@/api/endpoints'
 import type { ServiceJournal } from '@/api/types'
+import { useEventStream } from '@/composables/useEventStream'
 
 /** SSE 跟随保留的行数上限：渭流不断累积会吃内存，超出丢最旧。 */
 export const MAX_KEEP = 500
-/** 连续重连失败上限：超过就退回静态日志并明确告知（审计 P7） */
-export const MAX_ES_RETRIES = 5
 /** 自动滚底节流窗口（ms）：100ms 内多次新行只滚一次，避免每条 SSE 都强制重排 */
 export const SCROLL_THROTTLE_MS = 100
 
@@ -40,8 +39,6 @@ export function useServiceLogs(deps: ServiceLogsDeps) {
 
   let jSeq = 0
   let logScrollTimer: number | undefined
-  let es: EventSource | null = null
-  let esRetries = 0
 
   function scrollLogBottom() {
     if (logScrollTimer) return
@@ -51,6 +48,28 @@ export function useServiceLogs(deps: ServiceLogsDeps) {
       void nextTick(() => { if (logEl.value) logEl.value.scrollTop = logEl.value.scrollHeight })
     }, SCROLL_THROTTLE_MS)
   }
+
+  // 跟随流的生命周期（重连计数 / 上限 / 卸载清理）统一在 useEventStream：
+  // 这里只留"新行怎么进 journal"与"放弃后回退到静态日志"两件业务事。
+  const stream = useEventStream({
+    url: () => API.services.journalStream(deps.unit.value, 200),
+    events: {
+      log: (ev) => {
+        try {
+          const d = JSON.parse(ev.data) as { line: string }
+          journal.value.push(d.line)
+          if (journal.value.length > MAX_KEEP) journal.value.splice(0, journal.value.length - MAX_KEEP)
+          scrollLogBottom()
+        } catch { /* 忽略坏帧 */ }
+      },
+    },
+    onGiveUp: (retries) => {
+      follow.value = false
+      jError.value = followFailMessage(retries)
+      // keepError：静态日志重载不能把刚写下的断线原因洗掉
+      void loadJournal({ keepError: true })
+    },
+  })
 
 async function loadJournal(opts: { keepError?: boolean } = {}) {
   const name = deps.serviceName.value
@@ -73,36 +92,16 @@ async function loadJournal(opts: { keepError?: boolean } = {}) {
     } finally { if (seq === jSeq) jLoading.value = false }
   }
 
-  function closeFollow() { if (es) { es.close(); es = null } }
+  function closeFollow() { stream.close() }
 
   function openFollow() {
     closeFollow()
-    esRetries = 0
     journal.value = []
     // 跟随是流式的，没有「一次性读取被砍断」这回事，进去就得清掉上次的标记；
     // 上一次跟随失败留下的断线提示也一并清掉，重新点跟随＝重新开始。
     jTimedOut.value = false
     jError.value = ''
-    es = new EventSource(API.services.journalStream(deps.unit.value, 200))
-    es.onopen = () => { esRetries = 0 }
-    es.addEventListener('log', (ev: MessageEvent) => {
-      try {
-        const d = JSON.parse(ev.data) as { line: string }
-        journal.value.push(d.line)
-        if (journal.value.length > MAX_KEEP) journal.value.splice(0, journal.value.length - MAX_KEEP)
-        scrollLogBottom()
-      } catch { /* 忽略坏帧 */ }
-    })
-    es.onerror = () => {
-      esRetries += 1
-      if (esRetries > MAX_ES_RETRIES) {
-        closeFollow()
-        follow.value = false
-        jError.value = followFailMessage(MAX_ES_RETRIES)
-        // keepError：静态日志重载不能把刚写下的断线原因洗掉
-        void loadJournal({ keepError: true })
-      }
-    }
+    stream.open()
   }
 
   function toggleFollow() {

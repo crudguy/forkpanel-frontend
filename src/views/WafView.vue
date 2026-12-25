@@ -31,12 +31,13 @@ import { useRoute } from 'vue-router'
 import { api, errorText, isUnsupported } from '@/api/client'
 import { API } from '@/api/endpoints'
 import { useAuthStore } from '@/stores/auth'
-import { CAP, fmtDateTime, wafProfileLabel, type Site, type WafTemplate } from '@/api/types'
+import { CAP, wafProfileLabel, type Site, type WafTemplate } from '@/api/types'
 import EmptyState from '@/components/EmptyState.vue'
 import MetricCard from '@/components/MetricCard.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import WafMethodDialog from '@/components/WafMethodDialog.vue'
 import WafTemplateDetailFields from '@/components/WafTemplateDetailFields.vue'
+import WafEventTable from '@/components/WafEventTable.vue'
 import HelpDrawer from '@/components/HelpDrawer.vue'
 import Icon from '@/components/Icon.vue'
 import HelpBtn from '@/components/HelpBtn.vue'
@@ -370,7 +371,6 @@ const {
   events, filters: evtFilters, loading: evtLoading, error: evtError,
   hasMore: evtHasMore, allTruncated: evtAllTruncated, size: evtSize, page: evtPage,
   threatLogTip, sitesWithoutLog, loadEvents, changeSize: changeEvtSize, gotoPage: gotoEvtPage,
-  evtStatusLabel, evtRuleLabel,
 } = useWafEvents(sites)
 const {
   cfg: alertCfg, loading: alertLoading, saving: alertSaving,
@@ -671,32 +671,11 @@ onMounted(() => { void load(); void loadEvents(); void loadAlert() })
         <span>事件较多，「全部」单次最多加载 {{ ALL_PAGES_MAX_ROWS }} 条（当前 {{ events.length }} 条）；可按站点或状态缩小筛选范围。</span>
       </p>
       <p v-if="evtError" class="err-bar" role="alert"><Icon name="alert" :size="15" class="ic" /><span>{{ evtError }}</span></p>
-      <div v-if="events.length" class="t-scroll">
-        <table class="fixed" aria-label="拦截事件" v-table-nav>
-          <colgroup>
-            <col class="w-ets" /><col class="w-etsite" /><col class="w-etip" /><col class="w-etm" /><col class="w-eturi" /><col class="w-etst" /><col class="w-etrule" /><col class="w-etua" />
-          </colgroup>
-          <thead><tr>
-            <th scope="col">时间</th><th scope="col">站点</th><th scope="col">来源 IP</th>
-            <th scope="col" class="col-opt">方法</th><th scope="col">路径</th><th scope="col">状态</th><th scope="col">命中规则</th><th scope="col" class="col-opt">UA</th>
-          </tr></thead>
-          <tbody>
-            <tr v-for="e in events" :key="e.id">
-              <td class="mono dim nowrap">{{ fmtDateTime(e.ts) }}</td>
-              <td class="ellipsis-col" :title="e.site">{{ e.site }}</td>
-              <td class="mono">{{ e.remote_addr }}</td>
-              <td class="col-opt mono">{{ e.method }}</td>
-              <td class="mono ellipsis-col" :title="e.uri">{{ e.uri }}</td>
-              <td><span class="badge" :class="e.status === 429 ? 'badge-info' : 'badge-danger'">{{ e.status }} {{ evtStatusLabel(e.status) }}</span></td>
-              <td class="ellipsis-col" :title="e.rule || '未归因'">{{ evtRuleLabel(e.rule) }}</td>
-              <td class="mono dim ellipsis-col col-opt" :title="e.user_agent">{{ e.user_agent }}</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-      <EmptyState v-else-if="!evtLoading && !evtError" title="暂无拦截事件"
-        hint="开启站点的独立 access log 后，被拦截的请求（403/405/429）会在这里出现" />
-      <div v-if="evtLoading" class="skeleton box" />
+      <!-- 事件表与「日志中心 → WAF 日志」共用一份模板与列宽（WafEventTable），
+           两页各写一份时列宽已经漂移；口径（状态 / 规则翻译）也在组件内单一来源。 -->
+      <WafEventTable :events="events" :loading="evtLoading" :error="evtError"
+        label="拦截事件" empty-title="暂无拦截事件"
+        empty-hint="开启站点的独立 access log 后，被拦截的请求（403/405/429）会在这里出现" />
       <!-- 事件流无总数：TablePager 走 total=null 分支，只说「第 X 页」；「全部」按 500/批拉取 -->
       <TablePager :total="null" :page="evtPage" :size="evtSize" :has-next="evtHasMore"
         @update:page="gotoEvtPage" @update:size="changeEvtSize" />
@@ -1080,19 +1059,11 @@ col.w-tacts { width: 230px; }
 .al-fields { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; }
 .al-fields .blk { margin: 0; }
 .al-fields input[type=number] { width: 130px; }
-/* 威胁日志：筛选条 + 说明 + 事件表列宽 */
+/* 威胁日志：筛选条宽度收敛（事件表本体与列宽见 components/WafEventTable.vue） */
 .evt-filters { display: flex; gap: 8px; align-items: center; padding: 0 14px 10px; flex-wrap: wrap; }
 /* 全局 input/select{width:100%} 会让两个下拉各撑满一整行、筛选按钮掉到第三行；
    按控件实宽给 flex-basis，让「两个下拉 + 筛选」同排（窄屏仍可收缩换行）。 */
 .evt-filters select { flex: 0 1 180px; width: auto; }
-col.w-ets { width: 150px; }
-col.w-etsite { width: 90px; }
-col.w-etip { width: 120px; }
-col.w-etm { width: 60px; }
-col.w-eturi { width: auto; }
-col.w-etst { width: 116px; }
-col.w-etrule { width: 104px; }
-col.w-etua { width: 150px; }
 /* 批量预演：只读影响面，放在工具条与表格之间；每行压缩成一条，不把表格推太远。 */
 .waf-preview { margin: 0 14px 12px; padding: 10px 12px; border-radius: var(--radius-sm);
   border: 1px solid var(--c-border-strong); background: var(--c-surface-2); }

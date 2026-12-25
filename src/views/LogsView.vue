@@ -24,6 +24,7 @@ import EmptyState from '@/components/EmptyState.vue'
 import HintTip from '@/components/HintTip.vue'
 import Icon from '@/components/Icon.vue'
 import RefreshBtn from '@/components/RefreshBtn.vue'
+import { useEventStream } from '@/composables/useEventStream'
 
 /**
  * 日志类别：同一组件被日志中心的多个子路由复用（系统 / 应用 / 站点）。
@@ -167,11 +168,6 @@ function clearAt() {
   load()
 }
 
-let es: EventSource | null = null
-/** SSE 重连计数与上限（审计 P7）：EventSource 自动重连，连续失败超限后放弃并明确提示 */
-const esRetries = ref(0)
-const MAX_ES_RETRIES = 5
-
 async function loadSources() {
   // 请求级门控：无可用日志源时 logs.read=no，源列表端点返 501
   if (!auth.supported(CAP.LOGS_READ)) return
@@ -275,9 +271,36 @@ async function loadOlder() {
   }
 }
 
+/**
+ * 实时跟随流：生命周期（重连计数 / 上限 / 卸载清理）在 useEventStream，
+ * 本页只管新行怎么入列表、放弃后怎么提示（审计 P7：断线必须可见）。
+ */
+const stream = useEventStream({
+  // 地址在 open 时求值：切源 / 改筛选后重开才带上新条件
+  url: () => cur.value
+    ? API.logs.stream(cur.value, grep.value || undefined, count.value, level.value || undefined, sinceUnix.value)
+    : '',
+  events: {
+    log: (ev) => {
+      try {
+        lines.value.push(withUid(JSON.parse(ev.data) as Line))
+        if (lines.value.length > MAX_KEEP) {
+          lines.value.splice(0, lines.value.length - MAX_KEEP)
+        }
+        scrollBottom()
+      } catch { /* 忽略坏帧 */ }
+    },
+  },
+  onGiveUp: (retries) => {
+    const src = cur.value
+    closeStream()
+    follow.value = false
+    error.value = `实时跟随已断开（连续 ${retries} 次重连失败）。请检查连接后重新点击「实时跟随」${src ? `（来源：${src}）` : ''}`
+  },
+})
+
 function closeStream() {
-  if (es) { es.close(); es = null }
-  esRetries.value = 0
+  stream.close()
   if (scrollTimer) { clearTimeout(scrollTimer); scrollTimer = undefined }
 }
 
@@ -421,30 +444,7 @@ function openStream() {
   if (!cur.value) return
   lines.value = []
   expandedGroups.value = new Set()
-  const url = API.logs.stream(cur.value, grep.value || undefined, count.value, level.value || undefined, sinceUnix.value)
-  es = new EventSource(url)
-  // 连接恢复即清零重连计数（审计 P7）
-  es.onopen = () => { esRetries.value = 0 }
-  es.addEventListener('log', (ev: MessageEvent) => {
-    try {
-      lines.value.push(withUid(JSON.parse(ev.data) as Line))
-      if (lines.value.length > MAX_KEEP) {
-        lines.value.splice(0, lines.value.length - MAX_KEEP)
-      }
-      scrollBottom()
-    } catch { /* 忽略坏帧 */ }
-  })
-  // EventSource 断线会自动重连，但要给失败反馈与重连上限（审计 P7）：
-  // 此前无 onerror，断网/后端重启时 UI 长期停在「实时跟随中…」无任何提示
-  es.onerror = () => {
-    esRetries.value += 1
-    if (esRetries.value > MAX_ES_RETRIES) {
-      const src = cur.value
-      closeStream()
-      follow.value = false
-      error.value = `实时跟随已断开（连续 ${MAX_ES_RETRIES} 次重连失败）。请检查连接后重新点击「实时跟随」${src ? `（来源：${src}）` : ''}`
-    }
-  }
+  stream.open()
 }
 
 function toggleFollow() {
