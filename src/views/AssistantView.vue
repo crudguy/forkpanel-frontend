@@ -94,11 +94,11 @@ const llmStatusText: Record<LlmStatus, string> = {
           <button class="chip ctx-ask" :disabled="busy" @click="askAboutPage">解释这个页面</button>
         </div>
         <div class="row">
-          <input
-            v-model="question" class="inp" type="text" :disabled="busy"
-            placeholder="自由提问（需先配置模型）；体检类问题请点上方快捷提问"
-            @keyup.enter="ask(question)"
-          >
+          <textarea
+            v-model="question" class="inp" :disabled="busy" rows="2"
+            placeholder="自由提问（需先配置模型）；体检类问题请点上方快捷提问。Enter 发送，Shift+Enter 换行"
+            @keydown.enter.exact.prevent="ask(question)"
+          ></textarea>
           <button class="btn-primary" :disabled="busy || !question.trim()" @click="ask(question)">
             <Icon name="sparkles" :size="15" /> {{ busy ? '处理中…' : '发送' }}
           </button>
@@ -200,7 +200,7 @@ const llmStatusText: Record<LlmStatus, string> = {
 .row { display: flex; gap: 10px; }
 /* .row 是全局通用类，main.css 里另有 `.row input` 固定 38px，需更高特异性覆盖。 */
 .ask .row .inp {
-  flex: 1; min-width: 0; height: 44px; background: var(--c-surface); border: 1px solid var(--c-border);
+  flex: 1; min-width: 0; min-height: 44px; max-height: 160px; resize: vertical; background: var(--c-surface); border: 1px solid var(--c-border);
   border-radius: var(--radius-sm); padding: 0 14px; color: var(--c-text); font-size: var(--fs-14);
   transition: border-color .15s, box-shadow .15s;
 }
