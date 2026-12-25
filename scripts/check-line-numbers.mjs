@@ -73,6 +73,7 @@ const RAW_EXCEPTIONS = {
   'src/components/CreateContainerDialog.vue': '端口 / env / 卷 / 命令等 2 行清单',
   'src/components/SiteFormDialog.vue': '表单内 IP 名单与配置片段短框',
   'src/components/InlineRemark.vue': '2 行备注输入',
+  'src/views/AssistantView.vue': '聊天多行输入框（Enter 发送，Shift+Enter 换行）',
 }
 
 for (const f of walk(SRC)) {
