@@ -654,19 +654,22 @@ function onSslNotice(msg: string) { toast(msg, 'info') }
           </div>
         </div>
         <div class="log-col">
-          <label class="chk-row"
-            title="开启后由面板指定路径记录本站错误日志">
-            <input type="checkbox" v-model="form.logError" :disabled="!webSupported" /> <span>记录错误日志（error.log）</span>
-          </label>
-          <label class="log-level" v-if="form.logError"
-            title="错误日志级别：阈值 = 该级及以上，记录该级别及更严重的事件（默认 error 只记 error 及以上）">
-            错误级别
-            <select v-model="form.logErrorLevel" :disabled="!webSupported">
-              <option value="debug">debug</option> <option value="info">info</option> <option value="notice">notice</option>
-              <option value="warn">warn</option> <option value="error">error（默认）</option> <option value="crit">crit</option>
-              <option value="alert">alert</option> <option value="emerg">emerg</option>
-            </select>
-          </label>
+          <!-- 级别是「记录错误日志」的修饰项：与勾选同处一行，不另起一行把两栏高度拉歪 -->
+          <div class="log-row">
+            <label class="chk-row"
+              title="开启后由面板指定路径记录本站错误日志">
+              <input type="checkbox" v-model="form.logError" :disabled="!webSupported" /> <span>记录错误日志（error.log）</span>
+            </label>
+            <label class="log-level" v-if="form.logError"
+              title="错误日志级别：阈值 = 该级及以上，记录该级别及更严重的事件（默认 error 只记 error 及以上）">
+              错误级别
+              <select v-model="form.logErrorLevel" :disabled="!webSupported">
+                <option value="debug">debug</option> <option value="info">info</option> <option value="notice">notice</option>
+                <option value="warn">warn</option> <option value="error">error（默认）</option> <option value="crit">crit</option>
+                <option value="alert">alert</option> <option value="emerg">emerg</option>
+              </select>
+            </label>
+          </div>
           <div class="log-actions" v-if="editing && form.logError">
             <button class="btn-ghost btn-sm" :disabled="busy" type="button" @click="viewLog('error')"><Icon name="file" :size="13" /> 查看错误日志</button>
             <button class="btn-ghost btn-sm" :disabled="busy" type="button" @click="clearLog('error')"><Icon name="trash" :size="13" /> 清空错误日志</button>
@@ -951,6 +954,8 @@ function onSslNotice(msg: string) { toast(msg, 'info') }
 .is-dim textarea { pointer-events: none; }
 /* 站点日志分两栏：访问/错误各自勾选、级别与查看/清空按钮归在同一栏内 */
 .log-col { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; }
+/* 勾选 + 级别同行：一行内只有这一对控件，级别随勾选展开不换行、不额外增高左栏 */
+.log-row { display: flex; align-items: center; flex-wrap: wrap; gap: 14px; min-width: 0; }
 .log-level { display: flex; align-items: center; gap: 8px; font-size: var(--fs-13); color: var(--c-text-dim); }
 .log-level select { width: auto; margin-top: 0; font-size: var(--fs-12); }
 /* 021：站点日志操作区 + 内联清空确认条 */

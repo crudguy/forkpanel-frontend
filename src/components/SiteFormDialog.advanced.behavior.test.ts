@@ -4,7 +4,9 @@
  * ① HSTS 未勾选时不渲染附加项；勾选后附加项收进一个通栏缩进组（.hsts-sub），
  *    含 max-age 输入、含子域、preload 与不可撤回警告；取消勾选后整组收起；
  * ② 「TLS 版本下限」与「加密套件档位」是两个独立下拉，互不联动；
- *    strict 档文案不再声称「仅 TLSv1.3」（协议版本由 tls_min 控制，档位只管套件）。
+ *    strict 档文案不再声称「仅 TLSv1.3」（协议版本由 tls_min 控制，档位只管套件）；
+ * ③ 站点日志的「错误级别」与「记录错误日志」同处 .log-row（一行显示），
+ *    未勾选时不渲染级别下拉。
  */
 import { describe, it, expect, afterEach, beforeAll } from 'vitest'
 import { defineComponent, h, ref } from 'vue'
@@ -151,5 +153,26 @@ describe('网站编辑 · TLS 版本下限与加密套件档位互不冲突', ()
     const strictOpt = [...tlsProfile.options].find((o) => o.value === 'strict')
     expect(strictOpt?.textContent).toContain('前向保密')
     expect(strictOpt?.textContent, 'strict 只收窄套件，不得声称仅 TLSv1.3').not.toContain('仅 TLSv1.3')
+  })
+})
+
+describe('网站编辑 · 站点日志错误级别与「记录错误日志」同行', () => {
+  it('勾选后级别下拉与勾选同属一个 .log-row；未勾选时级别不渲染', async () => {
+    const mm = await openEdit()
+    const root = modal()
+    expect(root.querySelector('.log-level'), '未开启错误日志时不该渲染级别下拉').toBeNull()
+
+    const errChk = [...root.querySelectorAll<HTMLElement>('label.chk-row')]
+      .find((l) => l.textContent?.includes('记录错误日志'))
+    const cb = errChk?.querySelector<HTMLInputElement>('input[type="checkbox"]')
+    if (!cb) throw new Error('找不到「记录错误日志」复选框')
+    // 勾选行自身被 .log-row 包住（电平提示不会把左栏高度拉歪）
+    expect(errChk?.parentElement?.classList.contains('log-row'), '勾选行应是 .log-row 的子项').toBe(true)
+
+    cb.click()
+    await mm.flush()
+    const row = errChk?.parentElement
+    expect(row?.querySelector('.log-level select'), '级别下拉应与勾选同行（同一 .log-row 内）').toBeTruthy()
+    expect(row?.querySelectorAll('label').length, '同一行内只应有勾选与级别两个 label').toBe(2)
   })
 })
