@@ -450,27 +450,29 @@ onMounted(load)
           </template>
 
           <template v-if="tlsMode === 'custom'">
-            <label class="field">
-              <span class="lbl">从证书列表选择<HintTip
-                text="选中后由面板按证书记录定位证书链与私钥；列表读不到或证书在别处时，仍可下方手填路径。"
-                label="从证书列表选择说明" /></span>
-              <select v-model.number="certId">
-                <option :value="0">不选择（下方手填路径）</option>
-                <option v-for="c in certs" :key="c.id" :value="c.id">{{ c.domain }} · {{ c.issuer || '未知签发者' }}</option>
-              </select>
-              <span v-if="certListError" class="hint warn-hint">证书列表读取失败，可继续手填路径。</span>
-            </label>
-            <label class="field" :class="{ 'has-err': !!fieldErrors.cert }">
-              <span class="lbl">证书链路径 <em>与私钥成对</em></span>
-              <div class="input-row"><input v-model="fullchain" placeholder="/etc/ssl/certs/panel.fullchain.pem" class="mono" /><button type="button" class="btn-ghost btn-sm" @click="openFullchainPicker">浏览</button></div>
-            </label>
-            <label class="field" :class="{ 'has-err': !!fieldErrors.cert }">
-              <span class="lbl">私钥路径<HintTip
-                text="证书链与私钥两个都给才算数；只给一个后端会拒绝（避免静默回退成自签）。"
-                label="私钥路径说明" /></span>
-              <div class="input-row"><input v-model="key" placeholder="/etc/ssl/private/panel.key" class="mono" /><button type="button" class="btn-ghost btn-sm" @click="openKeyPicker">浏览</button></div>
-              <span v-if="fieldErrors.cert" class="field-err" role="alert">{{ fieldErrors.cert }}</span>
-            </label>
+            <div class="cert-row">
+              <label class="field">
+                <span class="lbl">从证书列表选择<HintTip
+                  text="选中后由面板按证书记录定位证书链与私钥；列表读不到或证书在别处时，仍可右侧手填路径。"
+                  label="从证书列表选择说明" /></span>
+                <select v-model.number="certId">
+                  <option :value="0">不选择（手填路径）</option>
+                  <option v-for="c in certs" :key="c.id" :value="c.id">{{ c.domain }} · {{ c.issuer || '未知签发者' }}</option>
+                </select>
+                <span v-if="certListError" class="hint warn-hint">证书列表读取失败，可继续手填路径。</span>
+              </label>
+              <label class="field" :class="{ 'has-err': !!fieldErrors.cert }">
+                <span class="lbl">证书链路径 <em>与私钥成对</em></span>
+                <div class="input-row"><input v-model="fullchain" placeholder="/etc/ssl/certs/panel.fullchain.pem" class="mono" /><button type="button" class="btn-ghost btn-sm" @click="openFullchainPicker">浏览</button></div>
+              </label>
+              <label class="field" :class="{ 'has-err': !!fieldErrors.cert }">
+                <span class="lbl">私钥路径<HintTip
+                  text="证书链与私钥两个都给才算数；只给一个后端会拒绝（避免静默回退成自签）。"
+                  label="私钥路径说明" /></span>
+                <div class="input-row"><input v-model="key" placeholder="/etc/ssl/private/panel.key" class="mono" /><button type="button" class="btn-ghost btn-sm" @click="openKeyPicker">浏览</button></div>
+                <span v-if="fieldErrors.cert" class="field-err" role="alert">{{ fieldErrors.cert }}</span>
+              </label>
+            </div>
           </template>
 
           <DirectoryPickerDialog :open="pickerOpen" mode="file" :initial-path="fullchain || '/'"
@@ -527,7 +529,10 @@ onMounted(load)
 
 <style scoped>
 .input-row { display: flex; gap: 6px; }
-.input-row input { flex: 1; }
+.input-row input { flex: 1; min-width: 0; }
+/* 「用已有证书」三录入框（列表选择 / 证书链 / 私钥）一行并排；窄屏自动折行 */
+.cert-row { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-start; }
+.cert-row > .field { flex: 1 1 220px; min-width: 0; }
 .expose-view { display: flex; flex-direction: column; gap: 4px; }
 .status-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 
