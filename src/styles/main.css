@@ -683,9 +683,13 @@ td.col-actions .btn-sm { padding: 4px 7px; }
   flex-direction: column;
 }
 /* 让 .list-fill 之上的祖先变成可压缩的定高链（仅在页面含 .list-fill 时生效，
-   其它页面保持原有整页滚动，不受影响）。 */
+   其它页面保持原有整页滚动，不受影响）。
+   overflow-y 必须是 auto 而非 hidden：低分辨率（1024×768 等）下页面上方的表单/说明卡
+   会把列表挤成 0 高，scrollHeight 超出视口时此前直接裁掉且整页滚不动（计划任务 /
+   备份 / WAF 实测）。列表卡另有 220px 下限（见下），放不下时 .content 自己出滚动条，
+   正常尺寸不溢出→无滚动条、布局零变化。 */
 .shell:has(.list-fill) { height: 100vh; overflow: hidden; }
-.content:has(.list-fill) { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.content:has(.list-fill) { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; }
 .content:has(.list-fill) > .wrap { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 /* ErrorBoundary 的包裹 div 与路由根：逐级传递高度（两者原本都是块级元素） */
 .content:has(.list-fill) > .wrap > * { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
@@ -717,7 +721,10 @@ td.col-actions .btn-sm { padding: 4px 7px; }
 .list-fill .tab-pane > :not(.list-card):not(.list-grow) { flex: 0 0 auto; }
 .list-fill .list-card {
   flex: 1 1 auto;
-  min-height: 0;
+  /* 下限 220px：上方常驻卡（灾备清单/表单/统计卡）在矮屏会把列表压到 0 高；
+     有下限后超出视口时由 .content 滚动兜底，列表始终可用（见顶部 overflow-y 注释）。
+     取 220 而非 240：1280×720 备份页自然高度约 228，240 会平白多出 12px 页面滚动。 */
+  min-height: 220px;
   display: flex;
   flex-direction: column;
   overflow: hidden;
