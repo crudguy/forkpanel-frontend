@@ -1083,15 +1083,15 @@ tr.sens { background: var(--c-warn-bg); }
 /* 通用输入弹窗（与 DatabasesView 同形态） */
 /* 遮罩 / 弹窗框 / 标题 / 字段 / 操作条一律取 main.css 的公共式样 */
 /* .modal-actions 已取 main.css 公共规则（此前本页另抄一份） */
-/* 文件表列宽（站点表范式）：名称为唯一弹性列；操作列 auto（内容撑开，省出空间给名称列）。
-   ≤1400 图标态固定 232px（内容刚好撑满，无余量）；宽屏文字态 auto 让列宽贴合按钮实际宽度。 */
+/* 文件表列宽（站点表范式）：名称为唯一弹性列；操作列按「最多的文件行 6 按钮」定宽，
+   并右对齐贴住表格右边缘——目录行只有 4 按钮时空白落在按钮左侧（列间），不再悬在按钮后。 */
 col.w-fchk { width: 48px; }   /* 勾选框 13px + 默认 margin 7px + 单元格内边距 26px = 46px，留 2px 余量 */
 col.w-fname { width: auto; }
 col.w-fsize { width: 90px; }
 col.w-fmode { width: 80px; }
 col.w-fowner { width: 80px; }
 col.w-fmtime { width: 140px; }
-col.w-facts { width: auto; }
+col.w-facts { width: 336px; }  /* 宽屏文字态 6 按钮：下载48+编辑48+重命名61+权限48+删除48+更多36=307 + 26 padding = 333，留 3px */
 
 /* 操作列随宽度换形态（S-04）：
    宽屏纯文字（`.acts-ico` 默认不显示 ⇒ 与改动前逐像素一致）；
@@ -1102,7 +1102,7 @@ col.w-facts { width: auto; }
    ⚠ 与 SitesView 的差异是刻意的：那边宽屏是「图标+文字」，这里宽屏保持纯文字，
      避免为了窄屏降级而改动宽屏的列宽分配（名称列是唯一弹性列，改它会牵动整表）。
    ⚠ 可辨识性由 title + aria-label 保留，点击目标不变。 */
-.acts { white-space: nowrap; }
+.acts { white-space: nowrap; text-align: right; }
 .acts-ico { display: none; }
 @media (max-width: 1400px) {
   col.w-facts { width: 232px; }
