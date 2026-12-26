@@ -472,7 +472,7 @@ onMounted(() => { void load(); void loadEvents(); void loadAlert() })
             <tr v-for="s in sitePageRows" :key="s.id" :class="{ 'row-focus': focusSiteId === s.id }">
               <td class="ellipsis-col" :title="s.name">{{ s.name }}</td>
               <td class="mono dim ellipsis-col" :title="s.domains.join(', ')">{{ s.domains.join(', ') }}</td>
-              <td class="col-opt">{{ kindLabel(s.kind) }}</td>
+              <td class="col-opt kind-cell">{{ kindLabel(s.kind) }}</td>
               <td>
                 <input type="checkbox" v-model="drafts[s.id].on" :aria-label="`${s.name} 启用 WAF`"
                   :disabled="!canApply" :title="applyHint(s)" />
@@ -987,12 +987,18 @@ col.w-wfname { width: auto; }
    宽度分配口径（2026-12 第二次调宽）：档位 / 限速 / 连接数三列改为「控件 + 小入口
    同行」，比原来各宽 27~37px（see .cell-inline）；这笔钱从域名与访问控制里挪——
    两者都是可截断、带 title 的只读/输入列，而把入口挤到第二行会撑高**每一行**。
-   ⚠ 类型列 52px 不能再压：实测 46px 时「反代 / 静态」折成两行，整行行高 41→64。
+   ⚠ 类型列 52px 不能再压：默认 th/td 左右 padding 各 13px ⇒ 内容区仅 26px，
+      而「反代 / 静态」两字在 13.5px 下宽 27px，差 1px 就折成竖排两行、整行行高
+      41→64；已给类型单元格 .kind-cell 收窄左右 padding 到 10px（内容区 32px）+ nowrap，
+      列宽不变、不引入横滚。宽屏档 56px 同理受益。
    ⚠ 限速列 109px 是真机量出来的下限：未配置时按钮文案「路径 +」占 35px，数字框
    只剩 43px（内边距 5px + 边框）才刚好完整显示 1000；再窄就退回 3 位。
    ⚠ 再加列/加宽前先按此口径重算：1280 视口容器 1000px 是硬上限。 */
 col.w-wfdom { width: 98px; }
 col.w-wfkind { width: 52px; }
+/* 类型列「静态 / 反代」两字 27px：默认 td 左右 padding 13px 使 52px 列内容区仅 26px
+   而折成竖排两行；收窄到 10px（内容区 32px）+ nowrap 兜底，列宽不变、零横滚。 */
+td.kind-cell { padding-left: 10px; padding-right: 10px; white-space: nowrap; }
 col.w-wfon { width: 50px; }
 col.w-wfprof { width: 154px; }
 col.w-wfrate { width: 109px; }
