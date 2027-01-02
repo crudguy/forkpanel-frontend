@@ -1,0 +1,15 @@
+packages:
+  - '.'
+allowBuilds:
+  esbuild: true
+  vue-demi: true
+overrides:
+  # minimatch 由 vue-tsc > @vue/language-core 传递引入。修补版本会随新 advisory 推进：
+  # 2026-12-04 的 GHSA-cf2h-pxjq-68xw(high) / GHSA-c859-jr93-m5j4(moderate) 覆盖了
+  # >=11.0.0 <=11.0.7，旧补丁 11.0.1 反而变成漏洞，故升到当时的最新 11.0.10。
+  # 唯一判据是 `make audit` rc=0；不要改 audit 命令、不加 --ignore / --audit-level 豁免。
+  minimatch@>=7.0.0 <11.0.10: '11.0.10'
+  source-map-js@>=1.0.0 <1.2.2: '1.2.2'
+  # parse5 由 jsdom（vitest 测试环境）传递引入。2026-12-22 的 GHSA-wp8c-jm64-5g84(high)
+  # 覆盖 >=7.0.0 <8.1.1（低代理对配对错误可致 DoS），补丁 8.1.1；jsdom 声明 ^8.0.1 可直接满足。
+  parse5@>=7.0.0 <8.1.1: '8.1.1'
